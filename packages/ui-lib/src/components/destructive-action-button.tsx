@@ -1,3 +1,4 @@
+import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
@@ -5,14 +6,12 @@ import { HotkeyButton } from "#ui/components/hotkey-button.tsx";
 import type { HotkeyButtonProps } from "#ui/components/hotkey-button.tsx";
 import {
   AlertDialog,
-  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
 } from "#ui/components/ui/alert-dialog.tsx";
-import { Button } from "#ui/components/ui/button.tsx";
 
 export type DestructiveActionButtonProps = Omit<
   HotkeyButtonProps,
@@ -31,6 +30,7 @@ export type DestructiveActionButtonProps = Omit<
 /**
  * A destructive action: shown in red, and runs `onConfirm` only after the user
  * confirms in a dialog. Use it for every action that deletes or cannot be undone.
+ * In the dialog, Enter confirms and Escape cancels.
  */
 export function DestructiveActionButton({
   confirmTitle,
@@ -52,22 +52,42 @@ export function DestructiveActionButton({
       />
       <AlertDialog open={isOpen} onOpenChange={setIsOpen}>
         <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{confirmTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{confirmDescription}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                setIsOpen(false);
-                onConfirm();
-              }}
-            >
-              {confirmLabel}
-            </Button>
-          </AlertDialogFooter>
+          {/*
+            The dialog's contents mount only while it is open, so its hotkeys act only then.
+            `exclusive` suspends every other hotkey meanwhile. Enter and Escape must fire even
+            while a dialog button has focus, so the confirm hotkey wins over the focused button.
+          */}
+          <HotkeysProvider
+            scope="destructive-action-confirmation"
+            exclusive
+            defaultOptions={{ hotkey: { ignoreInputs: false } }}
+          >
+            <AlertDialogHeader>
+              <AlertDialogTitle>{confirmTitle}</AlertDialogTitle>
+              <AlertDialogDescription>{confirmDescription}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <HotkeyButton
+                hotkey="Escape"
+                variant="outline"
+                onClick={() => {
+                  setIsOpen(false);
+                }}
+              >
+                Cancel
+              </HotkeyButton>
+              <HotkeyButton
+                hotkey="Enter"
+                variant="destructive"
+                onClick={() => {
+                  setIsOpen(false);
+                  onConfirm();
+                }}
+              >
+                {confirmLabel}
+              </HotkeyButton>
+            </AlertDialogFooter>
+          </HotkeysProvider>
         </AlertDialogContent>
       </AlertDialog>
     </>
