@@ -1,9 +1,7 @@
-import { Greeting, HotkeyButton } from "@web-monorepo/ui-lib";
+import { Greeting, HotkeyButton, PersonNameSchema } from "@web-monorepo/ui-lib";
 import { useState } from "react";
 
-import { VisitorNameSchema } from "../model/visitor-name.ts";
-
-const visitorName = VisitorNameSchema.parse("web");
+const visitorName = PersonNameSchema.parse("web");
 
 export function HomePage() {
   const [count, setCount] = useState(0);

@@ -1,4 +1,5 @@
-export { Greeting } from "./greeting.tsx";
+export { Greeting, PersonNameSchema } from "./greeting.tsx";
+export type { PersonName } from "./greeting.tsx";
 
 // Convention-enforcing building blocks: prefer these over the raw primitives below.
 export { HotkeyButton } from "./components/hotkey-button.tsx";
