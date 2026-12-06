@@ -29,6 +29,25 @@ tasks:
       # oxfmt reads every file; hashing all of them costs more than re-running.
       cache: false
 
+  # Lints GitHub Actions workflows. actionlint is a proto tool pinned in `.prototools`.
+  actionlint:
+    command: "actionlint"
+    toolchains: ["system"]
+    inputs:
+      - ".github/workflows/**/*"
+      - ".prototools"
+
+  # Module boundaries between projects (rev-dep.config.json): apps never import
+  # other apps; packages never import apps.
+  boundaries:
+    command: "rev-dep config run"
+    inputs:
+      - "rev-dep.config.json"
+      - "apps/**/*"
+      - "packages/**/*"
+      - "!**/node_modules/**"
+      - "!**/dist/**"
+
   # --- auto-fixers (phase-1 only; never in CI) ---
 
   lint-fix:
@@ -61,3 +80,5 @@ tasks:
     deps:
       - "~:lint"
       - "~:format"
+      - "~:actionlint"
+      - "~:boundaries"

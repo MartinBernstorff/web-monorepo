@@ -1,3 +1,7 @@
 moon = "2.4.4"
 node = "26.12.1"
 pnpm = "12.14.0"
+actionlint = "1.7.12"
+
+[plugins.tools]
+actionlint = "file://./.proto/plugins/actionlint.toml"

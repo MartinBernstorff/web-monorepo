@@ -1,0 +1,27 @@
+# proto plugin for actionlint (https://github.com/rhysd/actionlint).
+# Downloads the official release binary; the version is pinned in `.prototools`.
+name = "actionlint"
+type = "cli"
+
+[platform.linux]
+download-file = "actionlint_{version}_linux_{arch}.tar.gz"
+checksum-file = "actionlint_{version}_checksums.txt"
+
+[platform.macos]
+download-file = "actionlint_{version}_darwin_{arch}.tar.gz"
+checksum-file = "actionlint_{version}_checksums.txt"
+
+[install]
+download-url = "https://github.com/rhysd/actionlint/releases/download/v{version}/{download_file}"
+checksum-url = "https://github.com/rhysd/actionlint/releases/download/v{version}/{checksum_file}"
+
+[install.arch]
+x86_64 = "amd64"
+aarch64 = "arm64"
+
+[install.exes.actionlint]
+exe-path = "actionlint"
+primary = true
+
+[resolve]
+git-url = "https://github.com/rhysd/actionlint"
