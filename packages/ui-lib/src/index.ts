@@ -9,17 +9,16 @@ export { useIsMobile } from "./hooks/use-is-mobile.ts";
 
 export {
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
+  AlertDialogBackdrop,
+  AlertDialogClose,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogOverlay,
+  AlertDialogPopup,
   AlertDialogPortal,
   AlertDialogTitle,
   AlertDialogTrigger,
+  AlertDialogViewport,
 } from "./components/ui/alert-dialog.tsx";
 export { Badge, badgeVariants } from "./components/ui/badge.tsx";
 export { Button, buttonVariants } from "./components/ui/button.tsx";

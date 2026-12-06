@@ -22,7 +22,7 @@ test("is shown in the destructive (red) style", () => {
   renderDeleteButton(() => {});
 
   expect(screen.getByRole("button", { name: "Delete project" }).className).toContain(
-    "text-destructive",
+    "bg-destructive",
   );
 });
 

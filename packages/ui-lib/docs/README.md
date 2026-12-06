@@ -12,20 +12,20 @@ Tailwind v4 is configured in CSS. `src/styles.css` is the shared config: theme t
 
 ## Components
 
-- `src/components/ui/`: shadcn components, Base UI variant (`base-nova` style).
+- `src/components/ui/`: [coss ui](https://coss.com/ui/docs) components (Base UI, shadcn registry). The theme tokens in `src/styles.css` come from coss too. Add new primitives from coss, not plain shadcn, so the look stays consistent.
 - `src/components/kibo-ui/`: kibo-ui components (built on the shadcn ones).
 - `src/components/*.tsx`: our components that enforce the UI conventions in `AGENTS.md` (`HotkeyButton`, `DestructiveActionButton`).
 
-Add components with the shadcn CLI from this directory; `components.json` registers kibo-ui as `@kibo-ui`:
+Add components with the shadcn CLI from this directory; `components.json` registers coss as `@coss` and kibo-ui as `@kibo-ui`:
 
 ```sh
-pnpm exec shadcn add <component>          # shadcn, e.g. dialog
+pnpm exec shadcn add @coss/<component>    # coss ui, e.g. @coss/dialog
 pnpm exec shadcn add @kibo-ui/<component> # kibo-ui, e.g. @kibo-ui/status
 ```
 
 Generated imports use the `#ui/*` subpath import (`package.json` `imports`), so they resolve from any app. Then export the component from `src/index.ts` and run `moon run :phase-1` to format and fix lint.
 
-Generated shadcn and kibo-ui files may contain comments; `moon run :phase-1` strips them (`repo/no-comments`).
+Generated files may contain comments; `moon run :phase-1` strips them (`repo/no-comments`). They also use `import type * as React`, which the memoization lint bans: switch to named type imports (`import type { ComponentProps } from "react"`).
 
 ## Behaviour
 
