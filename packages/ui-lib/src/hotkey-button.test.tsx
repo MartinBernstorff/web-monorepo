@@ -31,7 +31,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("hotkey keydown shows the pressed state; keyup clicks the button", async () => {
+test("hotkey keydown clicks the button and shows the pressed state until keyup", async () => {
   const user = userEvent.setup();
   const onClick = vi.fn<() => void>();
   renderOnMac(
@@ -43,11 +43,27 @@ test("hotkey keydown shows the pressed state; keyup clicks the button", async ()
 
   await user.keyboard("{Meta>}{s>}");
   expect(isPressed(button)).toBe(true);
-  expect(onClick).not.toHaveBeenCalled();
+  expect(onClick).toHaveBeenCalledOnce();
 
   await user.keyboard("{/s}{/Meta}");
   expect(isPressed(button)).toBe(false);
   expect(onClick).toHaveBeenCalledOnce();
+});
+
+test("holding the hotkey clicks once, ignoring auto-repeat", async () => {
+  const user = userEvent.setup();
+  const onClick = vi.fn<() => void>();
+  renderOnMac(
+    <HotkeyButton hotkey="Mod+S" onClick={onClick}>
+      Save
+    </HotkeyButton>,
+  );
+
+  await user.keyboard("{Meta>}{s>5}");
+  expect(onClick).toHaveBeenCalledOnce();
+
+  await user.keyboard("{/s}{s}{/Meta}");
+  expect(onClick).toHaveBeenCalledTimes(2);
 });
 
 test("a disabled button ignores its hotkey", async () => {
@@ -63,7 +79,7 @@ test("a disabled button ignores its hotkey", async () => {
   expect(onClick).not.toHaveBeenCalled();
 });
 
-test("losing window focus mid-press cancels the press", async () => {
+test("losing window focus mid-press releases the pressed state", async () => {
   const user = userEvent.setup();
   const onClick = vi.fn<() => void>();
   renderOnMac(
@@ -80,10 +96,10 @@ test("losing window focus mid-press cancels the press", async () => {
   expect(isPressed(button)).toBe(false);
 
   await user.keyboard("{/s}{/Meta}");
-  expect(onClick).not.toHaveBeenCalled();
+  expect(onClick).toHaveBeenCalledOnce();
 });
 
-test("disabling the button mid-press cancels the press, also after re-enabling", async () => {
+test("disabling the button mid-press releases the pressed state, also after re-enabling", async () => {
   const user = userEvent.setup();
   const onClick = vi.fn<() => void>();
   const ui = (disabled: boolean) =>
@@ -104,7 +120,7 @@ test("disabling the button mid-press cancels the press, also after re-enabling",
   await user.keyboard("{/s}{/Meta}");
   rerender(ui(false));
   expect(isPressed(button)).toBe(false);
-  expect(onClick).not.toHaveBeenCalled();
+  expect(onClick).toHaveBeenCalledOnce();
 });
 
 test("shows a Kbd hint with the shortcut on desktop, outside the accessible name", () => {
