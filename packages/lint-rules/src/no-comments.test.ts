@@ -22,8 +22,26 @@ new RuleTester().run("no-comments", noComments, {
       filename: "x.ts",
     },
     '/// <reference types="vite/client" />',
+    "// Workaround for a Safari focus bug. Approved by: @octocat\nf();",
+    "/*\n * Explains a non-obvious invariant over several lines.\n * Approved by: @some-user\n */\nf();",
+    "const el = 1; // keep in sync with the server. Approved by: @a1",
   ],
   invalid: [
+    {
+      code: "// Approved by: someone\nf();",
+      output: "f();",
+      errors: [error],
+    },
+    {
+      code: "// Approved by @octocat\nf();",
+      output: "f();",
+      errors: [error],
+    },
+    {
+      code: "// Approved by: @-leading-hyphen\nf();",
+      output: "f();",
+      errors: [error],
+    },
     {
       code: "// explains the answer\nconst answer = 42;",
       output: "const answer = 42;",

@@ -5,7 +5,10 @@ type Rule = Parameters<RuleTester["run"]>[1];
 const DIRECTIVE =
   /^\s*(?:(?:oxlint|eslint)-(?:disable|enable)(?:-next-line|-line)?\b|@ts-expect-error\b|\/\s*<reference\b)/u;
 
-export const isDirective = (commentText: string) => DIRECTIVE.test(commentText);
+const APPROVAL = /\bApproved by: @[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\b/u;
+
+export const isAllowed = (commentText: string) =>
+  DIRECTIVE.test(commentText) || APPROVAL.test(commentText);
 
 const JSX_EXPRESSION_COMMENT = /\{\s*$/u;
 
@@ -51,11 +54,11 @@ export const noComments: Rule = {
     fixable: "code",
     docs: {
       description:
-        "Disallow comments, except tool directives (oxlint-disable, eslint-disable, @ts-expect-error, triple-slash references).",
+        "Disallow comments, except tool directives (oxlint-disable, eslint-disable, @ts-expect-error, triple-slash references) and comments containing `Approved by: @<username>`.",
     },
     messages: {
       noComments:
-        "Comments are not allowed. Make the code say it with names, types and tests, or move the explanation to the project's docs/.",
+        "Comments are not allowed. Make the code say it with names, types and tests, or move the explanation to the project's docs/. A human can approve a comment by adding `Approved by: @<username>` to it.",
     },
     schema: [],
   },
@@ -64,7 +67,7 @@ export const noComments: Rule = {
       const { text } = context.sourceCode;
       const comments = context.sourceCode
         .getAllComments()
-        .filter((comment) => !isDirective(comment.value))
+        .filter((comment) => !isAllowed(comment.value))
         .map((comment) => ({
           loc: comment.loc,
           range: removalRange(text, comment.range[0], comment.range[1]),

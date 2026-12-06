@@ -43,7 +43,7 @@ Enforced by `moon run root:boundaries`, part of `full`/`moon ci`. It first runs 
 
 ## TypeScript conventions
 
-- No comments in code (`repo/no-comments`, from `packages/lint-rules`). Say it with names, types and tests; put explanations in the project's `docs/`. Only tool directives are allowed: `oxlint-disable…`, `eslint-disable…`, `@ts-expect-error`, triple-slash references. `moon run :phase-1` removes other comments.
+- No comments in code (`repo/no-comments`, from `packages/lint-rules`). Say it with names, types and tests; put explanations in the project's `docs/`. Allowed: tool directives (`oxlint-disable…`, `eslint-disable…`, `@ts-expect-error`, triple-slash references) and comments a human approved by including `Approved by: @<github-username>`. Never add an approval yourself; ask the human. `moon run :phase-1` removes other comments.
 - No `as` casts, except `as const`. Prefer inference, fixing the source type, or narrowing with a type guard. Enforced by oxlint.
 - Infer types instead of re-declaring them (e.g. `z.infer<typeof Schema>`, inferred return types).
 - Use zod for validation and parsing. Never use bare primitives for domain values: use branded zod types for function params, return types and schema fields.
