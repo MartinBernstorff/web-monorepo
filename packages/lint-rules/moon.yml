@@ -1,0 +1,36 @@
+language: "typescript"
+layer: "tool"
+tags: ["package"]
+
+fileGroups:
+  sources:
+    - "src/**/*"
+  configs:
+    - "package.json"
+    - "tsconfig.json"
+    - "vitest.config.ts"
+    - "/tsconfig.base.json"
+
+tasks:
+  typecheck:
+    command: "tsgo -p tsconfig.json"
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+
+  test:
+    command: "vitest run"
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+
+  phase-1:
+    deps:
+      - "~:typecheck"
+    options:
+      runInCI: false
+
+  full:
+    deps:
+      - "~:typecheck"
+      - "~:test"

@@ -4,7 +4,6 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  // React Compiler memoizes automatically; see AGENTS.md.
   plugins: [react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
   test: {
     environment: "jsdom",

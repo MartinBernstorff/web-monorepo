@@ -15,7 +15,6 @@ const projects: readonly Project[] = [
   },
 ];
 
-/** An in-memory workspace; returns the configs written to it. */
 const inMemoryWorkspace = (options: {
   readonly config: unknown;
   readonly files: readonly string[];
@@ -32,7 +31,6 @@ const inMemoryWorkspace = (options: {
 
 const validConfig = deriveRevDepConfig(projects).config;
 
-/** The problems a run failed with; none when it succeeded. */
 const problemsOf = (effect: Effect.Effect<void, BoundaryViolations | WorkspaceError>) =>
   effect.pipe(
     Effect.as<readonly Problem[]>([]),

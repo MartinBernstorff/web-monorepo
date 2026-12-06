@@ -1,6 +1,3 @@
-// `check-boundaries [--write]`: checks that rev-dep.config.json is exactly the config derived
-// from the workspace and that every source file belongs to a project. `--write` regenerates
-// the config instead, and still fails on problems regenerating cannot fix.
 import { Console, Data, Effect } from "effect";
 import { Command, Flag } from "effect/cli";
 import { checkBoundaries, formatProblem, isFixedByRegenerating } from "./boundaries.ts";

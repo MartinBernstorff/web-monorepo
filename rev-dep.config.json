@@ -22,6 +22,21 @@
       "devDepsUsageOnProdDetection": {}
     },
     {
+      "path": "packages/lint-rules",
+      "followMonorepoPackages": false,
+      "moduleBoundaries": [
+        {
+          "name": "packages/lint-rules imports only itself and the exports of its workspace dependencies",
+          "pattern": "**/*",
+          "allow": ["**/*"]
+        }
+      ],
+      "circularImportsDetection": {},
+      "unresolvedImportsDetection": {},
+      "missingNodeModulesDetection": {},
+      "devDepsUsageOnProdDetection": {}
+    },
+    {
       "path": "packages/repo-checks",
       "followMonorepoPackages": false,
       "moduleBoundaries": [

@@ -1,17 +1,13 @@
-// Derives the one allowed rev-dep config from the workspace, and reports every way the
-// repo deviates from it. Pure: all inputs are passed in, so it is tested without a filesystem.
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { Data, Effect, Option, Schema } from "effect";
 
-/** A project directory relative to the repo root, e.g. `apps/web`. */
 export const ProjectDir = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^(?:apps|packages)\/[^/]+$/u)),
   Schema.brand("ProjectDir"),
 );
 export type ProjectDir = typeof ProjectDir.Type;
 
-/** A file path relative to the repo root, with `/` separators. */
 export const RepoFile = Schema.NonEmptyString.pipe(Schema.brand("RepoFile"));
 export type RepoFile = typeof RepoFile.Type;
 
@@ -27,7 +23,6 @@ export const PackageJson = Schema.Struct({
   dependencies: DependencyMap,
   devDependencies: DependencyMap,
   peerDependencies: DependencyMap,
-  // Source-only packages expose plain paths; conditional exports are not supported.
   exports: Schema.optionalKey(
     Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.String)]),
   ),
@@ -36,7 +31,6 @@ export type PackageJson = typeof PackageJson.Type;
 
 export type Project = {
   readonly dir: ProjectDir;
-  /** `null` when the directory has no package.json. */
   readonly manifest: PackageJson | null;
 };
 
@@ -53,7 +47,6 @@ export type Problem = Data.TaggedEnum<{
 }>;
 export const Problem = Data.taggedEnum<Problem>();
 
-/** Problems that regenerating `rev-dep.config.json` fixes. */
 export const isFixedByRegenerating = (problem: Problem) =>
   Problem.$is("MissingWorkspace")(problem) ||
   Problem.$is("StaleWorkspace")(problem) ||
@@ -76,7 +69,6 @@ export const formatProblem = Problem.$match({
     "rev-dep.config.json does not match the rules derived from the workspace. Run `moon run repo-checks:boundaries-write` to regenerate it, and review the diff.",
 });
 
-/** Files rev-dep analyses. Every one of them must belong to a project. */
 const SOURCE_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 const SOURCE_FILES_EXCLUDED = ["**/node_modules/**", "**/dist/**"];
 
@@ -114,10 +106,6 @@ const expectedWorkspace = (dir: ProjectDir, allow: readonly string[]) => ({
   devDepsUsageOnProdDetection: {},
 });
 
-/**
- * The only rev-dep config the repo may have: one workspace per project, each allowed to
- * import its own files plus the `exports` entry files of the workspace packages it declares.
- */
 export const deriveRevDepConfig = (projects: readonly Project[]) => {
   const problems: Problem[] = [];
   const dirByName = new Map(
@@ -202,9 +190,7 @@ const configProblems = (expected: RevDepConfig, actual: unknown): Problem[] => {
 
 export type CheckInput = {
   readonly projects: readonly Project[];
-  /** The parsed `rev-dep.config.json`, or `null` when it is missing. */
   readonly actualConfig: unknown;
-  /** Every tracked or untracked-but-not-ignored file in the repo. */
   readonly files: readonly RepoFile[];
 };
 

@@ -1,4 +1,3 @@
-// Entry point, run from the repo root by moon: `node packages/repo-checks/src/bin.ts`.
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Effect, Layer } from "effect";
 import { Command } from "effect/cli";

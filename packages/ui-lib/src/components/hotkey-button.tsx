@@ -11,13 +11,6 @@ export type HotkeyButtonProps = Omit<ComponentProps<typeof Button>, "ref"> & {
   hotkey: HotkeyChord;
 };
 
-/**
- * A button with a keyboard shortcut. The hotkey *presses* the button: keydown clicks it
- * immediately and shows the pressed state until keyup, so the user sees what the shortcut
- * did. Holding the key clicks once (auto-repeat is ignored). The pressed state is also
- * released if the window loses focus or the button's `disabled` changes before keyup.
- * A Kbd hint shows the shortcut, except on touch-first (mobile) devices.
- */
 export function HotkeyButton({ hotkey, children, disabled, ...props }: HotkeyButtonProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [isPressed, setIsPressed] = useState(false);
@@ -26,14 +19,12 @@ export function HotkeyButton({ hotkey, children, disabled, ...props }: HotkeyBut
   const formatForAria = useFormatForAria();
   const enabled = disabled !== true;
 
-  // The keyup hotkey is off while disabled, so the pressed state would never be released.
   const [wasEnabled, setWasEnabled] = useState(enabled);
   if (enabled !== wasEnabled) {
     setWasEnabled(enabled);
     setIsPressed(false);
   }
 
-  // Keyup goes to another window when this one loses focus mid-press.
   useEffect(() => {
     const releasePress = () => {
       setIsPressed(false);
@@ -50,7 +41,6 @@ export function HotkeyButton({ hotkey, children, disabled, ...props }: HotkeyBut
       setIsPressed(true);
       buttonRef.current?.click();
     },
-    // requireReset: auto-repeat while the key is held does not click again.
     { enabled, requireReset: true },
   );
   useHotkey(
@@ -70,7 +60,6 @@ export function HotkeyButton({ hotkey, children, disabled, ...props }: HotkeyBut
       {...props}
     >
       {children}
-      {/* aria-keyshortcuts announces the shortcut; keep the hint out of the accessible name. */}
       {isMobile ? undefined : (
         <Kbd data-slot="hotkey-hint" aria-hidden="true">
           {formatForDisplay(hotkey)}

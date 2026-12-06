@@ -17,21 +17,12 @@ export type DestructiveActionButtonProps = Omit<
   HotkeyButtonProps,
   "variant" | "onClick" | "title"
 > & {
-  /** Question shown in the confirmation dialog, e.g. "Delete project?". */
   confirmTitle: ReactNode;
-  /** What will happen, e.g. "This permanently deletes the project and its data." */
   confirmDescription: ReactNode;
-  /** Label of the button that performs the action, e.g. "Delete". */
   confirmLabel: ReactNode;
-  /** Runs only after the user confirms. */
   onConfirm: () => void;
 };
 
-/**
- * A destructive action: shown in red, and runs `onConfirm` only after the user
- * confirms in a dialog. Use it for every action that deletes or cannot be undone.
- * In the dialog, Enter confirms and Escape cancels.
- */
 export function DestructiveActionButton({
   confirmTitle,
   confirmDescription,
@@ -52,11 +43,6 @@ export function DestructiveActionButton({
       />
       <AlertDialog open={isOpen} onOpenChange={setIsOpen}>
         <AlertDialogContent>
-          {/*
-            The dialog's contents mount only while it is open, so its hotkeys act only then.
-            `exclusive` suspends every other hotkey meanwhile. Enter and Escape must fire even
-            while a dialog button has focus, so the confirm hotkey wins over the focused button.
-          */}
           <HotkeysProvider
             scope="destructive-action-confirmation"
             exclusive

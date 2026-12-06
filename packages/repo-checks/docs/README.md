@@ -13,3 +13,8 @@ Repo-wide checks that rev-dep and moon cannot express on their own. Built with [
 - `src/bin.ts`: wires the Node implementations (`@effect/platform-node`) and runs the command.
 
 Tests use `@effect/vitest`; the command is tested against an in-memory `Workspace` layer.
+
+## Details
+
+- Only plain-path `exports` are supported (source-only packages); conditional exports fail to decode.
+- `Workspace.files` lists tracked and untracked-but-not-ignored files via git, and drops files that are deleted but not yet staged.

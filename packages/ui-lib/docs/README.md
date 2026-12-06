@@ -24,3 +24,12 @@ pnpm exec shadcn add @kibo-ui/<component> # kibo-ui, e.g. @kibo-ui/status
 ```
 
 Generated imports use the `#ui/*` subpath import (`package.json` `imports`), so they resolve from any app. Then export the component from `src/index.ts` and run `moon run :phase-1` to format and fix lint.
+
+Generated shadcn and kibo-ui files may contain comments; `moon run :phase-1` strips them (`repo/no-comments`).
+
+## Behaviour
+
+- `HotkeyButton`: the hotkey presses the button. Keydown clicks it immediately and shows the pressed state until keyup. Holding the key clicks once (auto-repeat is ignored). The pressed state is released early if the window loses focus or `disabled` changes mid-press, because the keyup would otherwise never arrive. The Kbd hint is `aria-hidden`; `aria-keyshortcuts` announces the shortcut instead.
+- `DestructiveActionButton`: red, and runs `onConfirm` only after the user confirms in a dialog. Use it for every action that deletes or cannot be undone. The dialog's hotkeys live in an `exclusive` scope that exists only while it is open, so Enter (confirm) and Escape (cancel) suspend every other hotkey, and Enter confirms even while a dialog button has focus.
+- `useIsMobile`: true on touch-first devices without a hardware keyboard (phones, most tablets), where keyboard hints are noise. jsdom has no `matchMedia`, so tests count as desktop.
+- `vitest.setup.ts` runs Testing Library's `cleanup` after each test, because Vitest runs without globals and Testing Library cannot register it itself. Apps need the same setup file.

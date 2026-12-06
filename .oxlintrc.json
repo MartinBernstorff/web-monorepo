@@ -86,7 +86,8 @@
       {
         "additionalTestBlockFunctions": ["it.effect", "it.scoped", "it.live", "it.layer"]
       }
-    ]
+    ],
+    "repo/no-comments": "error"
   },
   "overrides": [
     {
@@ -96,5 +97,6 @@
       }
     }
   ],
-  "ignorePatterns": ["**/dist", "**/node_modules"]
+  "ignorePatterns": ["**/dist", "**/node_modules"],
+  "jsPlugins": ["./packages/lint-rules/src/index.ts"]
 }
