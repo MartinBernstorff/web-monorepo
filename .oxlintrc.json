@@ -32,7 +32,12 @@
           {
             "name": "react",
             "importNames": ["memo", "useMemo", "useCallback"],
-            "message": "React Compiler handles memoization; see AGENTS.md."
+            "message": "React Compiler handles memoization; see AGENTS.md. Use named imports from react, not `import * as React`."
+          },
+          {
+            "name": "react",
+            "importNames": ["default"],
+            "message": "Use named imports from react: `React.useMemo` on a default import bypasses the memoization ban (see AGENTS.md)."
           }
         ]
       }
