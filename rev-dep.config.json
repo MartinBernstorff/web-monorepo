@@ -1,22 +1,55 @@
 {
   "configVersion": "2.2",
-  "$schema": "https://github.com/jayu/rev-dep/blob/master/config-schema/2.2.schema.json?raw=true",
   "failOnEmptyWorkspace": true,
   "workspaces": [
     {
-      "path": ".",
+      "path": "apps/web",
+      "followMonorepoPackages": false,
       "moduleBoundaries": [
         {
-          "name": "packages-never-import-apps",
-          "pattern": "packages/**/*",
-          "deny": ["apps/**/*"]
-        },
-        {
-          "name": "app-web-imports-only-itself-and-packages",
-          "pattern": "apps/web/**/*",
-          "allow": ["apps/web/**/*", "packages/**/*"]
+          "name": "apps/web imports only itself and the exports of its workspace dependencies",
+          "pattern": "**/*",
+          "allow": [
+            "**/*",
+            "../../packages/ui-lib/src/index.ts",
+            "../../packages/ui-lib/src/styles.css"
+          ]
         }
-      ]
+      ],
+      "circularImportsDetection": {},
+      "unresolvedImportsDetection": {},
+      "missingNodeModulesDetection": {},
+      "devDepsUsageOnProdDetection": {}
+    },
+    {
+      "path": "packages/repo-checks",
+      "followMonorepoPackages": false,
+      "moduleBoundaries": [
+        {
+          "name": "packages/repo-checks imports only itself and the exports of its workspace dependencies",
+          "pattern": "**/*",
+          "allow": ["**/*"]
+        }
+      ],
+      "circularImportsDetection": {},
+      "unresolvedImportsDetection": {},
+      "missingNodeModulesDetection": {},
+      "devDepsUsageOnProdDetection": {}
+    },
+    {
+      "path": "packages/ui-lib",
+      "followMonorepoPackages": false,
+      "moduleBoundaries": [
+        {
+          "name": "packages/ui-lib imports only itself and the exports of its workspace dependencies",
+          "pattern": "**/*",
+          "allow": ["**/*"]
+        }
+      ],
+      "circularImportsDetection": {},
+      "unresolvedImportsDetection": {},
+      "missingNodeModulesDetection": {},
+      "devDepsUsageOnProdDetection": {}
     }
   ]
 }

@@ -26,16 +26,20 @@ TypeScript-only monorepo of purely-frontend web apps and shared packages. moon +
 ## Adding a project
 
 1. Create `apps/<name>` or `packages/<name>` with a `package.json`, `tsconfig.json` extending `../../tsconfig.base.json`, a `moon.yml`, and a `docs/` folder.
-2. Register it in `.moon/workspace.yml` under `projects`.
+2. moon discovers it automatically (`.moon/workspace.yml` globs `apps/*` and `packages/*`); its project id is the directory name.
 3. If an app consumes a package, add it as a `workspace:*` dependency, list it under `dependsOn` in the app's `moon.yml`, and add the package's `src/**/*` to the app's `sources` file group.
-4. For a new app, add an `app-<name>` rule to `rev-dep.config.json` (copy `app-web-...`), and copy `apps/web`'s `steiger.config.ts` and `fsd` task.
+4. Run `moon run repo-checks:boundaries-write` to regenerate `rev-dep.config.json`, and review the diff. Do the same whenever a project's workspace dependencies change.
+5. For a new app, copy `apps/web`'s `steiger.config.ts` and `fsd` task.
 
 ## Module boundaries
 
-Enforced by `moon run root:boundaries` (rev-dep, config in `rev-dep.config.json`) and part of `full`/`moon ci`.
+Enforced by `moon run root:boundaries`, part of `full`/`moon ci`. It first runs `repo-checks:boundaries-config`, then rev-dep.
 
-- Apps never import from other apps. Share code by moving it into a package.
-- Packages never import from apps.
+- Each project imports only its own files and the `exports` entry files of the workspace packages declared in its `package.json`. Deep imports into another project's internals fail.
+- Apps are never dependencies. Share code by moving it into a package.
+- Every source file (`.ts`, `.tsx`, `.js`, …) must live inside a project in `apps/` or `packages/`. A source file anywhere else fails the check.
+- No circular imports, unresolved imports, or imports of packages missing from the project's `package.json`.
+- `rev-dep.config.json` is generated, never hand-edited: it must exactly match the config derived from the workspace (one rev-dep workspace per project). Adding a project without regenerating it, or loosening a rule by hand, fails the check.
 
 ## TypeScript conventions
 

@@ -1,8 +1,11 @@
-# Project graph. `root` owns repo-wide lint/format; apps and packages own typecheck/test.
+# Project graph. `root` owns repo-wide lint/format/boundaries; apps and packages own typecheck/test.
+# Every directory in apps/ and packages/ is a project; its id is the directory name.
 projects:
-  root: "."
-  web: "apps/web"
-  ui-lib: "packages/ui-lib"
+  globs:
+    - "apps/*"
+    - "packages/*"
+  sources:
+    root: "."
 
 vcs:
   defaultBranch: "main"

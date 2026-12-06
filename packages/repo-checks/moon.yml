@@ -1,0 +1,63 @@
+language: "typescript"
+layer: "tool"
+tags: ["package"]
+
+fileGroups:
+  sources:
+    - "src/**/*"
+  configs:
+    - "package.json"
+    - "tsconfig.json"
+    - "vitest.config.ts"
+    - "/tsconfig.base.json"
+
+tasks:
+  typecheck:
+    command: "tsgo -p tsconfig.json"
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+
+  test:
+    command: "vitest run"
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+
+  # Fails unless rev-dep.config.json is exactly the config derived from the workspace
+  # (one workspace per project, imports limited to declared workspace dependencies) and
+  # every source file in the repo is inside a project. Run by `root:boundaries`.
+  boundaries-config:
+    command: "node packages/repo-checks/src/check-boundaries.ts"
+    inputs:
+      - "@group(sources)"
+      - "/rev-dep.config.json"
+      - "/apps/*/package.json"
+      - "/packages/*/package.json"
+      # Any new file may be outside every project.
+      - "/**/*"
+      - "!/**/node_modules/**"
+      - "!/**/dist/**"
+    options:
+      runFromWorkspaceRoot: true
+      cache: false
+
+  # Regenerates rev-dep.config.json after adding, removing or re-wiring a project.
+  boundaries-write:
+    command: "node packages/repo-checks/src/check-boundaries.ts --write"
+    options:
+      runFromWorkspaceRoot: true
+      cache: false
+      runInCI: false
+
+  phase-1:
+    deps:
+      - "~:typecheck"
+    options:
+      runInCI: false
+
+  full:
+    deps:
+      - "~:typecheck"
+      - "~:test"
+      - "~:boundaries-config"
