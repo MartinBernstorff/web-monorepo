@@ -18,6 +18,7 @@ fileGroups:
     - "package.json"
     - "tsconfig.json"
     - "vite.config.ts"
+    - "vitest.setup.ts"
     - "steiger.config.ts"
     - "/tsconfig.base.json"
 
