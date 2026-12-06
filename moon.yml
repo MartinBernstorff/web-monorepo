@@ -29,6 +29,14 @@ tasks:
       # oxfmt reads every file; hashing all of them costs more than re-running.
       cache: false
 
+  # Lints GitHub Actions workflows. actionlint is a proto tool pinned in `.prototools`.
+  actionlint:
+    command: "actionlint"
+    toolchains: ["system"]
+    inputs:
+      - ".github/workflows/**/*"
+      - ".prototools"
+
   # --- auto-fixers (phase-1 only; never in CI) ---
 
   lint-fix:
@@ -61,3 +69,4 @@ tasks:
     deps:
       - "~:lint"
       - "~:format"
+      - "~:actionlint"

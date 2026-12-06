@@ -16,6 +16,13 @@ TypeScript-only monorepo of purely-frontend web apps and shared packages. moon +
 - `moon ci`: what CI runs (all tasks affected by the change, except those marked `runInCI: false`).
 - `moon run web:dev`: start the web app dev server.
 
+## CI
+
+- `.github/workflows/ci.yml` runs `moon ci`. Pin every action to a full commit SHA with the version in a trailing comment (`uses: owner/action@<sha> # vX.Y.Z`); renovate keeps them updated.
+- Workflows are linted by `moon run root:actionlint`. actionlint and other CLI tools are pinned in `.prototools` (proto plugins live in `.proto/plugins/`).
+- Renovate (`renovate.json`) runs weekdays at 09:00 Europe/Copenhagen and auto-merges once CI is green.
+- GitHub repo settings (squash-only, required `checks`, delete branch on merge, auto-merge) are applied by `scripts/configure-github-repo.sh`.
+
 ## Adding a project
 
 1. Create `apps/<name>` or `packages/<name>` with a `package.json`, `tsconfig.json` extending `../../tsconfig.base.json`, a `moon.yml`, and a `docs/` folder.
