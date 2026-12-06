@@ -24,7 +24,19 @@
     "import/no-unassigned-import": "off",
     "import/max-dependencies": "off",
     "eslint/max-lines-per-function": "off",
-    "eslint/max-lines": "off"
+    "eslint/max-lines": "off",
+    "eslint/no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "react",
+            "importNames": ["memo", "useMemo", "useCallback"],
+            "message": "React Compiler handles memoization; see AGENTS.md."
+          }
+        ]
+      }
+    ]
   },
   "overrides": [
     {

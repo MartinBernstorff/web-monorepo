@@ -37,6 +37,17 @@ tasks:
       - ".github/workflows/**/*"
       - ".prototools"
 
+  # Module boundaries between projects (rev-dep.config.json): apps never import
+  # other apps; packages never import apps.
+  boundaries:
+    command: "rev-dep config run"
+    inputs:
+      - "rev-dep.config.json"
+      - "apps/**/*"
+      - "packages/**/*"
+      - "!**/node_modules/**"
+      - "!**/dist/**"
+
   # --- auto-fixers (phase-1 only; never in CI) ---
 
   lint-fix:
@@ -70,3 +81,4 @@ tasks:
       - "~:lint"
       - "~:format"
       - "~:actionlint"
+      - "~:boundaries"

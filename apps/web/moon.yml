@@ -18,6 +18,7 @@ fileGroups:
     - "package.json"
     - "tsconfig.json"
     - "vite.config.ts"
+    - "steiger.config.ts"
     - "/tsconfig.base.json"
 
 tasks:
@@ -41,6 +42,13 @@ tasks:
     outputs:
       - "dist"
 
+  # Feature-Sliced Design layer/slice rules (see AGENTS.md).
+  fsd:
+    command: "steiger ./src"
+    inputs:
+      - "src/**/*"
+      - "steiger.config.ts"
+
   dev:
     command: "vite"
     preset: "server"
@@ -58,3 +66,4 @@ tasks:
       - "~:typecheck"
       - "~:test"
       - "~:build"
+      - "~:fsd"

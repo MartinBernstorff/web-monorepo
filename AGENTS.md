@@ -28,6 +28,72 @@ TypeScript-only monorepo of purely-frontend web apps and shared packages. moon +
 1. Create `apps/<name>` or `packages/<name>` with a `package.json`, `tsconfig.json` extending `../../tsconfig.base.json`, a `moon.yml`, and a `docs/` folder.
 2. Register it in `.moon/workspace.yml` under `projects`.
 3. If an app consumes a package, add it as a `workspace:*` dependency, list it under `dependsOn` in the app's `moon.yml`, and add the package's `src/**/*` to the app's `sources` file group.
+4. For a new app, add an `app-<name>` rule to `rev-dep.config.json` (copy `app-web-...`), and copy `apps/web`'s `steiger.config.ts` and `fsd` task.
+
+## Module boundaries
+
+Enforced by `moon run root:boundaries` (rev-dep, config in `rev-dep.config.json`) and part of `full`/`moon ci`.
+
+- Apps never import from other apps. Share code by moving it into a package.
+- Packages never import from apps.
+
+## TypeScript conventions
+
+- No `as` casts, except `as const`. Prefer inference, fixing the source type, or narrowing with a type guard. Enforced by oxlint.
+- Infer types instead of re-declaring them (e.g. `z.infer<typeof Schema>`, inferred return types).
+- Use zod for validation and parsing. Never use bare primitives for domain values: use branded zod types for function params, return types and schema fields.
+
+  ```ts
+  function getUser(id: string) {} // Bad
+
+  const UserIdSchema = z.uuid().brand<"UserId">();
+  type UserId = z.infer<typeof UserIdSchema>;
+  function getUser(id: UserId) {} // Good
+  ```
+
+## React conventions
+
+- React Compiler is enabled (via `@rolldown/plugin-babel` in each app's `vite.config.ts`). Never use `memo`, `useMemo` or `useCallback`; the compiler memoizes. Enforced by oxlint.
+- Use TanStack DB (`@tanstack/react-db`) for data fetching, caching and optimistic updates.
+
+## Feature-Sliced Design (apps)
+
+Each app's `src/` follows [Feature-Sliced Design](https://feature-sliced.design), enforced by Steiger (`moon run <app>:fsd`, part of `full`/`moon ci`).
+
+Place code in `pages/` first. Duplication across pages is acceptable and does not automatically require extraction to a lower layer. Extract only when the same code is currently used in multiple places (not hypothetically), the usages do not always change together, and the boundary has a focused responsibility.
+
+Not all layers are required. Most apps can start with only `shared/`, `pages/` and `app/`. Add `widgets/`, `features/`, `entities/` only when they provide clear value. Do not create empty layer folders "just in case".
+
+Layers, highest to lowest:
+
+```
+app/       → App initialization, providers, routing, entrypoint
+pages/     → Route-level composition, owns its own logic
+widgets/   → Large composite UI blocks reused across multiple pages
+features/  → Reusable user interactions (only when used in 2+ places)
+entities/  → Reusable business domain models (only when used in 2+ places)
+shared/    → Infrastructure with no business logic (UI kit, utils, API client)
+```
+
+Import rule: a module may only import from layers strictly below it. Cross-imports between slices on the same layer are forbidden. Import a slice through its public API (`index.ts`), never its internals.
+
+```ts
+// Allowed
+import { Button } from "../../shared/ui/button.tsx"; // features → shared
+import { useUser } from "../../entities/user/index.ts"; // pages → entities
+
+// Violation
+import { loginUser } from "../../features/auth/index.ts"; // entities → features
+import { likePost } from "../like-post/index.ts"; // features → features
+```
+
+Segments group code within a slice by technical purpose:
+
+- `ui/`: UI components, styles, display-related code
+- `model/`: data models, state stores, business logic, validation
+- `api/`: backend integration, request functions, API-specific types
+- `lib/`: internal utility functions for this slice
+- `config/`: configuration, feature flags
 
 ## Conventions
 
