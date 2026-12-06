@@ -15,7 +15,7 @@ function renderOnMac(ui: ReactNode) {
 }
 
 function isPressed(button: HTMLElement) {
-  return Object.hasOwn(button.dataset, "hotkeyPressed");
+  return Object.hasOwn(button.dataset, "pressed");
 }
 
 function stubMobile(isMobile: boolean) {

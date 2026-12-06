@@ -6,7 +6,7 @@ import { HotkeyButton } from "#ui/components/hotkey-button.tsx";
 import type { HotkeyButtonProps } from "#ui/components/hotkey-button.tsx";
 import {
   AlertDialog,
-  AlertDialogContent,
+  AlertDialogPopup,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
@@ -42,7 +42,7 @@ export function DestructiveActionButton({
         {...props}
       />
       <AlertDialog open={isOpen} onOpenChange={setIsOpen}>
-        <AlertDialogContent>
+        <AlertDialogPopup>
           <HotkeysProvider
             scope="destructive-action-confirmation"
             exclusive
@@ -74,7 +74,7 @@ export function DestructiveActionButton({
               </HotkeyButton>
             </AlertDialogFooter>
           </HotkeysProvider>
-        </AlertDialogContent>
+        </AlertDialogPopup>
       </AlertDialog>
     </>
   );

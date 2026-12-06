@@ -55,7 +55,7 @@ export function HotkeyButton({ hotkey, children, disabled, ...props }: HotkeyBut
     <Button
       ref={buttonRef}
       disabled={disabled}
-      data-hotkey-pressed={isPressed ? "" : undefined}
+      data-pressed={isPressed ? "" : undefined}
       aria-keyshortcuts={formatForAria(hotkey)}
       {...props}
     >
