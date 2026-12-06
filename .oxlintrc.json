@@ -24,7 +24,27 @@
     "import/no-unassigned-import": "off",
     "import/max-dependencies": "off",
     "eslint/max-lines-per-function": "off",
-    "eslint/max-lines": "off"
+    "eslint/max-lines": "off",
+    "react/forbid-dom-props": [
+      "error",
+      {
+        "forbid": [
+          {
+            "propName": "onMouseEnter",
+            "message": "Hover states are CSS only (Tailwind `hover:`)."
+          },
+          {
+            "propName": "onMouseLeave",
+            "message": "Hover states are CSS only (Tailwind `hover:`)."
+          },
+          {
+            "propName": "onMouseOver",
+            "message": "Hover states are CSS only (Tailwind `hover:`)."
+          },
+          { "propName": "onMouseOut", "message": "Hover states are CSS only (Tailwind `hover:`)." }
+        ]
+      }
+    ]
   },
   "overrides": [
     {

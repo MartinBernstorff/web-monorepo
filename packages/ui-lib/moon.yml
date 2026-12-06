@@ -9,6 +9,7 @@ fileGroups:
     - "package.json"
     - "tsconfig.json"
     - "vitest.config.ts"
+    - "vitest.setup.ts"
     - "/tsconfig.base.json"
 
 tasks:
