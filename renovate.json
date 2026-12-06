@@ -14,7 +14,7 @@
       "customType": "regex",
       "description": "actionlint pinned in .prototools",
       "managerFilePatterns": ["/^\\.prototools$/"],
-      "matchStrings": ["^actionlint = \"(?<currentValue>\\d[^\"]*)\""],
+      "matchStrings": ["(?m)^actionlint = \"(?<currentValue>\\d[^\"]*)\""],
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "rhysd/actionlint",
       "extractVersionTemplate": "^v(?<version>.+)$"
@@ -23,7 +23,7 @@
       "customType": "regex",
       "description": "moon pinned in .prototools",
       "managerFilePatterns": ["/^\\.prototools$/"],
-      "matchStrings": ["^moon = \"(?<currentValue>\\d[^\"]*)\""],
+      "matchStrings": ["(?m)^moon = \"(?<currentValue>\\d[^\"]*)\""],
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "moonrepo/moon",
       "extractVersionTemplate": "^v(?<version>.+)$"
@@ -32,7 +32,7 @@
       "customType": "regex",
       "description": "node pinned in .prototools",
       "managerFilePatterns": ["/^\\.prototools$/"],
-      "matchStrings": ["^node = \"(?<currentValue>\\d[^\"]*)\""],
+      "matchStrings": ["(?m)^node = \"(?<currentValue>\\d[^\"]*)\""],
       "datasourceTemplate": "node-version",
       "depNameTemplate": "node"
     },
@@ -40,7 +40,7 @@
       "customType": "regex",
       "description": "pnpm pinned in .prototools",
       "managerFilePatterns": ["/^\\.prototools$/"],
-      "matchStrings": ["^pnpm = \"(?<currentValue>\\d[^\"]*)\""],
+      "matchStrings": ["(?m)^pnpm = \"(?<currentValue>\\d[^\"]*)\""],
       "datasourceTemplate": "npm",
       "depNameTemplate": "pnpm"
     }
