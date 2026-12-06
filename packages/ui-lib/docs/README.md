@@ -7,7 +7,7 @@ Shared React UI components. Source-only: consumers import `src/index.ts` directl
 Tailwind v4 is configured in CSS. `src/styles.css` is the shared config: theme tokens, plugins, and an `@source` for ui-lib's own files. To use it in an app:
 
 1. Add `tailwindcss` and `@tailwindcss/vite` as devDependencies and `tailwindcss()` to the Vite `plugins`.
-2. `import "@web-monorepo/ui-lib/styles.css";` in the app entry (`src/main.tsx`).
+2. `import "@web-monorepo/ui-lib/styles.css";` in the app entry (`src/app/main.tsx`).
 3. Add `"types": ["vite/client"]` to the app's `tsconfig.json` so the CSS import typechecks.
 
 ## Components
