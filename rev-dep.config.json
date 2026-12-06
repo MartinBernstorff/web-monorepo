@@ -1,0 +1,22 @@
+{
+  "configVersion": "2.2",
+  "$schema": "https://github.com/jayu/rev-dep/blob/master/config-schema/2.2.schema.json?raw=true",
+  "failOnEmptyWorkspace": true,
+  "workspaces": [
+    {
+      "path": ".",
+      "moduleBoundaries": [
+        {
+          "name": "packages-never-import-apps",
+          "pattern": "packages/**/*",
+          "deny": ["apps/**/*"]
+        },
+        {
+          "name": "app-web-imports-only-itself-and-packages",
+          "pattern": "apps/web/**/*",
+          "allow": ["apps/web/**/*", "packages/**/*"]
+        }
+      ]
+    }
+  ]
+}
