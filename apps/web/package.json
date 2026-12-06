@@ -15,6 +15,8 @@
     "@feature-sliced/steiger-plugin": "^0.8.2",
     "@rolldown/plugin-babel": "^0.3.2",
     "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/devtools-vite": "0.8.7",
+    "@tanstack/react-devtools": "0.10.15",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
