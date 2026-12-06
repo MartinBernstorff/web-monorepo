@@ -1,0 +1,70 @@
+{
+  "configVersion": "2.2",
+  "failOnEmptyWorkspace": true,
+  "workspaces": [
+    {
+      "path": "apps/web",
+      "followMonorepoPackages": false,
+      "moduleBoundaries": [
+        {
+          "name": "apps/web imports only itself and the exports of its workspace dependencies",
+          "pattern": "**/*",
+          "allow": [
+            "**/*",
+            "../../packages/ui-lib/src/index.ts",
+            "../../packages/ui-lib/src/styles.css"
+          ]
+        }
+      ],
+      "circularImportsDetection": {},
+      "unresolvedImportsDetection": {},
+      "missingNodeModulesDetection": {},
+      "devDepsUsageOnProdDetection": {}
+    },
+    {
+      "path": "packages/lint-rules",
+      "followMonorepoPackages": false,
+      "moduleBoundaries": [
+        {
+          "name": "packages/lint-rules imports only itself and the exports of its workspace dependencies",
+          "pattern": "**/*",
+          "allow": ["**/*"]
+        }
+      ],
+      "circularImportsDetection": {},
+      "unresolvedImportsDetection": {},
+      "missingNodeModulesDetection": {},
+      "devDepsUsageOnProdDetection": {}
+    },
+    {
+      "path": "packages/repo-checks",
+      "followMonorepoPackages": false,
+      "moduleBoundaries": [
+        {
+          "name": "packages/repo-checks imports only itself and the exports of its workspace dependencies",
+          "pattern": "**/*",
+          "allow": ["**/*"]
+        }
+      ],
+      "circularImportsDetection": {},
+      "unresolvedImportsDetection": {},
+      "missingNodeModulesDetection": {},
+      "devDepsUsageOnProdDetection": {}
+    },
+    {
+      "path": "packages/ui-lib",
+      "followMonorepoPackages": false,
+      "moduleBoundaries": [
+        {
+          "name": "packages/ui-lib imports only itself and the exports of its workspace dependencies",
+          "pattern": "**/*",
+          "allow": ["**/*"]
+        }
+      ],
+      "circularImportsDetection": {},
+      "unresolvedImportsDetection": {},
+      "missingNodeModulesDetection": {},
+      "devDepsUsageOnProdDetection": {}
+    }
+  ]
+}

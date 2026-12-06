@@ -1,0 +1,48 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigestsToSemver"],
+  "timezone": "Europe/Copenhagen",
+  "schedule": ["* 9 * * 1-5"],
+  "automerge": true,
+  "automergeType": "pr",
+  "platformAutomerge": true,
+  "lockFileMaintenance": {
+    "enabled": true
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "actionlint pinned in .prototools",
+      "managerFilePatterns": ["/^\\.prototools$/"],
+      "matchStrings": ["(?m)^actionlint = \"(?<currentValue>\\d[^\"]*)\""],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "rhysd/actionlint",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "moon pinned in .prototools",
+      "managerFilePatterns": ["/^\\.prototools$/"],
+      "matchStrings": ["(?m)^moon = \"(?<currentValue>\\d[^\"]*)\""],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "moonrepo/moon",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "node pinned in .prototools",
+      "managerFilePatterns": ["/^\\.prototools$/"],
+      "matchStrings": ["(?m)^node = \"(?<currentValue>\\d[^\"]*)\""],
+      "datasourceTemplate": "node-version",
+      "depNameTemplate": "node"
+    },
+    {
+      "customType": "regex",
+      "description": "pnpm pinned in .prototools",
+      "managerFilePatterns": ["/^\\.prototools$/"],
+      "matchStrings": ["(?m)^pnpm = \"(?<currentValue>\\d[^\"]*)\""],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "pnpm"
+    }
+  ]
+}

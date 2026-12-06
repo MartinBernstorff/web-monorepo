@@ -1,0 +1,102 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "unicorn", "oxc", "import", "promise", "jsx-a11y", "vitest"],
+  "env": {
+    "es2024": true,
+    "browser": true
+  },
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error",
+    "pedantic": "error",
+    "restriction": "off",
+    "style": "off"
+  },
+  "rules": {
+    "typescript/consistent-type-assertions": [
+      "error",
+      {
+        "assertionStyle": "never"
+      }
+    ],
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "react/react-in-jsx-scope": "off",
+    "react/no-unstable-nested-components": [
+      "error",
+      {
+        "allowAsProps": true
+      }
+    ],
+    "eslint/no-redeclare": "off",
+    "react/no-unescaped-entities": "off",
+    "import/no-unassigned-import": "off",
+    "import/max-dependencies": "off",
+    "eslint/max-lines-per-function": "off",
+    "eslint/max-lines": "off",
+    "eslint/no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "react",
+            "importNames": ["memo", "useMemo", "useCallback"],
+            "message": "React Compiler handles memoization; see AGENTS.md. Use named imports from react, not `import * as React`."
+          },
+          {
+            "name": "react",
+            "importNames": ["default"],
+            "message": "Use named imports from react: `React.useMemo` on a default import bypasses the memoization ban (see AGENTS.md)."
+          }
+        ]
+      }
+    ],
+    "react/forbid-dom-props": [
+      "error",
+      {
+        "forbid": [
+          {
+            "propName": "onMouseEnter",
+            "message": "Hover states are CSS only (Tailwind `hover:`)."
+          },
+          {
+            "propName": "onMouseLeave",
+            "message": "Hover states are CSS only (Tailwind `hover:`)."
+          },
+          {
+            "propName": "onMouseOver",
+            "message": "Hover states are CSS only (Tailwind `hover:`)."
+          },
+          {
+            "propName": "onMouseOut",
+            "message": "Hover states are CSS only (Tailwind `hover:`)."
+          }
+        ]
+      }
+    ],
+    "eslint/no-underscore-dangle": [
+      "error",
+      {
+        "allow": ["_tag"]
+      }
+    ],
+    "vitest/no-standalone-expect": [
+      "error",
+      {
+        "additionalTestBlockFunctions": ["it.effect", "it.scoped", "it.live", "it.layer"]
+      }
+    ],
+    "repo/no-comments": "error"
+  },
+  "overrides": [
+    {
+      "files": ["**/*.config.ts"],
+      "env": {
+        "node": true
+      }
+    }
+  ],
+  "ignorePatterns": ["**/dist", "**/node_modules"],
+  "jsPlugins": ["./packages/lint-rules/src/index.ts"]
+}

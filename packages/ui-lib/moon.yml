@@ -1,0 +1,39 @@
+language: "typescript"
+layer: "library"
+tags: ["package"]
+
+fileGroups:
+  sources:
+    - "src/**/*"
+  configs:
+    - "package.json"
+    - "tsconfig.json"
+    - "vitest.config.ts"
+    - "vitest.setup.ts"
+    - "/tsconfig.base.json"
+
+tasks:
+  typecheck:
+    command: "tsgo -p tsconfig.json"
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+
+  test:
+    command: "vitest run"
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+
+  # Fast enough for a pre-commit hook.
+  phase-1:
+    deps:
+      - "~:typecheck"
+    options:
+      runInCI: false
+
+  # Everything, check-only.
+  full:
+    deps:
+      - "~:typecheck"
+      - "~:test"

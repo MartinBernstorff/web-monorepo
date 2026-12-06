@@ -1,0 +1,11 @@
+javascript:
+  packageManager: "pnpm"
+
+# node and pnpm versions are inherited from .prototools.
+node: {}
+
+pnpm: {}
+
+# Match the proto that setup-toolchain installs in CI; moon's bundled default predates pnpm 12's native binary.
+proto:
+  version: "0.64.2"
