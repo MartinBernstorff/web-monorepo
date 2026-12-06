@@ -1,15 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
+import { Schema } from "effect";
 import {
   checkBoundaries,
   deriveRevDepConfig,
-  PackageJsonSchema,
-  ProjectDirSchema,
-  RepoFileSchema,
+  PackageJson,
+  PackageName,
+  Problem,
+  ProjectDir,
+  RepoFile,
 } from "./boundaries.ts";
 
+const decodePackageJson = Schema.decodeUnknownSync(PackageJson);
+
 const project = (dir: string, manifest: Record<string, unknown> | null) => ({
-  dir: ProjectDirSchema.parse(dir),
-  manifest: manifest === null ? null : PackageJsonSchema.parse(manifest),
+  dir: ProjectDir.make(dir),
+  manifest: manifest === null ? null : decodePackageJson(manifest),
 });
 
 const uiLib = project("packages/ui-lib", {
@@ -21,7 +26,8 @@ const web = project("apps/web", {
   dependencies: { "@repo/ui-lib": "workspace:*", react: "^19.0.0" },
 });
 const projects = [web, uiLib];
-const files = (...paths: string[]) => paths.map((file) => RepoFileSchema.parse(file));
+const files = (...paths: string[]) => paths.map((file) => RepoFile.make(file));
+const dir = (value: string) => ProjectDir.make(value);
 
 const validConfig = deriveRevDepConfig(projects).config;
 
@@ -49,7 +55,7 @@ describe("deriveRevDepConfig", () => {
     });
 
     expect(deriveRevDepConfig([...projects, other]).problems).toStrictEqual([
-      expect.stringContaining("apps/other depends on the app apps/web"),
+      Problem.AppDependency({ dir: dir("apps/other"), app: dir("apps/web") }),
     ]);
   });
 
@@ -61,7 +67,10 @@ describe("deriveRevDepConfig", () => {
     });
 
     expect(deriveRevDepConfig([bare, consumer]).problems).toStrictEqual([
-      expect.stringContaining('packages/bare, which has no "exports"'),
+      Problem.DependencyWithoutExports({
+        dir: dir("apps/consumer"),
+        dependency: dir("packages/bare"),
+      }),
     ]);
   });
 
@@ -73,8 +82,11 @@ describe("deriveRevDepConfig", () => {
     });
 
     expect(deriveRevDepConfig([orphan, broken]).problems).toStrictEqual([
-      expect.stringContaining("@repo/missing, which is not a workspace project"),
-      "apps/orphan has no package.json.",
+      Problem.UnknownDependency({
+        dir: dir("apps/broken"),
+        dependency: PackageName.make("@repo/missing"),
+      }),
+      Problem.MissingManifest({ dir: dir("apps/orphan") }),
     ]);
   });
 });
@@ -99,19 +111,23 @@ describe("checkBoundaries", () => {
       files: [],
     });
 
-    expect(problems).toContain("rev-dep.config.json has no workspace for the project apps/new.");
+    expect(problems).toStrictEqual([
+      Problem.MissingWorkspace({ dir: dir("apps/new") }),
+      Problem.ConfigDrift(),
+    ]);
   });
 
   it("fails when the config has a workspace for a project that no longer exists", () => {
-    const { problems } = checkBoundaries({
-      projects: [web],
-      actualConfig: validConfig,
-      files: [],
-    });
+    const { problems } = checkBoundaries({ projects: [web], actualConfig: validConfig, files: [] });
 
-    expect(problems).toContain(
-      "rev-dep.config.json has a workspace for packages/ui-lib, which is not a project.",
-    );
+    expect(problems).toStrictEqual([
+      Problem.UnknownDependency({
+        dir: dir("apps/web"),
+        dependency: PackageName.make("@repo/ui-lib"),
+      }),
+      Problem.StaleWorkspace({ path: "packages/ui-lib" }),
+      Problem.ConfigDrift(),
+    ]);
   });
 
   it("fails when a rule was loosened by hand", () => {
@@ -120,15 +136,17 @@ describe("checkBoundaries", () => {
 
     const { problems } = checkBoundaries({ projects, actualConfig: loosened, files: [] });
 
-    expect(problems).toStrictEqual([
-      expect.stringContaining("does not match the rules derived from the workspace"),
-    ]);
+    expect(problems).toStrictEqual([Problem.ConfigDrift()]);
   });
 
   it("fails when the config file is missing", () => {
     const { problems } = checkBoundaries({ projects, actualConfig: null, files: [] });
 
-    expect(problems).toContain("rev-dep.config.json has no workspace for the project apps/web.");
+    expect(problems).toStrictEqual([
+      Problem.MissingWorkspace({ dir: dir("apps/web") }),
+      Problem.MissingWorkspace({ dir: dir("packages/ui-lib") }),
+      Problem.ConfigDrift(),
+    ]);
   });
 
   it("fails for source files outside every project, ignoring node_modules and non-source files", () => {
@@ -145,8 +163,8 @@ describe("checkBoundaries", () => {
     });
 
     expect(problems).toStrictEqual([
-      expect.stringMatching(/^scripts\/deploy\.ts is not inside a project/u),
-      expect.stringMatching(/^vite\.config\.mjs is not inside a project/u),
+      Problem.UncoveredFile({ file: RepoFile.make("scripts/deploy.ts") }),
+      Problem.UncoveredFile({ file: RepoFile.make("vite.config.mjs") }),
     ]);
   });
 });

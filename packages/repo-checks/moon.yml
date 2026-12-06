@@ -28,7 +28,7 @@ tasks:
   # (one workspace per project, imports limited to declared workspace dependencies) and
   # every source file in the repo is inside a project. Run by `root:boundaries`.
   boundaries-config:
-    command: "node packages/repo-checks/src/check-boundaries.ts"
+    command: "node packages/repo-checks/src/bin.ts"
     inputs:
       - "@group(sources)"
       - "/rev-dep.config.json"
@@ -44,7 +44,8 @@ tasks:
 
   # Regenerates rev-dep.config.json after adding, removing or re-wiring a project.
   boundaries-write:
-    command: "node packages/repo-checks/src/check-boundaries.ts --write"
+    # Formatted afterwards, so the generated file is stable under `root:format`.
+    script: "node packages/repo-checks/src/bin.ts --write && oxfmt rev-dep.config.json"
     options:
       runFromWorkspaceRoot: true
       cache: false
