@@ -12,7 +12,7 @@ export type ViewId = (typeof VIEW_IDS)[number];
 
 export const VIEWS = {
   dashboard: { label: "Dashboard", hotkey: "1", render: () => <DashboardPage /> },
-  budget: { label: "Budget", hotkey: "2", render: () => <BudgetPage /> },
+  budget: { label: "Budget", hotkey: "2", render: (scope) => <BudgetPage scope={scope} /> },
   transactions: {
     label: "Transactions",
     hotkey: "3",

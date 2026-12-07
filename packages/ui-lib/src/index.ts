@@ -10,6 +10,8 @@ export { ActionToastProvider, showActionToast } from "./components/action-toast.
 export type { ToastAction } from "./components/action-toast.tsx";
 export { NativeSelect } from "./components/native-select.tsx";
 export type { NativeSelectProps } from "./components/native-select.tsx";
+export { MoneyField } from "./components/money-field.tsx";
+export type { MoneyFieldProps } from "./components/money-field.tsx";
 export { SegmentedControl } from "./components/segmented-control.tsx";
 export type {
   SegmentedControlOption,
@@ -38,4 +40,4 @@ export { Kbd, KbdGroup } from "./components/ui/kbd.tsx";
 export { Status, StatusIndicator, StatusLabel } from "./components/kibo-ui/status/index.tsx";
 
 export { cn } from "./lib/utils.ts";
-export { formatDkk, formatDkkSigned } from "./lib/money.ts";
+export { formatDkk, formatDkkInput, formatDkkSigned, parseDkkInput } from "./lib/money.ts";

@@ -51,6 +51,22 @@ export {
   ownersInScope,
 } from "./model/scope.ts";
 export { CATEGORY_TYPE_LABELS, HORIZONS, bySheetOrder, groupByParent } from "./model/category.ts";
+export {
+  BUDGETABLE_TYPES,
+  BudgetableTypeSchema,
+  NO_JOINT_TRANSFERS,
+  PERSONAL_OWNERS,
+  accountOwnerMap,
+  actualFor,
+  addDays,
+  badness,
+  budgetFlows,
+  budgetFor,
+  emptyFlows,
+  finishFlows,
+  isBudgetable,
+} from "./model/budget-math.ts";
+export type { BudgetableType, Flows, JointTransfers, RawFlows } from "./model/budget-math.ts";
 export { transactionMatchesSearch } from "./model/search.ts";
 export { invertRowChanges, recategorizeChanges } from "./model/row-change.ts";
 export type { RowChange } from "./model/row-change.ts";
@@ -69,9 +85,14 @@ export {
   commitRowChanges,
   recategorizeTransactions,
   runUndoableRowChanges,
+  setCategoryBudget,
+  setCategoryHorizon,
+  setCategoryType,
 } from "./api/mutations.ts";
+export { TodayProvider, toIsoDate, useToday } from "./api/today.ts";
 export { SAMPLE_TODAY, createSampleData } from "./api/sample-data.ts";
 
 export { CategorySelect } from "./ui/category-select.tsx";
 export { OwnerTag } from "./ui/owner-tag.tsx";
 export { ScopeSwitch } from "./ui/scope-switch.tsx";
+export { VarianceBar, VarianceText } from "./ui/variance.tsx";
