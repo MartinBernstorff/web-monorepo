@@ -15,11 +15,12 @@ import {
   useCategories,
   useTransactions,
 } from "../../../entities/budget/index.ts";
-import type { Scope } from "../../../entities/budget/index.ts";
+import type { Scope, Transaction, TransactionId } from "../../../entities/budget/index.ts";
 import { formatIsoDate } from "../../../shared/lib/date.ts";
 
 const MAX_ROWS = 200;
 const SEARCH_HOTKEY = "/";
+const BULK_MOVE_HOTKEY = "M";
 
 export function TransactionsPage({ scope }: { scope: Scope }) {
   const collections = useBudgetCollections();
@@ -27,7 +28,9 @@ export function TransactionsPage({ scope }: { scope: Scope }) {
   const accounts = useAccounts();
   const transactions = useTransactions();
   const [search, setSearch] = useState(SearchQuerySchema.parse(""));
+  const [selected, setSelected] = useState<ReadonlySet<TransactionId>>(new Set());
   const searchRef = useRef<HTMLInputElement>(null);
+  const bulkMoveRef = useRef<HTMLInputElement>(null);
   const isMobile = useIsMobile();
 
   useHotkey(SEARCH_HOTKEY, () => {
@@ -56,6 +59,30 @@ export function TransactionsPage({ scope }: { scope: Scope }) {
       );
     })
     .slice(0, MAX_ROWS);
+  const selectedRows = rows.filter((transaction) => selected.has(transaction.id));
+  const selectedCategoryIds = new Set(selectedRows.map((transaction) => transaction.categoryId));
+  const sharedCategoryId =
+    selectedCategoryIds.size === 1 ? (selectedRows[0]?.categoryId ?? null) : null;
+
+  useHotkey(
+    BULK_MOVE_HOTKEY,
+    () => {
+      bulkMoveRef.current?.focus();
+    },
+    { enabled: selectedRows.length > 0 },
+  );
+
+  const toggleRows = (toggled: readonly Transaction[], isSelected: boolean) => {
+    const next = new Set(selected);
+    for (const row of toggled) {
+      if (isSelected) {
+        next.add(row.id);
+      } else {
+        next.delete(row.id);
+      }
+    }
+    setSelected(next);
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -86,6 +113,30 @@ export function TransactionsPage({ scope }: { scope: Scope }) {
         </label>
       </header>
 
+      <div
+        className={cn(
+          "flex min-h-8 items-center justify-end gap-2 text-sm",
+          selectedRows.length === 0 && "invisible",
+        )}
+      >
+        <label className="flex items-center gap-2">
+          {selectedRows.length} selected · Move to
+          <CategorySelect
+            ref={bulkMoveRef}
+            size="sm"
+            aria-keyshortcuts={BULK_MOVE_HOTKEY}
+            categories={categories}
+            value={sharedCategoryId}
+            disabled={selectedRows.length === 0}
+            onCategoryChange={(category) => {
+              recategorizeTransactions({ collections, transactions: selectedRows, category });
+              setSelected(new Set());
+            }}
+          />
+        </label>
+        {isMobile ? undefined : <Kbd aria-hidden="true">{BULK_MOVE_HOTKEY}</Kbd>}
+      </div>
+
       <div className="overflow-x-auto rounded-xl border bg-card p-2">
         {rows.length === 0 ? (
           <p className="p-4 text-sm text-muted-foreground">No transactions.</p>
@@ -93,6 +144,16 @@ export function TransactionsPage({ scope }: { scope: Scope }) {
           <table className="w-full border-collapse text-sm tabular-nums">
             <thead>
               <tr className="border-b text-left text-xs text-muted-foreground">
+                <th className="w-7 px-2 py-1.5">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all shown transactions"
+                    checked={selectedRows.length === rows.length}
+                    onChange={(event) => {
+                      toggleRows(rows, event.currentTarget.checked);
+                    }}
+                  />
+                </th>
                 <th className="px-2 py-1.5 font-medium">Date</th>
                 <th className="px-2 py-1.5 font-medium">Description</th>
                 <th className="px-2 py-1.5 font-medium">Account</th>
@@ -106,6 +167,16 @@ export function TransactionsPage({ scope }: { scope: Scope }) {
                 const amount = amountInScope(transaction, scope) ?? 0;
                 return (
                   <tr key={transaction.id} className="border-b border-border/50 last:border-0">
+                    <td className="px-2 py-1">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${transaction.description} on ${formatIsoDate(transaction.date)}`}
+                        checked={selected.has(transaction.id)}
+                        onChange={(event) => {
+                          toggleRows([transaction], event.currentTarget.checked);
+                        }}
+                      />
+                    </td>
                     <td className="px-2 py-1 whitespace-nowrap text-muted-foreground">
                       {formatIsoDate(transaction.date)}
                     </td>
@@ -130,6 +201,7 @@ export function TransactionsPage({ scope }: { scope: Scope }) {
                         categories={categories}
                         value={transaction.categoryId}
                         onCategoryChange={(category) => {
+                          toggleRows([transaction], false);
                           recategorizeTransactions({
                             collections,
                             transactions: [transaction],

@@ -110,3 +110,19 @@ test("pressing Z undoes the last recategorization", async () => {
     expect(nettoCategory).toHaveProperty("value", "Uncategorized");
   });
 });
+
+test("moves every selected row to the category picked with M", async () => {
+  const { user, nettoCategory } = await renderTransactionsPage();
+
+  await user.click(screen.getByRole("checkbox", { name: "Select all shown transactions" }));
+  await user.keyboard("M");
+  await user.keyboard("daglig{Enter}");
+
+  await screen.findByText("2 rows moved to Dagligvarer");
+  expect(nettoCategory).toHaveProperty("value", "Dagligvarer");
+  expect(screen.getByRole("combobox", { name: "Category for Wolt" })).toHaveProperty(
+    "value",
+    "Dagligvarer",
+  );
+  expect(screen.getByText("0 selected · Move to")).toBeDefined();
+});
