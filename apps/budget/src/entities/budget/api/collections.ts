@@ -2,13 +2,28 @@ import { createCollection, localStorageCollectionOptions, useLiveQuery } from "@
 import type { StorageApi } from "@tanstack/react-db";
 import { createContext, useContext } from "react";
 
-import { AccountSchema, CategorySchema, TransactionSchema } from "../model/schemas.ts";
+import {
+  AccountSchema,
+  CategorySchema,
+  JointTransferSchema,
+  TransactionSchema,
+} from "../model/schemas.ts";
+import type { Account, Category, JointTransfer, Transaction } from "../model/schemas.ts";
 import { createSampleData } from "./sample-data.ts";
+import { sheetWriteHandlers } from "./sheet-sync.ts";
+import type { SheetConnection } from "./sheet-sync.ts";
+import {
+  accountsTable,
+  categoriesTable,
+  jointTransfersTable,
+  transactionsTable,
+} from "./sheet-tables.ts";
 
 export function createBudgetCollections({
   storage = window.localStorage,
   storageKeyPrefix = "budget",
-}: { storage?: StorageApi; storageKeyPrefix?: string } = {}) {
+  sheet,
+}: { storage?: StorageApi; storageKeyPrefix?: string; sheet?: SheetConnection } = {}) {
   return {
     categories: createCollection(
       localStorageCollectionOptions({
@@ -17,6 +32,7 @@ export function createBudgetCollections({
         storage,
         schema: CategorySchema,
         getKey: (category) => category.id,
+        ...sheetWriteHandlers(sheet, categoriesTable),
       }),
     ),
     accounts: createCollection(
@@ -26,6 +42,7 @@ export function createBudgetCollections({
         storage,
         schema: AccountSchema,
         getKey: (account) => account.id,
+        ...sheetWriteHandlers(sheet, accountsTable),
       }),
     ),
     transactions: createCollection(
@@ -35,6 +52,17 @@ export function createBudgetCollections({
         storage,
         schema: TransactionSchema,
         getKey: (transaction) => transaction.id,
+        ...sheetWriteHandlers(sheet, transactionsTable),
+      }),
+    ),
+    jointTransfers: createCollection(
+      localStorageCollectionOptions({
+        id: `${storageKeyPrefix}:jointTransfers`,
+        storageKey: `${storageKeyPrefix}:jointTransfers`,
+        storage,
+        schema: JointTransferSchema,
+        getKey: (transfer) => transfer.owner,
+        ...sheetWriteHandlers(sheet, jointTransfersTable),
       }),
     ),
   };
@@ -42,14 +70,22 @@ export function createBudgetCollections({
 
 export type BudgetCollections = ReturnType<typeof createBudgetCollections>;
 
+type SeedData = {
+  categories: Category[];
+  accounts: Account[];
+  transactions: Transaction[];
+  jointTransfers?: JointTransfer[];
+};
+
 export async function seedSampleDataIfEmpty(
   collections: BudgetCollections,
-  sample: ReturnType<typeof createSampleData> = createSampleData(),
+  sample: SeedData = createSampleData(),
 ) {
   await Promise.all([
     collections.categories.preload(),
     collections.accounts.preload(),
     collections.transactions.preload(),
+    collections.jointTransfers.preload(),
   ]);
   if (collections.categories.size === 0) {
     collections.categories.insert(sample.categories);
@@ -59,6 +95,9 @@ export async function seedSampleDataIfEmpty(
   }
   if (collections.transactions.size === 0) {
     collections.transactions.insert(sample.transactions);
+  }
+  if (collections.jointTransfers.size === 0 && sample.jointTransfers !== undefined) {
+    collections.jointTransfers.insert(sample.jointTransfers);
   }
 }
 
@@ -95,4 +134,9 @@ export function useTransactions() {
         .orderBy(({ transaction }) => transaction.date, "desc")
         .orderBy(({ transaction }) => transaction.id, "desc"),
   }).data;
+}
+
+export function useJointTransfers() {
+  const { jointTransfers } = useBudgetCollections();
+  return useLiveQuery({ query: (q) => q.from({ transfer: jointTransfers }) }).data;
 }
