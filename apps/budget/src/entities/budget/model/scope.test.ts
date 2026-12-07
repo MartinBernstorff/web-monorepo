@@ -5,10 +5,10 @@ import type { Owner, Scope } from "./schemas.ts";
 
 test.each<[Scope, Owner, boolean]>([
   ["martin", "martin", true],
-  ["martin", "joint", true],
+  ["martin", "joint", false],
   ["martin", "vibeke", false],
   ["vibeke", "vibeke", true],
-  ["vibeke", "joint", true],
+  ["vibeke", "joint", false],
   ["vibeke", "martin", false],
   ["all", "martin", true],
   ["all", "vibeke", true],

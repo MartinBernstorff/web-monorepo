@@ -3,7 +3,11 @@ import { useSyncExternalStore } from "react";
 
 import { SignedOutError, a1Range } from "../../../shared/api/index.ts";
 import type { SheetsClient, SheetTitle } from "../../../shared/api/index.ts";
+import { AccountSchema } from "../model/schemas.ts";
+import type { AccountId, CategoryId, Transaction, TransferringOwner } from "../model/schemas.ts";
 import type { BudgetCollections } from "./collections.ts";
+import { ledgerCategoryUpdates, readLedgers, transactionsFromLedgers } from "./ledger.ts";
+import type { LedgerTab, LedgerTabsStore } from "./ledger.ts";
 import { MONTHLY_TAB_TITLE, categoriesFromMonthlyRows } from "./monthly-tab.ts";
 import {
   APP_TABLES,
@@ -12,7 +16,6 @@ import {
   hasDataRows,
   jointTransfersTable,
   parseTableRows,
-  transactionsTable,
 } from "./sheet-tables.ts";
 import type { SheetTable } from "./sheet-tables.ts";
 
@@ -89,6 +92,50 @@ export async function deleteSheetRows<Row, Key extends string>(
   );
 }
 
+function writeThrough(connection: SheetConnection) {
+  return (task: () => Promise<void>) =>
+    connection.run(task).catch((error: unknown) => {
+      connection.onWriteError(error);
+      throw error;
+    });
+}
+
+const ledgerRowsAreReadOnly = () =>
+  Promise.reject(new Error("Transactions come from the ledger tabs. Add or delete them there."));
+
+export function ledgerWriteHandlers(
+  connection: SheetConnection | undefined,
+  categoryName: (id: CategoryId) => string | undefined,
+) {
+  if (connection === undefined) {
+    return {};
+  }
+  const write = writeThrough(connection);
+  return {
+    onInsert: ledgerRowsAreReadOnly,
+    onDelete: ledgerRowsAreReadOnly,
+    onUpdate: ({
+      transaction,
+    }: {
+      transaction: { mutations: readonly { original: Transaction; modified: Transaction }[] };
+    }) =>
+      write(async () => {
+        const updates = await Promise.all(
+          transaction.mutations
+            .filter(({ original, modified }) => original.categoryId !== modified.categoryId)
+            .map(({ original, modified }) => {
+              const name = modified.categoryId === null ? "" : categoryName(modified.categoryId);
+              if (name === undefined) {
+                throw new Error("That category no longer exists. Sync first.");
+              }
+              return ledgerCategoryUpdates(connection.client, original, name);
+            }),
+        );
+        await connection.client.updateRows(updates.flat());
+      }),
+  };
+}
+
 export function sheetWriteHandlers<Row, Key extends string>(
   connection: SheetConnection | undefined,
   table: SheetTable<Row, Key>,
@@ -96,11 +143,7 @@ export function sheetWriteHandlers<Row, Key extends string>(
   if (connection === undefined) {
     return {};
   }
-  const write = (task: () => Promise<void>) =>
-    connection.run(task).catch((error: unknown) => {
-      connection.onWriteError(error);
-      throw error;
-    });
+  const write = writeThrough(connection);
   const upsert = ({ transaction }: { transaction: { mutations: readonly { modified: Row }[] } }) =>
     write(() =>
       upsertSheetRows(
@@ -139,6 +182,46 @@ type CachedCollection<Row, Key extends string, Draft extends object> = {
   };
 };
 
+async function replaceCache<Row extends object, Key extends string, Draft extends object>(
+  collection: CachedCollection<Row, Key, Draft>,
+  rows: readonly Row[],
+  getKey: (row: Row) => Key,
+  sameRow: (a: Row, b: Row) => boolean,
+  remoteKeys: ReadonlySet<string> = new Set(rows.map((row) => getKey(row))),
+) {
+  const inserts = rows.filter((row) => collection.get(getKey(row)) === undefined);
+  const updates = rows.filter((row) => {
+    const cached = collection.get(getKey(row));
+    return cached !== undefined && !sameRow(cached, row);
+  });
+  const deletes = [...collection.keys()].filter((key) => !remoteKeys.has(key));
+  if (inserts.length + updates.length + deletes.length === 0) {
+    return;
+  }
+  const transaction = createTransaction({
+    mutationFn: ({ transaction: pending }) => collection.utils.acceptMutations(pending),
+  });
+  transaction.mutate(() => {
+    if (inserts.length > 0) {
+      collection.insert(inserts);
+    }
+    if (updates.length > 0) {
+      collection.update(
+        updates.map((row) => getKey(row)),
+        (drafts) => {
+          drafts.forEach((draft, index) => {
+            Object.assign(draft, updates[index]);
+          });
+        },
+      );
+    }
+    if (deletes.length > 0) {
+      collection.delete(deletes);
+    }
+  });
+  await transaction.when("settled");
+}
+
 async function pullTable<Row extends object, Key extends string, Draft extends object>(
   client: SheetsClient,
   table: SheetTable<Row, Key>,
@@ -150,42 +233,46 @@ async function pullTable<Row extends object, Key extends string, Draft extends o
       .then((cells) => parseTableRows(table, cells)),
     collection.preload(),
   ]);
-  const sameCells = (a: Row, b: Row) =>
-    JSON.stringify(table.toCells(a)) === JSON.stringify(table.toCells(b));
-  const inserts = rows.filter((row) => collection.get(table.getKey(row)) === undefined);
-  const updates = rows.filter((row) => {
-    const cached = collection.get(table.getKey(row));
-    return cached !== undefined && !sameCells(cached, row);
-  });
-  const deletes = [...collection.keys()].filter((key) => !remoteKeys.has(key));
-  if (inserts.length + updates.length + deletes.length > 0) {
-    const transaction = createTransaction({
-      mutationFn: ({ transaction: pending }) => collection.utils.acceptMutations(pending),
-    });
-    transaction.mutate(() => {
-      if (inserts.length > 0) {
-        collection.insert(inserts);
-      }
-      if (updates.length > 0) {
-        collection.update(
-          updates.map((row) => table.getKey(row)),
-          (drafts) => {
-            drafts.forEach((draft, index) => {
-              Object.assign(draft, updates[index]);
-            });
-          },
-        );
-      }
-      if (deletes.length > 0) {
-        collection.delete(deletes);
-      }
-    });
-    await transaction.when("settled");
-  }
+  await replaceCache(
+    collection,
+    rows,
+    table.getKey,
+    (a, b) => JSON.stringify(table.toCells(a)) === JSON.stringify(table.toCells(b)),
+    remoteKeys,
+  );
   return skipped;
 }
 
-export async function syncWithSheet(collections: BudgetCollections, client: SheetsClient) {
+async function appendMissingAccounts(
+  client: SheetsClient,
+  accountOwners: ReadonlyMap<AccountId, ReadonlySet<TransferringOwner>>,
+) {
+  const existing = parseTableRows(
+    accountsTable,
+    await client.readRows(a1Range(accountsTable.title, "A:A"), "unformatted"),
+  ).keys;
+  const missing = [...accountOwners].filter(([id]) => !existing.has(id));
+  await client.appendRows(
+    a1Range(accountsTable.title, "A1"),
+    missing.map(([id, owners]) =>
+      accountsTable.toCells(
+        AccountSchema.parse({
+          id,
+          name: id,
+          owner: owners.size === 1 ? [...owners][0] : "joint",
+          kind: "liquid",
+          balance: 0,
+        }),
+      ),
+    ),
+  );
+}
+
+export async function syncWithSheet(
+  collections: BudgetCollections,
+  client: SheetsClient,
+  ledgerTabs: readonly LedgerTab[],
+) {
   const titles = new Set((await client.listTabs()).map((tab) => tab.title));
   await Promise.all(
     APP_TABLES.filter((table) => !titles.has(table.title)).map(async (table) => {
@@ -201,19 +288,36 @@ export async function syncWithSheet(collections: BudgetCollections, client: Shee
       categoriesFromMonthlyRows(monthly).map((row) => categoriesTable.toCells(row)),
     );
   }
-  const skipped = await Promise.all([
+  const [skippedCategories, ledgers] = await Promise.all([
     pullTable(client, categoriesTable, collections.categories),
-    pullTable(client, accountsTable, collections.accounts),
-    pullTable(client, transactionsTable, collections.transactions),
-    pullTable(client, jointTransfersTable, collections.jointTransfers),
+    readLedgers(client, ledgerTabs),
+    collections.transactions.preload(),
   ]);
-  return { skippedRows: skipped.reduce((sum, count) => sum + count, 0) };
+  const ledger = transactionsFromLedgers({
+    ledgers,
+    categories: [...collections.categories.values()],
+  });
+  await appendMissingAccounts(client, ledger.accountOwners);
+  const skipped = await Promise.all([
+    pullTable(client, accountsTable, collections.accounts),
+    pullTable(client, jointTransfersTable, collections.jointTransfers),
+    replaceCache(
+      collections.transactions,
+      ledger.transactions,
+      (transaction) => transaction.id,
+      (a, b) => JSON.stringify(a) === JSON.stringify(b),
+    ).then(() => ledger.skippedRows),
+  ]);
+  return {
+    skippedRows: skipped.reduce((sum, count) => sum + count, skippedCategories),
+    unknownCategoryRows: ledger.unknownCategoryRows,
+  };
 }
 
 export type SheetSyncStatus =
   | { kind: "idle" }
   | { kind: "syncing" }
-  | { kind: "synced"; skippedRows: number }
+  | { kind: "synced"; skippedRows: number; unknownCategoryRows: number }
   | { kind: "signed-out" }
   | { kind: "error"; message: string };
 
@@ -223,10 +327,12 @@ export function createSheetSync({
   collections,
   connection,
   signIn,
+  ledgerTabs,
 }: {
   collections: BudgetCollections;
   connection: SheetConnection;
   signIn: () => Promise<unknown>;
+  ledgerTabs: LedgerTabsStore;
 }) {
   let status: SheetSyncStatus = { kind: "idle" };
   const listeners = new Set<() => void>();
@@ -239,8 +345,10 @@ export function createSheetSync({
   const syncNow = async () => {
     setStatus({ kind: "syncing" });
     try {
-      const result = await connection.run(() => syncWithSheet(collections, connection.client));
-      setStatus({ kind: "synced", skippedRows: result.skippedRows });
+      const result = await connection.run(() =>
+        syncWithSheet(collections, connection.client, ledgerTabs.read()),
+      );
+      setStatus({ kind: "synced", ...result });
     } catch (error) {
       setStatus(
         error instanceof SignedOutError
@@ -258,6 +366,19 @@ export function createSheetSync({
       };
     },
     syncNow,
+    getLedgerTabs: ledgerTabs.read,
+    setLedgerTabs: async (tabs: readonly LedgerTab[]) => {
+      ledgerTabs.write(tabs);
+      await syncNow();
+    },
+    listCandidateTabs: async () => {
+      const appTitles = new Set<string>([
+        ...APP_TABLES.map((table) => table.title),
+        MONTHLY_TAB_TITLE,
+      ]);
+      const tabs = await connection.run(() => connection.client.listTabs());
+      return tabs.map((tab) => tab.title).filter((title) => !appTitles.has(title));
+    },
     signIn: async () => {
       try {
         await signIn();

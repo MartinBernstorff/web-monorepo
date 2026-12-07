@@ -60,6 +60,7 @@ const sample = {
       categoryId: "groceries",
       accountId: "faelles",
       counterpartAccountId: null,
+      shares: { joint: transaction.amount },
     }),
   ),
 };

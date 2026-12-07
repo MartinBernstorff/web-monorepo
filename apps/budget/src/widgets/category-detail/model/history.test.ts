@@ -1,12 +1,11 @@
 import { expect, test } from "vitest";
 
 import {
-  AccountSchema,
   CategoryIdSchema,
   IsoDateSchema,
   TransactionSchema,
-  accountOwnerMap,
 } from "../../../entities/budget/index.ts";
+import type { Owner } from "../../../entities/budget/index.ts";
 import { monthlyHistory, roundBudget } from "./history.ts";
 
 test.each([
@@ -23,23 +22,20 @@ test.each([
   expect(roundBudget(input)).toBe(expected);
 });
 
-const accountOwners = accountOwnerMap(
-  [
-    { id: "lon", owner: "martin" },
-    { id: "faelles", owner: "joint" },
-  ].map((account) =>
-    AccountSchema.parse({ ...account, name: account.id, kind: "liquid", balance: 0 }),
-  ),
-);
-
-function transaction(date: string, amount: number, categoryId: string, accountId = "lon") {
+function transaction(
+  date: string,
+  amount: number,
+  categoryId: string,
+  shares?: Partial<Record<Owner, number>>,
+) {
   return TransactionSchema.parse({
-    id: `${date}-${amount}-${accountId}`,
+    shares: shares ?? { martin: amount },
+    id: `${date}-${amount}-${JSON.stringify(shares)}`,
     date,
     description: "x",
     amount,
     categoryId,
-    accountId,
+    accountId: "lon",
     counterpartAccountId: null,
   });
 }
@@ -58,9 +54,9 @@ test("monthlyHistory buckets by calendar month, oldest first, ending in the part
       transaction("2026-01-15", 70, "groceries"),
       transaction("2025-12-31", 999, "groceries"),
       transaction("2026-11-10", 1000, "takeaway"),
-      transaction("2026-11-10", 1000, "groceries", "faelles"),
+      transaction("2026-11-10", 1000, "groceries", { joint: 1000 }),
+      transaction("2026-11-11", 180, "groceries", { martin: 90, vibeke: 90 }),
     ],
-    accountOwners,
     owners: ["martin"],
     today,
     months: 12,
@@ -77,7 +73,7 @@ test("monthlyHistory buckets by calendar month, oldest first, ending in the part
     ["2026-08-01", 0, false],
     ["2026-09-01", 0, false],
     ["2026-10-01", 400, false],
-    ["2026-11-01", 250, false],
+    ["2026-11-01", 340, false],
     ["2026-12-01", 100, true],
   ]);
 });
@@ -86,7 +82,6 @@ test("monthlyHistory reports income as positive amounts received", () => {
   const history = monthlyHistory({
     category: { id: CategoryIdSchema.parse("salary"), type: "income" },
     transactions: [transaction("2026-11-25", -30_000, "salary")],
-    accountOwners,
     owners: ["martin"],
     today,
     months: 2,

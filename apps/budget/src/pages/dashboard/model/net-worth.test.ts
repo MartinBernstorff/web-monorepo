@@ -48,6 +48,7 @@ const transactions = [
     categoryId,
     accountId,
     counterpartAccountId: null,
+    shares: { joint: amount },
   }),
 );
 
@@ -73,8 +74,8 @@ describe("balance at a past date", () => {
 
 describe("totals per scope", () => {
   test.each([
-    ["martin", 15_000, 1_115_000],
-    ["vibeke", 7_000, 1_007_000],
+    ["martin", 10_000, 110_000],
+    ["vibeke", 2_000, 2_000],
     ["all", 17_000, 1_117_000],
   ] as const)("%s", (scope, liquidity, netWorth) => {
     expect(totalsAt({ accounts, scope, transactions, categoryTypes, date: today, today })).toEqual({

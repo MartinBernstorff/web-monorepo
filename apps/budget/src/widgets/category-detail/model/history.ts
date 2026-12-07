@@ -1,11 +1,10 @@
-import { DkkSchema, IsoDateSchema, flowSign } from "../../../entities/budget/index.ts";
-import type {
-  AccountId,
-  Category,
-  IsoDate,
-  Owner,
-  Transaction,
+import {
+  DkkSchema,
+  IsoDateSchema,
+  amountForOwners,
+  flowSign,
 } from "../../../entities/budget/index.ts";
+import type { Category, IsoDate, Owner, Transaction } from "../../../entities/budget/index.ts";
 
 const FINE_ROUNDING_LIMIT = 200;
 
@@ -24,14 +23,12 @@ function monthStart(today: IsoDate, monthsBack: number) {
 export function monthlyHistory({
   category,
   transactions,
-  accountOwners,
   owners,
   today,
   months,
 }: {
   category: Pick<Category, "id" | "type">;
-  transactions: readonly Pick<Transaction, "date" | "amount" | "categoryId" | "accountId">[];
-  accountOwners: ReadonlyMap<AccountId, Owner>;
+  transactions: readonly Pick<Transaction, "date" | "shares" | "categoryId">[];
   owners: readonly Owner[];
   today: IsoDate;
   months: number;
@@ -51,12 +48,11 @@ export function monthlyHistory({
   }
   const sign = flowSign(category.type);
   for (const transaction of transactions) {
-    const owner = accountOwners.get(transaction.accountId);
+    const amount = amountForOwners(transaction, owners);
     if (
       transaction.categoryId !== category.id ||
       transaction.date < first ||
-      owner === undefined ||
-      !owners.includes(owner)
+      amount === undefined
     ) {
       continue;
     }
@@ -64,7 +60,7 @@ export function monthlyHistory({
       ({ start, end }) => transaction.date >= start && transaction.date < end,
     );
     if (month !== undefined) {
-      month.amount += transaction.amount * sign;
+      month.amount += amount * sign;
     }
   }
   return series;

@@ -2,13 +2,8 @@ import { z } from "zod";
 
 import { SheetTitleSchema } from "../../../shared/api/index.ts";
 import type { SheetRow, SheetTitle } from "../../../shared/api/index.ts";
-import {
-  AccountSchema,
-  CategorySchema,
-  JointTransferSchema,
-  TransactionSchema,
-} from "../model/schemas.ts";
-import type { Account, Category, JointTransfer, Transaction } from "../model/schemas.ts";
+import { AccountSchema, CategorySchema, JointTransferSchema } from "../model/schemas.ts";
+import type { Account, Category, JointTransfer } from "../model/schemas.ts";
 
 export type SheetTable<Row, Key extends string> = {
   title: SheetTitle;
@@ -26,49 +21,23 @@ const nullableText = (cells: readonly string[], index: number) => {
 const SHEETS_EPOCH_MS = Date.UTC(1899, 11, 30);
 const DAY_MS = 86_400_000;
 const SERIAL_NUMBER = /^\d+(?:\.\d+)?$/u;
-const isoDate = (cells: readonly string[], index: number) => {
-  const value = text(cells, index);
-  if (!SERIAL_NUMBER.test(value)) {
+const DAY_MONTH_YEAR = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/u;
+export function dateFromSheetCell(value: string) {
+  if (SERIAL_NUMBER.test(value)) {
+    return new Date(SHEETS_EPOCH_MS + Math.floor(Number(value)) * DAY_MS)
+      .toISOString()
+      .slice(0, 10);
+  }
+  const dayMonthYear = DAY_MONTH_YEAR.exec(value);
+  if (dayMonthYear === null) {
     return value;
   }
-  return new Date(SHEETS_EPOCH_MS + Math.floor(Number(value)) * DAY_MS).toISOString().slice(0, 10);
-};
+  const [, day = "", month = "", year = ""] = dayMonthYear;
+  return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+}
 const number = (cells: readonly string[], index: number) => {
   const value = text(cells, index);
   return value === "" ? Number.NaN : Number(value);
-};
-
-export const transactionsTable: SheetTable<Transaction, Transaction["id"]> = {
-  title: SheetTitleSchema.parse("App: Transactions"),
-  headers: [
-    "id",
-    "date",
-    "description",
-    "amount",
-    "categoryId",
-    "accountId",
-    "counterpartAccountId",
-  ],
-  toCells: (row) => [
-    row.id,
-    row.date,
-    row.description,
-    row.amount,
-    row.categoryId ?? "",
-    row.accountId,
-    row.counterpartAccountId ?? "",
-  ],
-  fromCells: (cells) =>
-    TransactionSchema.parse({
-      id: text(cells, 0),
-      date: isoDate(cells, 1),
-      description: text(cells, 2),
-      amount: number(cells, 3),
-      categoryId: nullableText(cells, 4),
-      accountId: text(cells, 5),
-      counterpartAccountId: nullableText(cells, 6),
-    }),
-  getKey: (row) => row.id,
 };
 
 export const accountsTable: SheetTable<Account, Account["id"]> = {
@@ -146,7 +115,7 @@ export const jointTransfersTable: SheetTable<JointTransfer, JointTransfer["owner
   getKey: (row) => row.owner,
 };
 
-export const APP_TABLES = [transactionsTable, accountsTable, categoriesTable, jointTransfersTable];
+export const APP_TABLES = [accountsTable, categoriesTable, jointTransfersTable];
 
 const isBlankRow = (cells: readonly string[]) => cells.every((cell) => cell.trim() === "");
 

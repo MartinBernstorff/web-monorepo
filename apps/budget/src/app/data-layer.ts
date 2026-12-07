@@ -2,6 +2,8 @@ import { showActionToast } from "@web-monorepo/ui-lib";
 
 import {
   createBudgetCollections,
+  SheetChangedError,
+  createLedgerTabsStore,
   createSheetConnection,
   createSheetSync,
   seedSampleDataIfEmpty,
@@ -26,14 +28,23 @@ export async function createDataLayer() {
         });
         return;
       }
+      if (error instanceof SheetChangedError) {
+        showActionToast({
+          title: "The sheet changed since the last sync, so the change was undone. Sync first.",
+        });
+        return;
+      }
       const reason = error instanceof Error ? ` ${error.message}` : "";
       showActionToast({ title: `Couldn’t save to the sheet, so the change was undone.${reason}` });
     });
-    const collections = createBudgetCollections({
-      storageKeyPrefix: `budget-sheet:${source.spreadsheetId}`,
-      sheet: connection,
+    const storageKeyPrefix = `budget-sheet:${source.spreadsheetId}`;
+    const collections = createBudgetCollections({ storageKeyPrefix, sheet: connection });
+    const sync = createSheetSync({
+      collections,
+      connection,
+      signIn: tokens.signIn,
+      ledgerTabs: createLedgerTabsStore(window.localStorage, `${storageKeyPrefix}:ledger-tabs`),
     });
-    const sync = createSheetSync({ collections, connection, signIn: tokens.signIn });
     if (tokens.hasValidToken()) {
       void sync.syncNow();
     } else {

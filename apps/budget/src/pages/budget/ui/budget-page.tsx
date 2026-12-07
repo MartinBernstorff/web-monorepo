@@ -31,7 +31,6 @@ import {
   setCategoryBudget,
   setCategoryHorizon,
   setCategoryType,
-  useAccounts,
   useBudgetCollections,
   useCategories,
   useJointTransfers,
@@ -100,7 +99,6 @@ export function BudgetPage({
 }) {
   const collections = useBudgetCollections();
   const categories = useCategories();
-  const accounts = useAccounts();
   const transactions = useTransactions();
   const today = useToday();
   const isMobile = useIsMobile();
@@ -115,7 +113,6 @@ export function BudgetPage({
   const planned = budgetFlows({ categories, scope, jointTransfers });
   const { groups, maxAbsDiff } = buildBudgetGroups({
     categories,
-    accounts,
     transactions,
     scope,
     today,

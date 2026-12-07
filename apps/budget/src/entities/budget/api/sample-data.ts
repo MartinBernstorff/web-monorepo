@@ -532,11 +532,13 @@ export function createSampleData(today: Date = SAMPLE_TODAY) {
     );
   });
 
+  const ownerByAccount = new Map(SAMPLE_ACCOUNTS.map((account) => [account.id, account.owner]));
   const transactions = rawTransactions.map((transaction, index) =>
     TransactionSchema.parse({
       ...transaction,
       id: `t${1000 + index}`,
       date: isoDate(transaction.date),
+      shares: { [ownerByAccount.get(transaction.accountId) ?? "joint"]: transaction.amount },
     }),
   );
 

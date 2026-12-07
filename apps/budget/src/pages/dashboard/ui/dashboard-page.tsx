@@ -18,7 +18,7 @@ import {
   actualFlows,
   addDays,
   budgetFlows,
-  isAccountInScope,
+  amountInScope,
   jointTransferAmounts,
   ownersInScope,
   useAccounts,
@@ -99,16 +99,13 @@ export function DashboardPage({
   const variances = biggestVariances({
     categories,
     transactions,
-    accountOwners,
     owners: ownersInScope(scope),
     today,
   });
-  const accountsInScope = new Set(
-    accounts.filter((account) => isAccountInScope(account, scope)).map((account) => account.id),
-  );
-  const uncategorized = transactions.filter(
-    (transaction) => transaction.categoryId === null && accountsInScope.has(transaction.accountId),
-  );
+  const uncategorized = transactions.flatMap((transaction) => {
+    const amount = amountInScope(transaction, scope);
+    return transaction.categoryId === null && amount !== undefined ? [amount] : [];
+  });
 
   const hotkeyHint = (hotkey: string) =>
     isMobile ? undefined : <Kbd aria-hidden="true">{hotkey}</Kbd>;
@@ -300,7 +297,7 @@ export function DashboardPage({
         <div className="flex flex-wrap items-center gap-3.5 text-xs text-muted-foreground">
           <span>
             {uncategorized.length === 1 ? "1 transaction" : `${uncategorized.length} transactions`}{" "}
-            ({formatDkk(uncategorized.reduce((total, row) => total + row.amount, 0))}) in this view
+            ({formatDkk(uncategorized.reduce((total, amount) => total + amount, 0))}) in this view
             are uncategorized and not counted.
           </span>
           <HotkeyButton

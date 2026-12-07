@@ -34,19 +34,40 @@ For a production build, set the same variables in the build environment.
 
 In the sidebar's data source section, paste the sheet URL or ID and press **Connect sheet** (G). The app reloads in sheet mode. **Sign in with Google** (R) opens the Google popup and syncs; once signed in, the same button is **Sync now** (R). **Use sample data** (Shift+G) switches back; the sheet cache is kept.
 
+Then press **Ledger tabs** (L), mark each tab that holds transactions as Martin's or Vibeke's ledger, and press **Save and sync** (Mod+Enter). The choice is stored in this browser, per spreadsheet. Until you pick at least one ledger tab, there are no transactions.
+
 The access token lasts about an hour and is kept in `sessionStorage`. After it expires, the app shows "Signed out" and keeps showing the cached data. Edits made while signed out are undone right away (the browser blocks a sign-in popup that isn't triggered by a click), so sign in again first.
 
 ## What the app does to the sheet
 
-- It owns four tabs and creates them with a header row if they are missing: `App: Transactions`, `App: Accounts` (bank accounts, the home's value as an `asset`, loans as `debt`), `App: Categories` and `App: Joint transfers`. Column A is each row's key. Do not reorder the columns; adding rows by hand is fine.
+- It owns three tabs and creates them with a header row if they are missing: `App: Accounts` (bank accounts, the home's value as an `asset`, loans as `debt`), `App: Categories` and `App: Joint transfers`. Column A is each row's key. Do not reorder the columns; adding rows by hand is fine. Earlier versions also created `App: Transactions`; it is no longer read and can be deleted.
+- Transactions come from your own ledger tabs (see below). The app never adds, deletes or reorders ledger rows.
 - Net worth history is derived from the current `balance`. A liquid account adds back its own transactions. An asset with `savingsFromAccountId` subtracts saving-type transactions on that account. A debt with `paydownCategoryId` subtracts transactions in that category. Any other account stays flat.
 - When `App: Categories` has no data rows, it is seeded from the `Monthly` tab: category name (column A), budget (column D, written to Martin's budget) and parent group (column E). Type is guessed from the parent group and sign, and horizon defaults to 1 month; fix both in the budget view. The app never writes the `Monthly` tab.
 - Rows that don't parse (e.g. an unknown owner) are skipped and counted in the sync status; they are left untouched in the sheet, and their last good copy stays in the cache. A repeated key counts as skipped too: the first row with that key wins, and it is also the row edits are written to.
-- Dates may be text (`2026-12-06`) or real date cells.
+
+## Ledger tabs
+
+Each ledger tab has a header row with at least `Konto`, `Date`, `Description`, `Amount`, `Category` and `Beløb for mig`, in any order. Other columns (`Projekt`, `Concat-kat`, `Note`, …) are never read or written.
+
+- **Konto** is the account. Every Konto value gets a row in `App: Accounts` the first time it is seen, owned by Martin or Vibeke if only their ledger uses it, and by Joint if both do. Change the owner, kind and balance in the app or in that tab.
+- **Date** may be `dd/mm/yyyy` text or a real date cell. **Amount** and **Beløb for mig** are negative for money spent, as in the bank.
+- **Category** is matched to the app's categories by name, ignoring case. A blank or unknown name shows as uncategorized; the sync status counts the unknown ones so you can fix their spelling (or add the category).
+- A row that appears in both ledgers with the same Konto, date, description and amount is one transaction. Identical rows within one ledger stay separate.
+- Recategorizing writes only the `Category` cell, in every ledger row the transaction came from. Rows have no ID: the app remembers each row's tab and row number from the last sync and checks that its Konto, date, description and amount are unchanged before writing. If a row moved or changed, nothing is written, the edit is undone and the app asks you to sync first.
+
+### Whose money a view shows
+
+Every transaction is split into shares: Martin's share is his `Beløb for mig` (or the full `Amount` when blank), Vibeke's is hers, and whatever is left of `Amount` is the joint share.
+
+- **Martin** and **Vibeke** show only their own share of each transaction, their own budgets and the accounts they own.
+- **Joint (all)** shows the full `Amount` of every transaction once, and the sum of Martin's, Vibeke's and the joint budgets.
+
+So budget a category per person for the part you pay, and use the joint budget only for spending that's in neither ledger's `Beløb for mig`. Joint transfers count as money leaving each person's view; since ledger rows already split joint spending, you can usually leave them at 0. Sample data uses the same model, with each transaction's whole amount as its account owner's share.
 
 ## How syncing works
 
 - Every collection is cached in `localStorage` per spreadsheet (`budget-sheet:<id>:*`). The UI renders the cache immediately on load.
-- A sync pulls each app tab and makes the cache match it: new rows are added, changed rows updated, rows missing from the sheet removed. It runs on load when a valid token exists and when you press Sync now.
-- Edits are optimistic: they show immediately, then the row is written to the sheet (found by its key, appended if missing). If the write fails, the edit is rolled back, the cache is left unchanged and a toast explains why. Writes go to the sheet one at a time, in order.
-- Code: `src/entities/budget/api/sheet-sync.ts` (sync), `sheet-tables.ts` (row ↔ domain mapping), `monthly-tab.ts` (seeding), `src/shared/api/google/` (REST client, token, and a fake client for tests).
+- A sync pulls each app tab and the ledger tabs and makes the cache match them: new rows are added, changed rows updated, rows missing from the sheet removed. It runs on load when a valid token exists and when you press Sync now.
+- Edits are optimistic: they show immediately, then the row is written to the sheet (found by its key, appended if missing; ledger rows as described above). If the write fails, the edit is rolled back, the cache is left unchanged and a toast explains why. Writes go to the sheet one at a time, in order.
+- Code: `src/entities/budget/api/sheet-sync.ts` (sync), `sheet-tables.ts` (row ↔ domain mapping), `ledger.ts` (ledger rows ↔ transactions), `monthly-tab.ts` (seeding), `src/shared/api/google/` (REST client, token, and a fake client for tests).

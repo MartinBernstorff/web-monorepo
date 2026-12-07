@@ -10,7 +10,6 @@ import {
   isBudgetable,
 } from "../../../entities/budget/index.ts";
 import type {
-  AccountId,
   BudgetableType,
   Category,
   Flows,
@@ -102,20 +101,18 @@ const ON_BUDGET_TOLERANCE = 0.5;
 export function biggestVariances({
   categories,
   transactions,
-  accountOwners,
   owners,
   today,
 }: {
   categories: readonly Category[];
   transactions: readonly Transaction[];
-  accountOwners: ReadonlyMap<AccountId, Owner>;
   owners: readonly Owner[];
   today: IsoDate;
 }) {
   return categories
     .filter((category) => isBudgetable(category) && category.type !== "income")
     .map((category) => {
-      const actual = actualFor({ category, transactions, accountOwners, owners, today });
+      const actual = actualFor({ category, transactions, owners, today });
       const budget = budgetFor(category, owners);
       return {
         category,

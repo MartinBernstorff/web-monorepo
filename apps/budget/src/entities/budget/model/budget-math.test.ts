@@ -47,6 +47,7 @@ function transaction(
   categoryId: string | null,
   accountId = "lon",
   counterpartAccountId: string | null = null,
+  shares?: Partial<Record<Owner, number>>,
 ) {
   return TransactionSchema.parse({
     id: `${date}-${amount}-${accountId}`,
@@ -56,6 +57,9 @@ function transaction(
     categoryId,
     accountId,
     counterpartAccountId,
+    shares: shares ?? {
+      [accountOwners.get(AccountSchema.shape.id.parse(accountId)) ?? "joint"]: amount,
+    },
   });
 }
 
@@ -74,24 +78,27 @@ test("actual is the monthly average over the category's horizon, window end incl
     transaction("2026-12-01", 10_000, "other"),
   ];
 
-  expect(
-    actualFor({ category: quarterly, transactions, accountOwners, owners: ["martin"], today }),
-  ).toBe(300);
+  expect(actualFor({ category: quarterly, transactions, owners: ["martin"], today })).toBe(300);
 });
 
-test("actual counts only accounts whose owner is in the owner list", () => {
+test("actual sums each listed owner's share of the rows", () => {
   const monthly = category("variable", "1m");
   const transactions = [
     transaction("2026-12-01", 100, monthly.id, "lon"),
     transaction("2026-12-01", 20, monthly.id, "vlon"),
     transaction("2026-12-01", 3, monthly.id, "faelles"),
+    transaction("2026-12-02", 180, monthly.id, "faelles", null, {
+      martin: 90,
+      vibeke: 60,
+      joint: 30,
+    }),
   ];
-  const actual = (owners: Owner[]) =>
-    actualFor({ category: monthly, transactions, accountOwners, owners, today });
+  const actual = (owners: Owner[]) => actualFor({ category: monthly, transactions, owners, today });
 
-  expect(actual(["martin", "joint"])).toBe(103);
-  expect(actual(["vibeke", "joint"])).toBe(23);
-  expect(actual(["martin", "vibeke", "joint"])).toBe(123);
+  expect(actual(["martin"])).toBe(190);
+  expect(actual(["vibeke"])).toBe(80);
+  expect(actual(["joint"])).toBe(33);
+  expect(actual(["martin", "vibeke", "joint"])).toBe(303);
 });
 
 test("income actuals are positive for money received", () => {
@@ -101,7 +108,6 @@ test("income actuals are positive for money received", () => {
     actualFor({
       category: income,
       transactions: [transaction("2026-12-01", -30_000, income.id)],
-      accountOwners,
       owners: ["martin"],
       today,
     }),
@@ -118,7 +124,6 @@ test("an explicit window overrides the horizon", () => {
         transaction("2026-12-01", 1200, yearly.id),
         transaction("2026-01-01", 1200, yearly.id),
       ],
-      accountOwners,
       owners: ["martin"],
       today,
       window: { months: 1, days: 30 },
@@ -152,23 +157,23 @@ test("budget flows sum the scope's owner budgets per type and skip transfers", (
   expect(budgetFlows({ categories, scope: "martin" })).toEqual({
     income: 30_000,
     transfersIn: 0,
-    fixed: 9_000,
-    variable: 5_000,
+    fixed: 0,
+    variable: 1_000,
     saving: 3_000,
-    debt: 7_000,
-    consumption: 14_000,
-    netWorthChange: 10_000,
-    cashflow: 6_000,
+    debt: 0,
+    consumption: 1_000,
+    netWorthChange: 3_000,
+    cashflow: 26_000,
   });
   expect(budgetFlows({ categories, scope: "all" }).cashflow).toBe(55_000 - 16_000 - 10_000);
 });
 
-test("budget flows count the other person's joint transfers as money in, except in the all scope", () => {
+test("budget flows count each person's joint transfer as money out of their own scope, except in the all scope", () => {
   const categories = [category("fixed", "1m", { martin: 0, vibeke: 0, joint: 10_000 })];
   const jointTransfers = { martin: 6_000, vibeke: 4_000 };
 
-  expect(budgetFlows({ categories, scope: "martin", jointTransfers }).transfersIn).toBe(4_000);
-  expect(budgetFlows({ categories, scope: "vibeke", jointTransfers }).transfersIn).toBe(6_000);
+  expect(budgetFlows({ categories, scope: "martin", jointTransfers }).transfersIn).toBe(-6_000);
+  expect(budgetFlows({ categories, scope: "vibeke", jointTransfers }).transfersIn).toBe(-4_000);
   expect(budgetFlows({ categories, scope: "all", jointTransfers }).transfersIn).toBe(0);
 });
 
@@ -196,16 +201,17 @@ test("actual flows average the scope's categorized rows, and transfers within th
 
   expect(flowsFor("martin", oneMonth)).toEqual({
     income: 30_000,
-    transfersIn: 4_000,
-    fixed: 9_000,
+    transfersIn: -6_000,
+    fixed: 0,
     variable: 500,
     saving: 0,
     debt: 0,
-    consumption: 9_500,
+    consumption: 500,
     netWorthChange: 0,
-    cashflow: 24_500,
+    cashflow: 23_500,
   });
-  expect(flowsFor("vibeke", oneMonth).transfersIn).toBe(6_000);
+  expect(flowsFor("vibeke", oneMonth).transfersIn).toBe(-4_000);
+  expect(flowsFor("all", oneMonth).fixed).toBe(9_000);
   expect(flowsFor("all", oneMonth).transfersIn).toBe(0);
   expect(flowsFor("martin", { months: 2, days: 60 }).variable).toBe(600);
 });

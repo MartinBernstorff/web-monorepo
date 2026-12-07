@@ -13,6 +13,7 @@ export {
   IsoDateSchema,
   JointTransferSchema,
   OwnerSchema,
+  OwnerSharesSchema,
   ParentGroupSchema,
   ScopeSchema,
   SearchQuerySchema,
@@ -36,6 +37,7 @@ export type {
   IsoDate,
   JointTransfer,
   Owner,
+  OwnerShares,
   ParentGroup,
   Scope,
   SearchQuery,
@@ -49,6 +51,8 @@ export {
   SCOPE_LABELS,
   SCOPE_NOTES,
   SCOPES,
+  amountForOwners,
+  amountInScope,
   isAccountInScope,
   isOwnerInScope,
   nextScope,
@@ -103,6 +107,8 @@ export {
 export { TodayProvider, toIsoDate, useToday } from "./api/today.ts";
 export { SAMPLE_TODAY, createSampleData } from "./api/sample-data.ts";
 export { createSheetConnection, createSheetSync, useSheetSyncStatus } from "./api/sheet-sync.ts";
+export { SheetChangedError, createLedgerTabsStore } from "./api/ledger.ts";
+export type { LedgerTab } from "./api/ledger.ts";
 export type { SheetConnection, SheetSync, SheetSyncStatus } from "./api/sheet-sync.ts";
 
 export { CategorySelect } from "./ui/category-select.tsx";

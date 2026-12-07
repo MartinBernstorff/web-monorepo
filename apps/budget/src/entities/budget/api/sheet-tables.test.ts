@@ -7,7 +7,6 @@ import {
   categoriesTable,
   jointTransfersTable,
   parseTableRows,
-  transactionsTable,
 } from "./sheet-tables.ts";
 import type { SheetTable } from "./sheet-tables.ts";
 
@@ -123,11 +122,6 @@ describe("app tables", () => {
   const sample = createSampleData();
 
   test("rows survive a round trip through sheet cells", () => {
-    const transactions = sample.transactions.slice(0, 50);
-    expect(roundTrip(transactionsTable, transactions)).toMatchObject({
-      rows: transactions,
-      skipped: 0,
-    });
     expect(roundTrip(accountsTable, sample.accounts)).toMatchObject({
       rows: sample.accounts,
       skipped: 0,
@@ -143,12 +137,12 @@ describe("app tables", () => {
   });
 
   test("empty optional cells read back as null", () => {
-    const [transaction] = parseTableRows(transactionsTable, [
-      transactionsTable.headers,
-      ["t1", "2026-12-06", "Netto", "387", "", "faelles", ""],
+    const [account] = parseTableRows(accountsTable, [
+      accountsTable.headers,
+      ["lon", "Lønkonto", "martin", "liquid", "48300", "", ""],
     ]).rows;
 
-    expect(transaction).toMatchObject({ categoryId: null, counterpartAccountId: null });
+    expect(account).toMatchObject({ savingsFromAccountId: null, paydownCategoryId: null });
   });
 
   test("blank rows are ignored and invalid rows are counted, not imported", () => {

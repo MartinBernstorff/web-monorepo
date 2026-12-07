@@ -54,13 +54,13 @@ test("reassigning an account's owner moves its balance into or out of the scope'
   const accountsCard = await screen.findByRole("region", { name: "Accounts" });
   const netWorthRow = () => within(accountsCard).getByText("Net worth").closest("tr");
 
-  expect(netWorthRow()?.textContent).toContain("kr 60.000");
+  expect(netWorthRow()?.textContent).toContain("kr 40.000");
 
   await user.selectOptions(
     within(accountsCard).getByRole("combobox", { name: "Owner of Fælleskonto" }),
-    "vibeke",
+    "martin",
   );
 
-  await screen.findByText("Fælleskonto is now owned by Vibeke");
-  expect(netWorthRow()?.textContent).toContain("kr 40.000");
+  await screen.findByText("Fælleskonto is now owned by Martin");
+  expect(netWorthRow()?.textContent).toContain("kr 60.000");
 });

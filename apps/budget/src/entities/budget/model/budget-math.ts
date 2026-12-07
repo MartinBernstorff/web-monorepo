@@ -1,5 +1,5 @@
 import { HORIZONS } from "./category.ts";
-import { ownersInScope } from "./scope.ts";
+import { amountForOwners, ownersInScope } from "./scope.ts";
 import type { z } from "zod";
 
 import { CategoryTypeSchema, DkkSchema, IsoDateSchema } from "./schemas.ts";
@@ -54,14 +54,12 @@ export function flowSign(type: CategoryType) {
 export function actualFor({
   category,
   transactions,
-  accountOwners,
   owners,
   today,
   window = HORIZONS[category.horizon],
 }: {
   category: Pick<Category, "id" | "type" | "horizon">;
-  transactions: readonly Pick<Transaction, "date" | "amount" | "categoryId" | "accountId">[];
-  accountOwners: ReadonlyMap<AccountId, Owner>;
+  transactions: readonly Pick<Transaction, "date" | "shares" | "categoryId">[];
   owners: readonly Owner[];
   today: IsoDate;
   window?: { months: number; days: number };
@@ -69,15 +67,12 @@ export function actualFor({
   const from = addDays(today, -window.days);
   let total = 0;
   for (const transaction of transactions) {
-    const owner = accountOwners.get(transaction.accountId);
     if (
       transaction.categoryId === category.id &&
       transaction.date > from &&
-      transaction.date <= today &&
-      owner !== undefined &&
-      owners.includes(owner)
+      transaction.date <= today
     ) {
-      total += transaction.amount;
+      total += amountForOwners(transaction, owners) ?? 0;
     }
   }
   return (total * flowSign(category.type)) / window.months;
@@ -125,9 +120,10 @@ export function budgetFlows({
       raw[category.type] += budgetFor(category, owners);
     }
   }
+  const jointInScope = owners.includes("joint");
   for (const person of PERSONAL_OWNERS) {
-    if (!owners.includes(person)) {
-      raw.transfersIn += jointTransfers[person];
+    if (owners.includes(person) !== jointInScope) {
+      raw.transfersIn += jointInScope ? jointTransfers[person] : -jointTransfers[person];
     }
   }
   return finishFlows(raw);
@@ -144,7 +140,7 @@ export function actualFlows({
   categories: readonly Pick<Category, "id" | "type">[];
   transactions: readonly Pick<
     Transaction,
-    "date" | "amount" | "categoryId" | "accountId" | "counterpartAccountId"
+    "date" | "shares" | "categoryId" | "counterpartAccountId"
   >[];
   accountOwners: ReadonlyMap<AccountId, Owner>;
   scope: Scope;
@@ -161,20 +157,21 @@ export function actualFlows({
   const raw = emptyFlows();
   for (const transaction of transactions) {
     const type = transaction.categoryId === null ? undefined : typeById.get(transaction.categoryId);
+    const amount = amountForOwners(transaction, owners);
     if (
       type === undefined ||
+      amount === undefined ||
       transaction.date <= from ||
-      transaction.date > today ||
-      !isInScope(transaction.accountId)
+      transaction.date > today
     ) {
       continue;
     }
     if (type === "transfer") {
       if (!isInScope(transaction.counterpartAccountId)) {
-        raw.transfersIn -= transaction.amount;
+        raw.transfersIn -= amount;
       }
     } else {
-      raw[type] += transaction.amount * flowSign(type);
+      raw[type] += amount * flowSign(type);
     }
   }
   const perMonth = (total: number) => total / window.months;

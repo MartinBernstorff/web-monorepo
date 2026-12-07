@@ -11,6 +11,7 @@ import {
   createBudgetCollections,
   seedSampleDataIfEmpty,
 } from "../../../entities/budget/index.ts";
+import type { Owner } from "../../../entities/budget/index.ts";
 import { TransactionsPage } from "./transactions-page.tsx";
 
 function memoryStorage() {
@@ -27,6 +28,11 @@ function memoryStorage() {
 }
 
 const budgets = { martin: 0, vibeke: 0, joint: 0 };
+const OWNER_OF_ACCOUNT = new Map<string, Owner>([
+  ["lon", "martin"],
+  ["vlon", "vibeke"],
+]);
+
 const sample = {
   categories: [
     { id: "groceries", name: "Dagligvarer", parent: "Mad", sheetOrder: 0 },
@@ -43,7 +49,12 @@ const sample = {
     { id: "t2", date: "2026-12-05", description: "Wolt", categoryId: "takeaway", accountId: "lon" },
     { id: "t3", date: "2026-12-04", description: "Matas", categoryId: null, accountId: "vlon" },
   ].map((transaction) =>
-    TransactionSchema.parse({ ...transaction, amount: 100, counterpartAccountId: null }),
+    TransactionSchema.parse({
+      ...transaction,
+      amount: 100,
+      counterpartAccountId: null,
+      shares: { [OWNER_OF_ACCOUNT.get(transaction.accountId) ?? "joint"]: 100 },
+    }),
   ),
 };
 

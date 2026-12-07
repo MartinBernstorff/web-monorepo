@@ -7,7 +7,7 @@ import {
   OwnerTag,
   SCOPE_NOTES,
   SearchQuerySchema,
-  isAccountInScope,
+  amountInScope,
   recategorizeTransactions,
   transactionMatchesSearch,
   useAccounts,
@@ -41,7 +41,7 @@ export function TransactionsPage({ scope }: { scope: Scope }) {
       const account = accountById.get(transaction.accountId);
       return (
         account !== undefined &&
-        isAccountInScope(account, scope) &&
+        amountInScope(transaction, scope) !== undefined &&
         transactionMatchesSearch(
           transaction,
           {
@@ -103,6 +103,7 @@ export function TransactionsPage({ scope }: { scope: Scope }) {
             <tbody>
               {rows.map((transaction) => {
                 const account = accountById.get(transaction.accountId);
+                const amount = amountInScope(transaction, scope) ?? 0;
                 return (
                   <tr key={transaction.id} className="border-b border-border/50 last:border-0">
                     <td className="px-2 py-1 whitespace-nowrap text-muted-foreground">
@@ -116,10 +117,10 @@ export function TransactionsPage({ scope }: { scope: Scope }) {
                     <td
                       className={cn(
                         "px-2 py-1 text-right whitespace-nowrap",
-                        transaction.amount < 0 && "text-success-foreground",
+                        amount < 0 && "text-success-foreground",
                       )}
                     >
-                      {formatDkk(-transaction.amount)}
+                      {formatDkk(-amount)}
                     </td>
                     <td className="px-2 py-1">
                       <CategorySelect

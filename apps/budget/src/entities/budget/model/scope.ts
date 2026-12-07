@@ -1,4 +1,4 @@
-import type { Account, Owner, Scope } from "./schemas.ts";
+import type { Account, Owner, Scope, Transaction } from "./schemas.ts";
 
 export const OWNER_LABELS = {
   martin: "Martin",
@@ -15,14 +15,14 @@ export const SCOPE_LABELS = {
 } as const satisfies Record<Scope, string>;
 
 export const SCOPE_NOTES = {
-  martin: "Martin’s accounts + joint accounts.",
-  vibeke: "Vibeke’s accounts + joint accounts.",
-  all: "All accounts: Martin’s, Vibeke’s and joint.",
+  martin: "Martin’s own share of each transaction, his accounts and his budgets.",
+  vibeke: "Vibeke’s own share of each transaction, her accounts and her budgets.",
+  all: "Everything: Martin’s, Vibeke’s and joint, each joint row counted once.",
 } as const satisfies Record<Scope, string>;
 
 const SCOPE_OWNERS = {
-  martin: ["martin", "joint"],
-  vibeke: ["vibeke", "joint"],
+  martin: ["martin"],
+  vibeke: ["vibeke"],
   all: ["martin", "vibeke", "joint"],
 } as const satisfies Record<Scope, readonly Owner[]>;
 
@@ -40,4 +40,22 @@ export function isAccountInScope(account: Pick<Account, "owner">, scope: Scope) 
 
 export function nextScope(scope: Scope): Scope {
   return SCOPES[(SCOPES.indexOf(scope) + 1) % SCOPES.length] ?? scope;
+}
+
+export function amountForOwners(
+  transaction: Pick<Transaction, "shares">,
+  owners: readonly Owner[],
+): number | undefined {
+  let total: number | undefined;
+  for (const owner of owners) {
+    const share = transaction.shares[owner];
+    if (share !== undefined) {
+      total = (total ?? 0) + share;
+    }
+  }
+  return total;
+}
+
+export function amountInScope(transaction: Pick<Transaction, "shares">, scope: Scope) {
+  return amountForOwners(transaction, ownersInScope(scope));
 }

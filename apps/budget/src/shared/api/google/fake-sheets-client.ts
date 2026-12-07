@@ -8,7 +8,10 @@ const settle = <T>(work: () => T) =>
     resolve(work());
   });
 
-const RANGE_PATTERN = /^'((?:[^']|'')+)'(?:!A(\d+)?(?::A)?)?$/u;
+const RANGE_PATTERN = /^'((?:[^']|'')+)'(?:!([A-Z]*)(\d*)(?::([A-Z]*)(\d*))?)?$/u;
+
+const columnIndex = (letters: string) =>
+  [...letters].reduce((index, letter) => index * 26 + (letter.codePointAt(0) ?? 0) - 64, 0) - 1;
 
 export function createFakeSheetsClient(initialTabs: Record<string, readonly SheetRow[]> = {}) {
   const tabs = new Map<SheetTitle, FakeTab>();
@@ -35,11 +38,14 @@ export function createFakeSheetsClient(initialTabs: Record<string, readonly Shee
     if (tab === undefined) {
       throw new SheetsApiError(400, `Unable to parse range: ${range}`);
     }
-    const startRow = match[2];
+    const [, , startColumn = "", startRow = "", endColumn, endRow] = match;
     return {
       tab,
-      startIndex: startRow === undefined ? 0 : Number(startRow) - 1,
-      columnOnly: range.endsWith(":A"),
+      startIndex: startRow === "" ? 0 : Number(startRow) - 1,
+      endIndex: endRow === undefined || endRow === "" ? undefined : Number(endRow),
+      startColumn: startColumn === "" ? 0 : columnIndex(startColumn),
+      endColumn:
+        endColumn === undefined || endColumn === "" ? undefined : columnIndex(endColumn) + 1,
     };
   }
 
@@ -70,18 +76,23 @@ export function createFakeSheetsClient(initialTabs: Record<string, readonly Shee
     readRows: (range) =>
       settle(() => {
         control.calls += 1;
-        const { tab, startIndex, columnOnly } = resolve(range);
+        const { tab, startIndex, endIndex, startColumn, endColumn } = resolve(range);
         return tab.rows
-          .slice(startIndex)
-          .map((row) => (columnOnly ? row.slice(0, 1) : row).map(String));
+          .slice(startIndex, endIndex)
+          .map((row) => row.slice(startColumn, endColumn).map(String));
       }),
     updateRows: (updates) =>
       settle(() => {
         beginWrite();
         for (const update of updates) {
-          const { tab, startIndex } = resolve(update.range);
+          const { tab, startIndex, startColumn } = resolve(update.range);
           update.rows.forEach((row, offset) => {
-            tab.rows[startIndex + offset] = [...row];
+            const target = [...(tab.rows[startIndex + offset] ?? [])];
+            while (target.length < startColumn) {
+              target.push("");
+            }
+            target.splice(startColumn, row.length, ...row);
+            tab.rows[startIndex + offset] = target;
           });
         }
       }),

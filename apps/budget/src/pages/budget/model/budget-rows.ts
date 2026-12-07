@@ -1,5 +1,4 @@
 import {
-  accountOwnerMap,
   actualFor,
   badness,
   budgetFor,
@@ -8,7 +7,6 @@ import {
   ownersInScope,
 } from "../../../entities/budget/index.ts";
 import type {
-  Account,
   BudgetableType,
   Category,
   IsoDate,
@@ -36,7 +34,6 @@ function matchesVarianceFilter(rowBadness: number, filter: VarianceFilter) {
 
 export function buildBudgetGroups({
   categories,
-  accounts,
   transactions,
   scope,
   today,
@@ -45,7 +42,6 @@ export function buildBudgetGroups({
   sort,
 }: {
   categories: readonly Category[];
-  accounts: readonly Account[];
   transactions: readonly Transaction[];
   scope: Scope;
   today: IsoDate;
@@ -54,12 +50,11 @@ export function buildBudgetGroups({
   sort: BudgetSort;
 }) {
   const owners = ownersInScope(scope);
-  const accountOwners = accountOwnerMap(accounts);
   const rows = categories
     .filter((category) => isBudgetable(category))
     .filter((category) => typeFilter === undefined || category.type === typeFilter)
     .map((category) => {
-      const actual = actualFor({ category, transactions, accountOwners, owners, today });
+      const actual = actualFor({ category, transactions, owners, today });
       const budget = budgetFor(category, owners);
       return { category, actual, budget, badness: badness(category.type, actual, budget) };
     })

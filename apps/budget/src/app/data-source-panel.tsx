@@ -10,10 +10,12 @@ import {
   writeDataSource,
 } from "../shared/config/index.ts";
 import type { DataSource } from "../shared/config/index.ts";
+import { LedgerTabsDialog, requestCandidateTabs } from "./ledger-tabs-dialog.tsx";
 
 const CONNECT_HOTKEY = "G";
 const SYNC_HOTKEY = "R";
 const USE_SAMPLE_HOTKEY = "Shift+G";
+const LEDGER_TABS_HOTKEY = "L";
 
 function switchDataSource(source: DataSource) {
   writeDataSource(source);
@@ -76,6 +78,8 @@ function SampleDataSource() {
   );
 }
 
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
 function statusText(status: SheetSyncStatus) {
   switch (status.kind) {
     case "idle": {
@@ -88,9 +92,15 @@ function statusText(status: SheetSyncStatus) {
       return "Syncing with the sheet…";
     }
     case "synced": {
-      return status.skippedRows === 0
-        ? "Synced with the sheet."
-        : `Synced. ${status.skippedRows} sheet rows couldn’t be read and were skipped.`;
+      const problems = [
+        status.skippedRows === 0
+          ? undefined
+          : `${plural(status.skippedRows, "sheet row", "sheet rows")} couldn’t be read and were skipped.`,
+        status.unknownCategoryRows === 0
+          ? undefined
+          : `${plural(status.unknownCategoryRows, "ledger row has", "ledger rows have")} a category the app doesn’t know, shown as uncategorized.`,
+      ].filter((problem) => problem !== undefined);
+      return problems.length === 0 ? "Synced with the sheet." : `Synced. ${problems.join(" ")}`;
     }
     case "error": {
       return `Sync failed: ${status.message}`;
@@ -100,9 +110,14 @@ function statusText(status: SheetSyncStatus) {
 
 function SheetDataSource({ sync }: { sync: SheetSync }) {
   const status = useSheetSyncStatus(sync);
+  const [candidateTabs, setCandidateTabs] = useState<ReturnType<typeof requestCandidateTabs>>();
+  const hasLedgerTabs = sync.getLedgerTabs().length > 0;
   return (
     <>
-      <output className="min-h-8">{statusText(status)}</output>
+      <output className="min-h-8">
+        {statusText(status)}
+        {hasLedgerTabs ? undefined : " Pick your ledger tabs to see transactions."}
+      </output>
       {status.kind === "signed-out" ? (
         <HotkeyButton
           size="sm"
@@ -127,6 +142,24 @@ function SheetDataSource({ sync }: { sync: SheetSync }) {
           Sync now
         </HotkeyButton>
       )}
+      <HotkeyButton
+        size="sm"
+        variant={hasLedgerTabs ? "ghost" : "outline"}
+        hotkey={LEDGER_TABS_HOTKEY}
+        disabled={status.kind === "signed-out"}
+        onClick={() => {
+          setCandidateTabs(requestCandidateTabs(sync));
+        }}
+      >
+        Ledger tabs
+      </HotkeyButton>
+      <LedgerTabsDialog
+        sync={sync}
+        candidateTabs={candidateTabs}
+        onClose={() => {
+          setCandidateTabs(undefined);
+        }}
+      />
       <HotkeyButton
         size="sm"
         variant="ghost"

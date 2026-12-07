@@ -77,6 +77,7 @@ const sample = {
       categoryId: "groceries",
       accountId: "faelles",
       counterpartAccountId: null,
+      shares: { joint: 3100 },
     }),
   ],
 };
@@ -91,7 +92,7 @@ async function renderBudgetPage() {
     <BudgetCollectionsProvider value={collections}>
       <TodayProvider value={IsoDateSchema.parse("2026-12-07")}>
         <ActionToastProvider>
-          <BudgetPage scope="martin" />
+          <BudgetPage scope="all" />
         </ActionToastProvider>
       </TodayProvider>
     </BudgetCollectionsProvider>,

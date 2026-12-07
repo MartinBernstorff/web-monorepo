@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { SheetTitleSchema } from "../../../shared/api/index.ts";
 import { IsoDateSchema } from "../../../shared/lib/date.ts";
 import type { IsoDate } from "../../../shared/lib/date.ts";
 
@@ -84,6 +85,15 @@ export type TransactionId = z.infer<typeof TransactionIdSchema>;
 export const TransactionDescriptionSchema = z.string().brand<"TransactionDescription">();
 export type TransactionDescription = z.infer<typeof TransactionDescriptionSchema>;
 
+export const OwnerSharesSchema = z.partialRecord(OwnerSchema, DkkSchema);
+export type OwnerShares = z.infer<typeof OwnerSharesSchema>;
+
+export const SheetRowNumberSchema = z.number().int().min(2).brand<"SheetRowNumber">();
+export type SheetRowNumber = z.infer<typeof SheetRowNumberSchema>;
+
+export const LedgerRowRefSchema = z.object({ tab: SheetTitleSchema, row: SheetRowNumberSchema });
+export type LedgerRowRef = z.infer<typeof LedgerRowRefSchema>;
+
 export const TransactionSchema = z.object({
   id: TransactionIdSchema,
   date: IsoDateSchema,
@@ -92,6 +102,8 @@ export const TransactionSchema = z.object({
   categoryId: CategoryIdSchema.nullable(),
   accountId: AccountIdSchema,
   counterpartAccountId: AccountIdSchema.nullable(),
+  shares: OwnerSharesSchema,
+  ledgerRows: z.array(LedgerRowRefSchema).default([]),
 });
 export type Transaction = z.infer<typeof TransactionSchema>;
 

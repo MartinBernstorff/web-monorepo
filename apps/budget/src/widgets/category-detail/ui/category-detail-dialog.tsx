@@ -30,12 +30,11 @@ import {
   OwnerTag,
   SCOPE_LABELS,
   VarianceText,
-  accountOwnerMap,
   actualFor,
   addDays,
   badness,
   budgetFor,
-  isAccountInScope,
+  amountInScope,
   ownersInScope,
   recategorizeTransactions,
   setCategoryBudget,
@@ -138,21 +137,16 @@ function CategoryDetail({
   const bulkMoveRef = useRef<HTMLSelectElement>(null);
 
   const owners = ownersInScope(scope);
-  const accountOwners = accountOwnerMap(accounts);
   const accountById = new Map(accounts.map((account) => [account.id, account]));
   const horizon = HORIZONS[category.horizon];
   const horizonFrom = addDays(today, -horizon.days);
   const actualOf = (forOwners: typeof owners, window: { months: number; days: number } = horizon) =>
-    actualFor({ category, transactions, accountOwners, owners: forOwners, today, window });
+    actualFor({ category, transactions, owners: forOwners, today, window });
 
-  const inScope = transactions.filter((transaction) => {
-    const account = accountById.get(transaction.accountId);
-    return (
-      transaction.categoryId === category.id &&
-      account !== undefined &&
-      isAccountInScope(account, scope)
-    );
-  });
+  const inScope = transactions.filter(
+    (transaction) =>
+      transaction.categoryId === category.id && amountInScope(transaction, scope) !== undefined,
+  );
   const inHorizon = inScope.filter((transaction) => transaction.date > horizonFrom);
   const earlier = inScope
     .filter((transaction) => transaction.date <= horizonFrom)
@@ -164,7 +158,6 @@ function CategoryDetail({
   const history = monthlyHistory({
     category,
     transactions,
-    accountOwners,
     owners,
     today,
     months: HISTORY_MONTHS,
@@ -191,6 +184,7 @@ function CategoryDetail({
   };
 
   const tableProps = {
+    scope,
     categories,
     accountById,
     selected,
@@ -263,7 +257,7 @@ function CategoryDetail({
         <table className="w-full border-collapse text-sm tabular-nums">
           <thead>
             <tr className="border-b text-left text-xs text-muted-foreground">
-              <th className="px-1 py-1.5 font-medium">Paid from</th>
+              <th className="px-1 py-1.5 font-medium">Whose share</th>
               <th className="px-1 py-1.5 text-right font-medium">Budget / mth</th>
               <th className="px-1 py-1.5 text-right font-medium">Actual / mth</th>
               <th className="px-1 py-1.5 font-medium">Variance</th>
@@ -281,7 +275,7 @@ function CategoryDetail({
                 <tr key={owner} className="border-b border-border/50">
                   <td className="px-1 py-1.5">
                     <OwnerTag owner={owner} />{" "}
-                    <span className="text-xs text-muted-foreground">accounts</span>
+                    <span className="text-xs text-muted-foreground">share</span>
                   </td>
                   <td className="px-1 py-1.5 text-right">
                     <MoneyField
@@ -426,8 +420,10 @@ function DetailTransactionTable({
   selected,
   onToggle,
   onRecategorize,
+  scope,
 }: {
   label: string;
+  scope: Scope;
   rows: readonly Transaction[];
   categories: readonly Category[];
   accountById: ReadonlyMap<AccountId, Account>;
@@ -463,6 +459,7 @@ function DetailTransactionTable({
       <tbody>
         {rows.map((transaction) => {
           const account = accountById.get(transaction.accountId);
+          const amount = amountInScope(transaction, scope) ?? 0;
           return (
             <tr key={transaction.id} className="border-b border-border/50 last:border-0">
               <td className="px-1 py-1">
@@ -486,10 +483,10 @@ function DetailTransactionTable({
               <td
                 className={cn(
                   "px-1 py-1 text-right whitespace-nowrap",
-                  transaction.amount < 0 && "text-success-foreground",
+                  amount < 0 && "text-success-foreground",
                 )}
               >
-                {formatDkk(-transaction.amount)}
+                {formatDkk(-amount)}
               </td>
               <td className="px-1 py-1">
                 <CategorySelect
