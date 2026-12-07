@@ -1,0 +1,946 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Budget — prototype</title>
+<style>
+  :root {
+    --page: #f6f6f5; --surface: #ffffff; --surface-2: #fafaf9; --border: #e7e7e5; --grid: #ececec;
+    --text: #191919; --text-2: #666666; --text-3: #8f8f8f;
+    --s1: #257de0; --s2: #f47230;
+    --good-side: #257de0; --bad-side: #ec4647; --mid: #efefef;
+    --good: #0aac23; --good-text: #006c10; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+    --radius: 10px;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 14px; color: var(--text);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  button, select, input { font: inherit; color: inherit; }
+  .app { display: grid; grid-template-columns: 172px minmax(0, 1fr); min-height: 760px; background: var(--page); border-radius: 12px; overflow: hidden; color-scheme: light; color: var(--text); }
+  nav { border-right: 1px solid var(--border); background: var(--surface); padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .brand { font-weight: 650; padding: 4px 8px 14px; display: flex; gap: 8px; align-items: center; }
+  .brand-dot { width: 10px; height: 10px; border-radius: 3px; background: var(--s1); }
+  .nav-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 7px; border: 0; background: none; text-align: left; cursor: pointer; color: var(--text-2); }
+  .nav-item:hover { background: var(--surface-2); color: var(--text); }
+  .nav-item[aria-current="page"] { background: #f0f0ee; color: var(--text); font-weight: 550; }
+  .badge { font-size: 11px; background: var(--critical); color: #fff; border-radius: 999px; padding: 1px 7px; font-weight: 600; }
+  kbd { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--text-3); background: var(--surface); }
+  .sync { margin-top: auto; font-size: 12px; color: var(--text-2); padding: 10px 8px; border-top: 1px solid var(--border); line-height: 1.5; }
+  .sync b { color: var(--good-text); font-weight: 600; }
+  main { padding: 22px 20px 80px; max-width: 1240px; width: 100%; }
+  .sample-banner { font-size: 12px; color: #7a4b00; background: #fff6df; border: 1px solid #f6e0a8; border-radius: 8px; padding: 6px 10px; margin-bottom: 18px; }
+  h1 { font-size: 22px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+  h2 { font-size: 15px; margin: 0 0 12px; font-weight: 600; }
+  h2 .muted { font-weight: 400; }
+  .header { display: flex; justify-content: space-between; align-items: end; margin-bottom: 18px; gap: 12px; flex-wrap: wrap; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .sub { color: var(--text-2); font-size: 13px; margin-top: 4px; max-width: 560px; }
+  .seg { display: inline-flex; background: #ededeb; border-radius: 8px; padding: 2px; }
+  .seg button { border: 0; background: none; padding: 4px 10px; border-radius: 6px; cursor: pointer; color: var(--text-2); font-size: 13px; white-space: nowrap; }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); font-weight: 550; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .card:has(table) { overflow-x: auto; }
+  .tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tile .label { color: var(--text-2); font-size: 12px; }
+  .tile .value { font-size: 21px; font-weight: 650; margin-top: 6px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; white-space: nowrap; }
+  .tile .delta { font-size: 12px; color: var(--text-2); margin-top: 4px; line-height: 1.45; }
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-weight: 500; color: var(--text-2); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 6px 6px; border-bottom: 1px solid #f1f1ef; vertical-align: middle; }
+  th.num, td.num { text-align: right; white-space: nowrap; }
+  tr.row-click { cursor: pointer; }
+  tr.row-click:hover td { background: var(--surface-2); }
+  tr.parent td { font-weight: 600; background: #fbfbfa; }
+  tr.parent td:first-child { cursor: pointer; white-space: nowrap; }
+  tr.total td { font-weight: 650; border-top: 1px solid var(--border); border-bottom: 0; }
+  .caret { display: inline-block; width: 14px; color: var(--text-3); transition: transform .12s; }
+  .collapsed .caret { transform: rotate(-90deg); }
+  .child td:first-child { padding-left: 30px; }
+  .muted { color: var(--text-3); }
+  .status { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; white-space: nowrap; }
+  .status i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+  .div-bar { position: relative; width: 110px; height: 14px; }
+  .div-bar::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #bdbdbd; }
+  .div-bar span { position: absolute; top: 3px; height: 8px; }
+  .div-bar span.right { left: calc(50% + 1px); border-radius: 0 4px 4px 0; }
+  .div-bar span.left { right: calc(50% + 1px); border-radius: 4px 0 0 4px; }
+  .var-text { font-size: 12.5px; white-space: nowrap; }
+  .var-text.bad { color: #b3262a; }
+  .var-text.good { color: #1757ac; }
+  select.small, input.money { border: 1px solid var(--border); background: var(--surface); border-radius: 6px; padding: 3px 6px; font-size: 12.5px; }
+  select.small { cursor: pointer; }
+  select.small:hover, input.money:hover { border-color: #cfcfcc; }
+  input.money { width: 92px; text-align: right; font-variant-numeric: tabular-nums; }
+  input.money:focus { outline: 2px solid #9dc8f7; outline-offset: -1px; border-color: #519ced; }
+  input.money.pct { width: 56px; }
+  .who { font-size: 11.5px; border-radius: 999px; padding: 1px 8px; white-space: nowrap; border: 1px solid transparent; cursor: pointer; background: none; }
+  .who.mine { background: #f0f0ee; color: var(--text-2); }
+  .who.shared { background: #efe9ff; color: #4a32b5; }
+  .who:hover { border-color: #cfcfcc; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-2); margin-bottom: 8px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .tooltip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 4px 16px rgb(0 0 0 / 0.08); border-radius: 8px; padding: 8px 10px; font-size: 12px; white-space: nowrap; display: none; z-index: 30; font-variant-numeric: tabular-nums; color: var(--text); }
+  .tooltip .t-row { display: flex; gap: 12px; justify-content: space-between; }
+  .list-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 4px; border-bottom: 1px solid #f1f1ef; gap: 10px; cursor: pointer; border-radius: 6px; }
+  .list-row:hover { background: var(--surface-2); }
+  .list-row:last-child { border-bottom: 0; }
+  .crumb { color: var(--text-3); font-size: 12px; }
+  .btn { border: 1px solid var(--border); background: var(--surface); border-radius: 7px; padding: 5px 10px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; font-size: 13px; white-space: nowrap; }
+  .btn:hover { background: var(--surface-2); }
+  .btn.small { padding: 2px 8px; font-size: 12px; }
+  .btn.primary { background: var(--text); color: #fff; border-color: var(--text); }
+  .btn.primary:hover { background: #333; }
+  .btn.primary kbd { background: transparent; color: #bbb; border-color: #555; }
+  input.search { border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px; width: 280px; background: var(--surface); }
+  .summary { position: sticky; top: 0; z-index: 4; display: flex; gap: 0; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 12px; box-shadow: 0 2px 10px rgb(0 0 0 / 0.04); }
+  .summary > div { padding: 10px 14px; border-right: 1px solid #f1f1ef; flex: 1; min-width: 120px; }
+  .summary > div:last-child { border-right: 0; }
+  .summary .label { font-size: 11.5px; color: var(--text-2); }
+  .summary .value { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; }
+  .summary .op { flex: 0; min-width: 0; padding: 10px 2px; align-self: center; color: var(--text-3); border: 0; }
+  .drawer-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 0.18); display: none; z-index: 10; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 94vw); background: var(--surface); color: var(--text); border-left: 1px solid var(--border); box-shadow: -12px 0 40px rgb(0 0 0 / 0.08); z-index: 11; transform: translateX(100%); transition: transform .18s ease; display: flex; flex-direction: column; color-scheme: light; }
+  .drawer.open { transform: none; }
+  .drawer-head { padding: 18px 22px 14px; border-bottom: 1px solid var(--border); }
+  .drawer-body { padding: 16px 22px; overflow: auto; flex: 1; }
+  .drawer-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0 4px; }
+  .drawer-stats > div { background: var(--surface-2); border: 1px solid #efefed; border-radius: 8px; padding: 8px 10px; }
+  .drawer-stats .label { font-size: 11.5px; color: var(--text-2); margin-bottom: 4px; }
+  .drawer-stats .value { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .avg-buttons { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 18px; align-items: center; font-size: 12px; color: var(--text-2); }
+  .bulk { display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: #f3f7fd; border: 1px solid #d7e5f8; border-radius: 8px; margin-bottom: 8px; visibility: hidden; font-size: 13px; }
+  .bulk.show { visibility: visible; }
+  select.recat { border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 3px 4px; max-width: 200px; cursor: pointer; font-size: 13px; }
+  select.recat:hover { border-color: var(--border); background: var(--surface); }
+  .suggest { font-size: 12px; border: 1px dashed #b9cff0; background: #f3f7fd; color: #1757ac; border-radius: 6px; padding: 2px 8px; cursor: pointer; white-space: nowrap; }
+  .suggest:hover { background: #e6effb; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(20px); opacity: 0; background: #191919; color: #fff; border-radius: 9px; padding: 9px 14px; font-size: 13px; display: flex; gap: 14px; align-items: center; transition: all .16s; z-index: 40; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%); pointer-events: auto; }
+  .toast button { background: none; border: 0; color: #9dc8f7; cursor: pointer; padding: 0; }
+  .toast .mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: #bbb; }
+  .note { font-size: 12px; color: var(--text-2); line-height: 1.5; }
+  .callout { border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.5; margin-top: 10px; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+  .callout.ok { background: #effaf1; border: 1px solid #c9ebcf; }
+  .callout.warn { background: #fff4ee; border: 1px solid #f8d3bf; }
+  .kv { display: flex; justify-content: space-between; padding: 5px 0; font-variant-numeric: tabular-nums; gap: 10px; }
+  .kv span:first-child { color: var(--text-2); }
+  .hint-row { display: flex; gap: 14px; color: var(--text-3); font-size: 12px; margin-top: 10px; flex-wrap: wrap; }
+  .amount-neg { color: var(--good-text); }
+  svg text { font-family: inherit; }
+  @media (max-width: 980px) {
+    .app { grid-template-columns: minmax(0, 1fr); }
+    nav { flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); padding: 10px 12px; }
+    .brand { padding: 4px 8px; }
+    .sync { display: none; }
+    main { padding: 18px 16px 60px; }
+    .tiles { grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); gap: 8px; }
+    .tile .value { font-size: 18px; }
+    .grid-2 { grid-template-columns: minmax(0, 1fr); }
+    .div-bar { width: 100px; }
+    .drawer-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .page-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; margin-bottom: 16px; }
+  .settings { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; padding: 0; margin-bottom: 16px; }
+  .settings > div { padding: 12px 14px; border-right: 1px solid #f1f1ef; }
+  .settings > div:last-child { border-right: 0; }
+  .settings .label { font-size: 11.5px; color: var(--text-2); margin-bottom: 6px; }
+  .settings .value { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .settings input.money { width: 110px; font-size: 14px; padding: 4px 8px; }
+  .settings select.small { font-size: 13px; padding: 4px 6px; }
+  select.owner-martin { background: #f0f0ee; }
+  select.owner-vibeke { background: #e9f6f1; }
+  select.owner-joint { background: #efe9ff; }
+  .owner-tag { font-size: 11.5px; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  .owner-tag.martin { background: #f0f0ee; color: var(--text-2); }
+  .owner-tag.vibeke { background: #e9f6f1; color: #0b6b4f; }
+  .owner-tag.joint { background: #efe9ff; color: #4a32b5; }
+  .budget-table select.small { font-size: 12px; padding: 2px 3px; }
+  .budget-table input.money { width: 78px; }
+  @media (max-width: 980px) { .settings { grid-template-columns: repeat(2, minmax(0, 1fr)); } .settings > div { border-bottom: 1px solid #f1f1ef; } }
+  .modal-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 0.28); z-index: 20; display: none; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow: auto; }
+  .modal-backdrop.open { display: flex; }
+  .modal { background: var(--surface); color: var(--text); color-scheme: light; width: min(940px, 100%); border-radius: 14px; box-shadow: 0 24px 64px rgb(0 0 0 / 0.22); display: flex; flex-direction: column; }
+  .modal-head { padding: 18px 22px 14px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+  .modal-body { padding: 16px 22px 22px; display: flex; flex-direction: column; gap: 18px; }
+  .modal-meta { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--text-2); margin-top: 8px; }
+  .modal-meta label { display: inline-flex; gap: 6px; align-items: center; }
+  .scope-note { font-size: 12px; color: var(--text-2); }
+  .bucket-head { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+  .budget-table input.money { width: 62px; padding: 3px 4px; }
+  .budget-table select.small { font-size: 12px; padding: 2px 2px; max-width: 84px; }
+  .budget-table .div-bar { width: 80px; }
+  .budget-table td, .budget-table th { padding-left: 4px; padding-right: 4px; }
+  .owner-tag { font-size: 11.5px; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  .owner-tag.martin, select.owner-martin { background: #f0f0ee; color: var(--text-2); }
+  .owner-tag.vibeke, select.owner-vibeke { background: #e9f6f1; color: #0b6b4f; }
+  .owner-tag.joint, select.owner-joint { background: #efe9ff; color: #4a32b5; }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav>
+    <div class="brand"><span class="brand-dot"></span>Budget</div>
+    <button class="nav-item" data-nav="dashboard">Dashboard <kbd>1</kbd></button>
+    <button class="nav-item" data-nav="budget">Budget <kbd>2</kbd></button>
+    <button class="nav-item" data-nav="transactions">Transactions <kbd>3</kbd></button>
+    <button class="nav-item" data-nav="inbox">To categorize <span id="inbox-badge"></span></button>
+    <div class="sync">
+      <b>● Synced</b> with Google Sheet<br />
+      “Personal finances”<br />
+      <span class="muted">2 min ago</span>
+    </div>
+  </nav>
+  <main id="main"></main>
+</div>
+<div class="modal-backdrop" id="modal-root"></div>
+<div class="toast" id="toast"></div>
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+const TODAY = new Date(2026, 11, 7);
+const DAY = 86400000;
+const OWNERS = { martin: "Martin", vibeke: "Vibeke", joint: "Joint" };
+const VIEWS = { martin: "Martin", vibeke: "Vibeke", all: "Joint (all)" };
+const VIEW_OWNERS = { martin: ["martin", "joint"], vibeke: ["vibeke", "joint"], all: ["martin", "vibeke", "joint"] };
+const VIEW_NOTE = {
+  martin: "Martin’s accounts + joint accounts.",
+  vibeke: "Vibeke’s accounts + joint accounts.",
+  all: "All accounts: Martin’s, Vibeke’s and joint.",
+};
+
+const HORIZONS = [
+  { id: "1w", label: "Weekly", months: 12 / 52, days: 7 },
+  { id: "1m", label: "Monthly", months: 1, days: 30 },
+  { id: "3m", label: "Quarterly", months: 3, days: 91 },
+  { id: "6m", label: "Half-yearly", months: 6, days: 182 },
+  { id: "1y", label: "Yearly", months: 12, days: 365 },
+  { id: "2y", label: "Bi-yearly", months: 24, days: 730 },
+];
+const H = Object.fromEntries(HORIZONS.map((h) => [h.id, h]));
+const WINDOWS = [
+  { id: "1m", label: "1 mth", months: 1 },
+  { id: "3m", label: "3 mth", months: 3 },
+  { id: "1y", label: "1 yr", months: 12 },
+  { id: "2y", label: "2 yr", months: 24 },
+];
+const TYPES = { income: "Income", fixed: "Fixed", variable: "Variable", saving: "Savings", debt: "Debt paydown" };
+const TYPE_LABEL = { income: "Income", fixed: "Fixed consumption", variable: "Variable consumption", saving: "Savings", debt: "Debt paydown", transfer: "Transfer" };
+
+// name, overkategori, type, horizon, merchants, per account owner: [budget/mth, sample avg/mth, generator]
+const CATS = [
+  ["Realkreditsafdrag", "Hjemsafdrag", "debt", "1m", ["Totalkredit"], { joint: [6200, 6146, "fixed"] }],
+  ["Banklånsafdrag", "Hjemsafdrag", "debt", "1m", ["Danske Bank lån"], { joint: [1000, 1000, "fixed"] }],
+  ["Realkreditsrenter", "Hjemshusleje", "fixed", "1m", ["Totalkredit"], { joint: [6200, 6212, "fixed"] }],
+  ["Ejerforening", "Hjemshusleje", "fixed", "1m", ["E/F Holme Byvej"], { joint: [2700, 2630, "fixed"] }],
+  ["Hjem", "Hjemudgift", "variable", "3m", ["IKEA", "Jysk", "Bauhaus", "Søstrene Grene", "Silvan"], { joint: [1200, 1250, "freq:3"] }],
+  ["Internet", "Hjemudgift", "fixed", "1m", ["Hiper"], { joint: [200, 199, "fixed"] }],
+  ["Strøm", "Hjemudgift", "variable", "1y", ["Andel Energi"], { joint: [400, 420, "lumpy:4"] }],
+  ["Rengøring", "Hjemudgift", "variable", "3m", ["Helpling"], { joint: [450, 424, "freq:1"] }],
+  ["Dagligvarer", "Mad", "variable", "1w", ["Netto", "Rema 1000", "Føtex", "Lidl", "Meny"], { joint: [2900, 3150, "freq:16"], martin: [0, 120, "freq:2"], vibeke: [0, 90, "freq:2"] }],
+  ["Snacks (usundt)", "Mad", "variable", "1m", ["7-Eleven", "Lagkagehuset", "Netto"], { martin: [300, 110, "freq:6"] }],
+  ["Take-away", "Mad", "variable", "1m", ["Wolt", "Just Eat", "Sunset Boulevard"], { martin: [700, 820, "freq:5"], vibeke: [500, 470, "freq:4"] }],
+  ["Læring", "Competence", "variable", "6m", ["Saxo", "Audible", "Coursera"], { martin: [150, 118, "freq:0.6"] }],
+  ["Transport (blandet)", "Competence", "variable", "3m", ["Rejsekort", "DSB"], { martin: [200, 235, "freq:4"], vibeke: [400, 380, "freq:4"] }],
+  ["Misc.", "Misc.", "variable", "3m", ["Normal", "Flying Tiger"], { martin: [100, 62, "freq:1"] }],
+  ["Telefon", "Misc.", "variable", "2y", ["3 Mobil", "Apple Store", "Telmore"], { martin: [60, 75, "lumpy:0.5"], vibeke: [150, 149, "fixed"] }],
+  ["Oplevelser", "Oplevelser", "variable", "3m", ["Tivoli", "Billetlugen", "Experimentarium"], { joint: [900, 930, "freq:2"] }],
+  ["Månedsopsparing", "Opsparing", "saving", "1m", ["Til opsparing"], { martin: [4000, 4084, "fixed"], vibeke: [3000, 3000, "fixed"] }],
+  ["Computer", "Produktivitet", "variable", "1y", ["Apple", "Proshop", "Komplett"], { martin: [800, 908, "lumpy:2"] }],
+  ["Software", "Produktivitet", "fixed", "3m", ["GitHub", "1Password", "Anthropic"], { martin: [200, 182, "freq:3"] }],
+  ["Akasse", "Sikkerhed", "fixed", "1m", ["Akademikernes A-kasse"], { martin: [400, 388, "fixed"] }],
+  ["Fagforening", "Sikkerhed", "fixed", "1y", ["DM"], { martin: [150, 52, "lumpy:4"] }],
+  ["Indboforsikring", "Sikkerhed", "fixed", "1y", ["Tryg"], { joint: [176, 164, "lumpy:1"] }],
+  ["Biograf", "Socialt", "variable", "3m", ["Nordisk Film Biografer"], { martin: [40, 48, "freq:1"] }],
+  ["Date-night", "Socialt", "variable", "3m", ["Restaurant Barr", "Bæst"], { joint: [300, 410, "freq:1"] }],
+  ["Drinks", "Socialt", "variable", "3m", ["Mikkeller", "Lidkoeb"], { martin: [75, 46, "freq:1.5"] }],
+  ["Ferier", "Socialt", "variable", "1y", ["SAS", "Airbnb", "Booking.com", "Norwegian"], { joint: [4200, 4808, "lumpy:5"] }],
+  ["Frisør", "Socialt", "variable", "6m", ["Frisør Nørrebro"], { vibeke: [250, 310, "lumpy:4"] }],
+  ["Gaming", "Socialt", "variable", "6m", ["Steam"], { martin: [35, 34, "freq:0.5"] }],
+  ["Gaver (familie)", "Socialt", "variable", "1y", ["Magasin", "Saxo", "Illum"], { martin: [300, 235, "lumpy:4"] }],
+  ["Gaver (venner)", "Socialt", "variable", "1y", ["Normal", "Saxo"], { martin: [35, 11, "freq:0.4"] }],
+  ["Hygiejne", "Socialt", "variable", "3m", ["Matas", "Normal"], { martin: [250, 159, "freq:2"] }],
+  ["Kæledyr", "Socialt", "variable", "6m", ["Maxi Zoo"], { joint: [200, 60, "freq:0.6"] }],
+  ["Transport (familie)", "Socialt", "variable", "6m", ["DSB"], { martin: [150, 112, "freq:1"] }],
+  ["Briller", "Sundhed", "variable", "2y", ["Synoptik"], { martin: [100, 100, "lumpy:0.5"] }],
+  ["Læge- og tandlægeregninger", "Sundhed", "variable", "1y", ["Tandlægerne Nørrebro"], { martin: [50, 57, "lumpy:2"] }],
+  ["Psykolog", "Sundhed", "variable", "6m", ["Psykolog Hansen"], { martin: [600, 760, "lumpy:6"] }],
+  ["Træning", "Sundhed", "fixed", "1m", ["SATS", "Fitness World"], { martin: [300, 279, "fixed"], vibeke: [350, 349, "fixed"] }],
+  ["Cykel", "Transport", "variable", "1y", ["Cykelshoppen"], { martin: [100, 87, "lumpy:3"] }],
+  ["Beklædning", "Tøj", "variable", "6m", ["Zalando", "COS", "Uniqlo", "Arket", "Vinted"], { martin: [500, 371, "lumpy:8"], vibeke: [600, 690, "lumpy:8"] }],
+  ["Medier", "Underholdning", "fixed", "3m", ["Netflix", "Viaplay"], { joint: [200, 158, "freq:1"] }],
+  ["Velgørenhed", "Velgørenhed", "fixed", "1m", ["Læger uden Grænser"], { martin: [500, 415, "fixed"] }],
+  ["Løn", "Indtægter", "income", "1m", ["Lønoverførsel"], { martin: [24000, 24042, "salary"], vibeke: [22500, 22480, "salary"] }],
+  ["Renter", "Indtægter", "income", "1y", ["Renteafregning"], { martin: [0, 11, "lumpy:4"] }],
+  ["Udlæg", "Indtægter", "income", "3m", ["MobilePay Jonas", "MobilePay Sofie"], { martin: [300, 157, "freq:0.6"] }],
+  ["Overførsel", "Overførsler", "transfer", "1m", ["Overførsel"], {}],
+].map(([name, parent, type, horizon, merchants, buckets], i) => ({
+  id: "c" + i, name, parent, type, horizon, merchants, gen: buckets,
+  budgets: { martin: buckets.martin?.[0] ?? 0, vibeke: buckets.vibeke?.[0] ?? 0, joint: buckets.joint?.[0] ?? 0 },
+}));
+const CAT = Object.fromEntries(CATS.map((c) => [c.id, c]));
+const catByName = (n) => CATS.find((c) => c.name === n);
+const BUDGETABLE = CATS.filter((c) => c.type !== "transfer");
+const PARENTS = [...new Set(BUDGETABLE.map((c) => c.parent))];
+const ALL_PARENTS = [...new Set(CATS.map((c) => c.parent))];
+const OUTFLOW = ["fixed", "variable", "saving", "debt"];
+
+const ACCOUNTS = [
+  { id: "lon", name: "Lønkonto (Martin)", owner: "martin", kind: "liquid", now: 48300 },
+  { id: "vlon", name: "Lønkonto (Vibeke)", owner: "vibeke", kind: "liquid", now: 31200 },
+  { id: "faelles", name: "Fælleskonto", owner: "joint", kind: "liquid", now: 21800 },
+  { id: "budget", name: "Budgetkonto", owner: "joint", kind: "liquid", now: 14200 },
+  { id: "depot", name: "Aktiedepot", owner: "martin", kind: "asset", now: 412000, savingsFrom: "lon" },
+  { id: "vdepot", name: "Opsparing (Vibeke)", owner: "vibeke", kind: "asset", now: 186000, savingsFrom: "vlon" },
+  { id: "bolig", name: "Bolig (vurdering)", owner: "joint", kind: "asset", now: 3350000 },
+  { id: "realkredit", name: "Realkreditlån", owner: "joint", kind: "debt", now: -2240000, debtCat: "Realkreditsafdrag" },
+  { id: "bank", name: "Banklån", owner: "joint", kind: "debt", now: -160000, debtCat: "Banklånsafdrag" },
+];
+const ACC = Object.fromEntries(ACCOUNTS.map((a) => [a.id, a]));
+const DEFAULT_ACCOUNT = { martin: "lon", vibeke: "vlon", joint: "faelles" };
+
+const state = {
+  view: "dashboard", scope: "martin", window: "3m",
+  collapsed: new Set(), modalCat: undefined, selected: new Set(), search: "",
+  varFilter: "all", sort: "variance", typeFilter: undefined, lastUndo: null,
+  orders: { martin: 0, vibeke: 0 },
+};
+const inScope = (accountId, scope = state.scope) => VIEW_OWNERS[scope].includes(ACC[accountId].owner);
+
+function rng(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rand = rng(42);
+const pick = (xs) => xs[Math.floor(rand() * xs.length)];
+const jitter = (v, spread) => v * (1 - spread + rand() * spread * 2);
+
+const START = new Date(TODAY.getTime() - 730 * DAY);
+const TX = [];
+let txSeq = 1000;
+function addTx(date, merchant, amount, catId, account, counterpart) {
+  if (date > TODAY || date < START) return;
+  TX.push({ id: "t" + txSeq++, date, merchant, amount: Math.round(amount), cat: catId, account, counterpart });
+}
+for (const c of CATS) {
+  for (const [owner, [, avg, gen]] of Object.entries(c.gen)) {
+    const amount = c.type === "income" ? -avg : avg;
+    const account = owner === "joint" && (c.type === "fixed" || c.type === "debt") ? "budget" : DEFAULT_ACCOUNT[owner];
+    const [mode, nStr] = gen.split(":");
+    const n = Number(nStr);
+    const merchant = () => (c.merchants.length > 2 ? pick(c.merchants) : c.merchants[owner === "vibeke" ? c.merchants.length - 1 : 0]);
+    if (mode === "fixed" || mode === "salary") {
+      for (let m = 0; m < 25; m++) addTx(new Date(TODAY.getFullYear(), TODAY.getMonth() - m, mode === "salary" ? 28 : 1 + (Number(c.id.slice(1)) % 4)), merchant(), amount, c.id, account);
+    } else if (mode === "freq") {
+      for (let k = 0; k < Math.round(n * 24); k++) addTx(new Date(START.getTime() + rand() * 730 * DAY), merchant(), jitter(amount / n, 0.6), c.id, account);
+    } else if (mode === "lumpy") {
+      const total = Math.max(1, Math.round(n * 2));
+      for (let k = 0; k < total; k++) addTx(new Date(START.getTime() + ((k + 0.2 + rand() * 0.6) / total) * 730 * DAY), merchant(), jitter((amount * 12) / n, 0.35), c.id, account);
+    }
+  }
+}
+const jointBudgetTotal = () => BUDGETABLE.filter((c) => OUTFLOW.includes(c.type)).reduce((s, c) => s + c.budgets.joint, 0);
+const half = Math.ceil(jointBudgetTotal() / 2 / 100) * 100;
+state.orders = { martin: half, vibeke: half };
+const TRANSFER = catByName("Overførsel").id;
+const toBudgetkonto = BUDGETABLE.filter((c) => c.type === "fixed" || c.type === "debt").reduce((s, c) => s + c.budgets.joint, 0);
+for (let m = 0; m < 25; m++) {
+  const d = new Date(TODAY.getFullYear(), TODAY.getMonth() - m, 1);
+  addTx(d, "Til Fælleskonto", state.orders.martin, TRANSFER, "lon", "faelles");
+  addTx(d, "Fra Martin", -state.orders.martin, TRANSFER, "faelles", "lon");
+  addTx(d, "Til Fælleskonto", state.orders.vibeke, TRANSFER, "vlon", "faelles");
+  addTx(d, "Fra Vibeke", -state.orders.vibeke, TRANSFER, "faelles", "vlon");
+  addTx(d, "Til Budgetkonto", toBudgetkonto, TRANSFER, "faelles", "budget");
+  addTx(d, "Fra Fælleskonto", -toBudgetkonto, TRANSFER, "budget", "faelles");
+}
+[["Wolt", 214, "lon"], ["Netto", 387, "faelles"], ["MobilePay Jonas", 150, "lon"], ["Matas", 129, "vlon"], ["Amazon.de", 649, "lon"], ["Rema 1000", 241, "faelles"], ["Steam", 119, "lon"],
+ ["Mikkeller", 168, "lon"], ["DSB", 312, "vlon"], ["Zalando", 899, "vlon"], ["Apple Store", 2499, "lon"], ["Føtex", 455, "faelles"], ["Just Eat", 189, "vlon"], ["Normal", 76, "lon"]]
+  .forEach(([m, a, acc], i) => addTx(new Date(TODAY.getTime() - (i * 3.7 + 1) * DAY), m, a, null, acc));
+TX.sort((a, b) => b.date - a.date);
+
+const kr = (v) => (v < -0.5 ? "−" : "") + "kr " + new Intl.NumberFormat("da-DK", { maximumFractionDigits: 0 }).format(Math.round(Math.abs(v)));
+const krSigned = (v) => (v > 0.5 ? "+" : "") + kr(v);
+const krShort = (v) => {
+  const a = Math.abs(v);
+  const s = a >= 1e6 ? (a / 1e6).toLocaleString("da-DK", { maximumFractionDigits: 2 }) + " mio." : a >= 1e3 ? Math.round(a / 1e3) + "k" : Math.round(a);
+  return (v < 0 ? "−" : "") + s;
+};
+const fmtDate = (d) => d.toLocaleDateString("da-DK", { day: "numeric", month: "short", year: "numeric" });
+const monthLabel = (d) => d.toLocaleDateString("en-GB", { month: "short" });
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const windowStart = (days) => new Date(TODAY.getTime() - days * DAY);
+const curWindow = () => WINDOWS.find((x) => x.id === state.window);
+const sign = (c) => (c.type === "income" ? -1 : 1);
+const owners = (scope = state.scope) => VIEW_OWNERS[scope];
+
+function sumRange(pred, start, end) {
+  let s = 0;
+  for (const t of TX) if (t.date > start && t.date <= end && pred(t)) s += t.amount;
+  return s;
+}
+const budgetFor = (c, ownerList = owners()) => ownerList.reduce((s, o) => s + c.budgets[o], 0);
+const actualFor = (c, ownerList = owners(), months = H[c.horizon].months, days = H[c.horizon].days) =>
+  (sumRange((t) => t.cat === c.id && ownerList.includes(ACC[t.account].owner), windowStart(days), TODAY) * sign(c)) / months;
+function badness(c, actual, budget) {
+  const diff = actual - budget;
+  return c.type === "variable" || c.type === "fixed" ? diff : -diff;
+}
+
+function emptyFlows() { return { income: 0, transfersIn: 0, fixed: 0, variable: 0, saving: 0, debt: 0 }; }
+function flows(scope, days, months) {
+  const out = emptyFlows();
+  const from = windowStart(days);
+  for (const t of TX) {
+    if (!t.cat || t.date <= from || !inScope(t.account, scope)) continue;
+    const c = CAT[t.cat];
+    if (c.type === "transfer") { if (!inScope(t.counterpart, scope)) out.transfersIn -= t.amount; continue; }
+    out[c.type] += t.amount * sign(c);
+  }
+  for (const k in out) out[k] /= months;
+  return finish(out);
+}
+function budgetFlows(scope) {
+  const out = emptyFlows();
+  for (const c of BUDGETABLE) out[c.type] += budgetFor(c, owners(scope));
+  for (const person of ["martin", "vibeke"]) if (!owners(scope).includes(person)) out.transfersIn += state.orders[person];
+  return finish(out);
+}
+function finish(o) {
+  o.consumption = o.fixed + o.variable;
+  o.nwChange = o.saving + o.debt;
+  o.cashflow = o.income + o.transfersIn - o.consumption - o.nwChange;
+  return o;
+}
+function accountBalanceAt(a, date) {
+  if (a.kind === "liquid") return a.now + sumRange((t) => t.account === a.id, date, TODAY);
+  if (a.savingsFrom) {
+    const monthsBack = (TODAY - date) / (30.42 * DAY);
+    return (a.now - sumRange((t) => t.account === a.savingsFrom && t.cat && CAT[t.cat].type === "saving", date, TODAY)) * (1 - 0.004 * monthsBack);
+  }
+  if (a.debtCat) return a.now - sumRange((t) => t.cat === catByName(a.debtCat).id, date, TODAY);
+  return a.now;
+}
+function totals(scope, date) {
+  let liquidity = 0, netWorth = 0;
+  for (const a of ACCOUNTS) {
+    if (!VIEW_OWNERS[scope].includes(a.owner)) continue;
+    const v = accountBalanceAt(a, date);
+    netWorth += v;
+    if (a.kind === "liquid") liquidity += v;
+  }
+  return { liquidity, netWorth };
+}
+
+function render() {
+  document.querySelectorAll("[data-nav]").forEach((b) => b.setAttribute("aria-current", b.dataset.nav === state.view ? "page" : "false"));
+  const n = TX.filter((t) => !t.cat).length;
+  document.getElementById("inbox-badge").innerHTML = n ? `<span class="badge">${n}</span>` : `<kbd>4</kbd>`;
+  const banner = `<div class="sample-banner">Prototype · categories and budgets shaped on the “Monthly” tab. Accounts, balances, Vibeke’s figures and all transactions are invented. Nothing is written to the sheet.</div>`;
+  document.getElementById("main").innerHTML = banner + ({ dashboard: viewDashboard, budget: viewBudget, transactions: viewTransactions, inbox: viewInbox })[state.view]();
+  if (state.view === "dashboard") drawNetWorth();
+  renderModal();
+}
+
+const seg = (key, opts, label) =>
+  `<div class="seg" role="group" aria-label="${label}">${opts.map(([id, text]) => `<button data-set="${key}" data-value="${id}" aria-pressed="${state[key] === id}">${text}</button>`).join("")}</div>`;
+const scopeSeg = () => seg("scope", Object.entries(VIEWS), "Whose budget");
+const windowSeg = () => seg("window", WINDOWS.map((w) => [w.id, w.label]), "Averaging window");
+
+function varianceText(bad, diff, { compact = false } = {}) {
+  if (Math.abs(diff) < 0.5) return `<span class="var-text muted">on budget</span>`;
+  return `<span class="var-text ${bad > 0 ? "bad" : "good"}">${compact ? krSigned(diff) : `${kr(Math.abs(diff))} ${diff > 0 ? "over" : "under"} budget`}</span>`;
+}
+const tile = (label, value, lines) => `<div class="card tile"><div class="label">${label}</div><div class="value">${value}</div><div class="delta">${lines.join("<br>")}</div></div>`;
+function divBar(diff, bad, maxAbs) {
+  const w = Math.min(Math.abs(diff) / maxAbs, 1) * 50;
+  if (w < 0.5) return `<div class="div-bar" title="on budget"></div>`;
+  return `<div class="div-bar" title="${krSigned(diff)} vs. budget"><span class="${diff >= 0 ? "right" : "left"}" style="width:${w}%;background:${bad > 0 ? "var(--bad-side)" : "var(--good-side)"}"></span></div>`;
+}
+
+function viewDashboard() {
+  const w = curWindow();
+  const days = Math.round(w.months * 30.42);
+  const s = state.scope;
+  const a = flows(s, days, w.months);
+  const b = budgetFlows(s);
+  const now = totals(s, TODAY), then = totals(s, windowStart(days));
+  const uncat = TX.filter((t) => !t.cat && inScope(t.account));
+  const vs = (actual, budget, higherIsBetter) => `Budget ${kr(budget)} · ${varianceText(higherIsBetter ? budget - actual : actual - budget, actual - budget, { compact: true })}`;
+
+  const tiles = `<div class="tiles">
+    ${tile("Liquidity", kr(now.liquidity), [`${krSigned(now.liquidity - then.liquidity)} over ${w.label}`])}
+    ${tile("Cashflow / mth", krSigned(a.cashflow), [vs(a.cashflow, b.cashflow, true), "in − consumption − net worth Δ"])}
+    ${tile("Net worth change / mth", kr(a.nwChange), [vs(a.nwChange, b.nwChange, true), `savings ${kr(a.saving)} · debt ${kr(a.debt)}`])}
+    ${tile("Consumption / mth", kr(a.consumption), [vs(a.consumption, b.consumption, false), `fixed ${kr(a.fixed)} · variable ${kr(a.variable)}`])}
+    ${tile("Net worth", krShort(now.netWorth), [`${krSigned(now.netWorth - then.netWorth)} over ${w.label}`])}
+  </div>`;
+
+  const planRows = [["Income", a.income, b.income, true, "income"]];
+  if (s !== "all") planRows.push([`Transfers in from ${s === "martin" ? "Vibeke" : "Martin"}`, a.transfersIn, b.transfersIn, true, null]);
+  planRows.push(["Fixed consumption", a.fixed, b.fixed, false, "fixed"], ["Variable consumption", a.variable, b.variable, false, "variable"], ["Savings", a.saving, b.saving, true, "saving"], ["Debt paydown", a.debt, b.debt, true, "debt"]);
+  const maxAbs = Math.max(...planRows.map(([, x, y]) => Math.abs(x - y)), Math.abs(a.cashflow - b.cashflow), 1);
+  const plan = `<div class="card">
+    <h2>Monthly plan <span class="muted">· budget vs. ${w.label} average</span></h2>
+    <table>
+      <thead><tr><th></th><th class="num">Budget</th><th class="num">Actual</th><th>Variance</th><th></th></tr></thead>
+      <tbody>
+        ${planRows.map(([label, act, bud, hib, type]) => {
+          const bad = hib ? bud - act : act - bud;
+          return `<tr class="${type ? "row-click" : ""}" ${type ? `data-goto-type="${type}"` : ""}><td>${label}</td><td class="num">${kr(bud)}</td><td class="num">${kr(act)}</td><td>${divBar(act - bud, bad, maxAbs)}</td><td>${varianceText(bad, act - bud, { compact: true })}</td></tr>`;
+        }).join("")}
+        <tr class="total"><td>Cashflow</td><td class="num">${krSigned(b.cashflow)}</td><td class="num">${krSigned(a.cashflow)}</td><td>${divBar(a.cashflow - b.cashflow, b.cashflow - a.cashflow, maxAbs)}</td><td>${varianceText(b.cashflow - a.cashflow, a.cashflow - b.cashflow, { compact: true })}</td></tr>
+      </tbody>
+    </table>
+    <div class="note" style="margin-top:8px">${VIEW_NOTE[s]} Transfers between accounts in the view cancel out. Click a row to review its categories.</div>
+  </div>`;
+
+  const ranked = BUDGETABLE.filter((c) => c.type !== "income")
+    .map((c) => { const act = actualFor(c), bud = budgetFor(c); return { c, bad: badness(c, act, bud), diff: act - bud }; })
+    .filter((r) => Math.abs(r.diff) > 0.5)
+    .sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff)).slice(0, 7);
+  const variances = `<div class="card">
+    <h2>Biggest variances <span class="muted">· per mth, each on its own horizon</span></h2>
+    ${ranked.map(({ c, bad, diff }) => `<div class="list-row" data-open="${c.id}">
+      <div><div>${esc(c.name)}</div><div class="crumb">${esc(c.parent)} · ${H[c.horizon].label.toLowerCase()}</div></div>
+      ${varianceText(bad, diff)}</div>`).join("")}
+    <div style="margin-top:10px"><button class="btn small" data-nav="budget">Adjust budgets <kbd>2</kbd></button></div>
+  </div>`;
+
+  const accounts = `<div class="card">
+    <h2>Accounts <span class="muted">· the owner decides which views a transaction counts in</span></h2>
+    <table><thead><tr><th>Account</th><th>Owner</th><th class="num">Balance</th><th class="num">In ${VIEWS[s]}</th></tr></thead>
+    <tbody>${ACCOUNTS.map((acc) => {
+      const on = VIEW_OWNERS[s].includes(acc.owner);
+      return `<tr><td>${acc.name}</td><td>${ownerSelect(acc)}</td><td class="num ${on ? "" : "muted"}">${kr(acc.now)}</td><td class="num">${on ? "✓" : `<span class="muted">—</span>`}</td></tr>`;
+    }).join("")}
+    <tr class="total"><td>Net worth</td><td></td><td class="num">${kr(now.netWorth)}</td><td></td></tr></tbody></table>
+  </div>`;
+
+  return `
+  <div class="header">
+    <div><h1>Dashboard</h1><div class="sub">${VIEW_NOTE[s]} Averages per month over the selected window, against the budget.</div></div>
+    <div class="controls">${scopeSeg()}${windowSeg()}</div>
+  </div>
+  ${tiles}
+  <div class="grid-2">${plan}${jointCard()}</div>
+  <div class="grid-2">
+    <div class="card"><h2>Net worth <span class="muted">· month-end, last 24 months</span></h2><div class="chart-wrap" id="nw-chart"></div></div>
+    ${variances}
+  </div>
+  ${accounts}
+  ${uncat.length ? `<div class="hint-row"><span>${uncat.length} transactions (${kr(uncat.reduce((t, x) => t + x.amount, 0))}) in this view are uncategorized and not counted.</span><button class="btn small" data-nav="inbox">Categorize <kbd>4</kbd></button></div>` : ""}`;
+}
+
+function jointCard() {
+  const need = jointBudgetTotal();
+  const total = state.orders.martin + state.orders.vibeke;
+  const gap = total - need;
+  const each = Math.ceil(need / 2 / 100) * 100;
+  return `<div class="card">
+    <h2>Joint accounts <span class="muted">· funded by monthly transfers</span></h2>
+    <div class="kv"><span>Budgeted on joint accounts / mth</span><span>${kr(need)}</span></div>
+    <div class="kv"><span>Martin transfers</span><span><input class="money" data-order="martin" value="${state.orders.martin}" inputmode="numeric" aria-label="Martin's monthly transfer" /></span></div>
+    <div class="kv"><span>Vibeke transfers</span><span><input class="money" data-order="vibeke" value="${state.orders.vibeke}" inputmode="numeric" aria-label="Vibeke's monthly transfer" /></span></div>
+    <div class="kv" style="font-weight:600"><span style="color:var(--text)">Total in</span><span>${kr(total)}</span></div>
+    ${gap < -0.5
+      ? `<div class="callout warn"><span>Transfers are <b>${kr(-gap)}</b> short of the joint budget.</span><button class="btn small" data-split-evenly="${each}">Split evenly: ${kr(each)} each</button></div>`
+      : `<div class="callout ok"><span>Transfers cover the joint budget${gap > 0.5 ? ` with ${kr(gap)} to spare` : ""}.</span></div>`}
+    <div class="note" style="margin-top:8px">In Martin’s view, Vibeke’s transfer counts as money in (and vice versa). In Joint (all), transfers cancel out.</div>
+  </div>`;
+}
+
+function niceStep(raw) {
+  const p = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+  return [1, 2, 2.5, 5, 10].map((m) => m * p).find((x) => x >= raw);
+}
+function drawNetWorth() {
+  const el = document.getElementById("nw-chart");
+  if (!el) return;
+  const pts = [];
+  for (let i = 23; i >= 0; i--) {
+    const d = i === 0 ? TODAY : new Date(TODAY.getFullYear(), TODAY.getMonth() - i + 1, 0);
+    pts.push({ d, v: totals(state.scope, d).netWorth, partial: i === 0 });
+  }
+  const W = el.clientWidth || 600, Hh = 200, padL = 56, padB = 22, padT = 10, padR = 8;
+  const vals = pts.map((p) => p.v);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const step = niceStep((hi - lo) / 4);
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  const x = (i) => padL + ((W - padL - padR) * i) / (pts.length - 1);
+  const y = (v) => padT + (Hh - padT - padB) * (1 - (v - lo) / (hi - lo));
+  let svg = `<svg width="${W}" height="${Hh}" role="img" aria-label="Net worth over 24 months">`;
+  for (let v = lo; v <= hi + 1; v += step) svg += `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${padL - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--text-2)">${krShort(v)}</text>`;
+  pts.forEach((p, i) => { if (i % 3 === 1) svg += `<text x="${x(i)}" y="${Hh - 5}" text-anchor="middle" font-size="11" fill="var(--text-2)">${monthLabel(p.d)}${p.d.getMonth() === 11 ? " ’" + String(p.d.getFullYear()).slice(2) : ""}</text>`; });
+  svg += `<path d="${pts.map((p, i) => `${i ? "L" : "M"}${x(i)},${y(p.v)}`).join(" ")}" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round"/>`;
+  svg += `<line id="nw-cross" x1="0" x2="0" y1="${padT}" y2="${Hh - padB}" stroke="#bdbdbd" visibility="hidden"/><circle id="nw-dot" r="4" fill="var(--s1)" stroke="#fff" stroke-width="2" visibility="hidden"/>`;
+  svg += `<rect id="nw-hit" x="${padL}" y="0" width="${W - padL - padR}" height="${Hh - padB}" fill="transparent"/></svg>`;
+  el.innerHTML = svg;
+  const tip = document.getElementById("tooltip");
+  const hit = el.querySelector("#nw-hit"), cross = el.querySelector("#nw-cross"), dot = el.querySelector("#nw-dot");
+  hit.addEventListener("mousemove", (e) => {
+    const r = hit.getBoundingClientRect();
+    const i = Math.max(0, Math.min(pts.length - 1, Math.round(((e.clientX - r.left) / r.width) * (pts.length - 1))));
+    const p = pts[i], prev = pts[i - 1];
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(p.v)); dot.setAttribute("visibility", "visible");
+    tip.innerHTML = `<div style="font-weight:600;margin-bottom:4px">${p.partial ? "Today" : fmtDate(p.d)}</div><div class="t-row"><span>Net worth</span><span>${kr(p.v)}</span></div>${prev ? `<div class="t-row"><span>Change</span><span>${krSigned(p.v - prev.v)}</span></div>` : ""}`;
+    tip.style.display = "block"; tip.style.left = e.pageX + 14 + "px"; tip.style.top = e.pageY - 10 + "px";
+  });
+  hit.addEventListener("mouseleave", () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); });
+}
+
+const roundBudget = (v) => (Math.abs(v) < 200 ? Math.round(v / 10) * 10 : Math.round(v / 50) * 50);
+const ownerSelect = (acc) => `<select class="small owner-${acc.owner}" data-acc-owner="${acc.id}" aria-label="Owner of ${esc(acc.name)}">${Object.entries(OWNERS).map(([id, n]) => `<option value="${id}" ${id === acc.owner ? "selected" : ""}>${n}</option>`).join("")}</select>`;
+const typeSelect = (c) => `<select class="small" data-type="${c.id}" aria-label="Type of ${esc(c.name)}">${Object.entries(TYPES).map(([id, n]) => `<option value="${id}" ${id === c.type ? "selected" : ""}>${n}</option>`).join("")}</select>`;
+const horizonSelect = (c) => `<select class="small" data-horizon="${c.id}" aria-label="Horizon for ${esc(c.name)}">${HORIZONS.map((h) => `<option value="${h.id}" ${h.id === c.horizon ? "selected" : ""}>${h.label}</option>`).join("")}</select>`;
+const budgetInput = (c, owner) => `<input class="money" data-budget="${c.id}" data-owner="${owner}" value="${c.budgets[owner]}" inputmode="numeric" aria-label="${OWNERS[owner]} budget for ${esc(c.name)}" />`;
+
+function viewBudget() {
+  const s = state.scope;
+  const b = budgetFlows(s);
+  const os = owners(s);
+  const rowsData = BUDGETABLE
+    .filter((c) => !state.typeFilter || c.type === state.typeFilter)
+    .map((c) => { const actual = actualFor(c), budget = budgetFor(c); return { c, actual, budget, bad: badness(c, actual, budget) }; })
+    .filter((r) => r.budget || Math.abs(r.actual) > 0.5)
+    .filter((r) => state.varFilter === "all" || (state.varFilter === "over" ? r.bad > 0.5 : r.bad < -0.5));
+  const groups = PARENTS.map((parent) => {
+    const rows = rowsData.filter((r) => r.c.parent === parent);
+    if (state.sort === "variance") rows.sort((x, y) => y.bad - x.bad);
+    const sum = (f) => rows.reduce((t, r) => t + f(r), 0);
+    return { parent, rows, bad: sum((r) => r.bad), budget: sum((r) => r.budget), actual: sum((r) => r.actual), byOwner: Object.fromEntries(os.map((o) => [o, sum((r) => r.c.budgets[o])])) };
+  }).filter((g) => g.rows.length);
+  if (state.sort === "variance") groups.sort((x, y) => (y.parent === "Indtægter") - (x.parent === "Indtægter") || y.bad - x.bad);
+  const maxAbs = Math.max(...rowsData.map((r) => Math.abs(r.actual - r.budget)), ...groups.map((g) => Math.abs(g.actual - g.budget)), 1);
+  const cols = 7 + os.length;
+
+  const body = groups.map((g) => {
+    const collapsed = state.collapsed.has(g.parent);
+    let html = `<tr class="parent ${collapsed ? "collapsed" : ""}">
+      <td data-toggle="${esc(g.parent)}"><span class="caret">▾</span>${esc(g.parent)} <span class="muted" style="font-weight:400">· ${g.rows.length}</span></td>
+      <td></td><td></td>${os.map((o) => `<td class="num muted">${kr(g.byOwner[o])}</td>`).join("")}
+      <td class="num">${kr(g.budget)}</td><td class="num">${kr(g.actual)}</td>
+      <td>${divBar(g.actual - g.budget, g.bad, maxAbs)}</td><td>${varianceText(g.bad, g.actual - g.budget, { compact: true })}</td></tr>`;
+    if (!collapsed) html += g.rows.map(({ c, actual, budget, bad }) => `<tr class="child row-click" data-open="${c.id}">
+        <td>${esc(c.name)}</td>
+        <td data-stop>${typeSelect(c)}</td>
+        <td data-stop>${horizonSelect(c)}</td>
+        ${os.map((o) => `<td class="num" data-stop>${budgetInput(c, o)}</td>`).join("")}
+        <td class="num">${kr(budget)}</td>
+        <td class="num">${kr(actual)}</td>
+        <td>${divBar(actual - budget, bad, maxAbs)}</td>
+        <td>${varianceText(bad, actual - budget, { compact: true })}</td>
+      </tr>`).join("");
+    return html;
+  }).join("");
+
+  return `
+  <div class="header">
+    <div><h1>Budget</h1><div class="sub">${VIEW_NOTE[s]} Each category has a budget per account owner. “Actual” is the monthly average over the category’s own horizon.</div></div>
+    <div class="controls">${scopeSeg()}</div>
+  </div>
+  <div class="summary" aria-label="Budgeted month">
+    <div><div class="label">Income${s === "all" ? "" : " + transfers in"}</div><div class="value">${kr(b.income + b.transfersIn)}</div></div><div class="op">−</div>
+    <div><div class="label">Consumption</div><div class="value">${kr(b.consumption)}</div></div><div class="op">−</div>
+    <div><div class="label">Savings + debt paydown</div><div class="value">${kr(b.nwChange)}</div></div><div class="op">=</div>
+    <div><div class="label">Budgeted cashflow / mth</div><div class="value" style="color:${b.cashflow < 0 ? "#b3262a" : "inherit"}">${krSigned(b.cashflow)}</div></div>
+  </div>
+  <div class="controls" style="margin-bottom:10px">
+    ${seg("varFilter", [["all", "All"], ["over", "Over / behind"], ["under", "Under / ahead"]], "Variance filter")}
+    ${seg("sort", [["variance", "Largest overspend first"], ["sheet", "Sheet order"]], "Sort")}
+    ${state.typeFilter ? `<button class="btn small" data-clear-type>${TYPE_LABEL[state.typeFilter]} only ✕</button>` : ""}
+  </div>
+  <div class="card" style="padding:8px 8px 4px">
+    <table class="budget-table">
+      <thead>
+        <tr><th></th><th></th><th></th><th colspan="${os.length}" style="text-align:center;border-bottom:0">Budget / mth by account owner</th><th></th><th></th><th></th><th></th></tr>
+        <tr><th>Category</th><th>Type</th><th>Horizon</th>${os.map((o) => `<th class="num"><span class="owner-tag ${o}">${OWNERS[o]}</span></th>`).join("")}<th class="num">Total</th><th class="num">Actual / mth</th><th>vs. budget</th><th></th></tr>
+      </thead>
+      <tbody>${body || `<tr><td colspan="${cols}" class="muted" style="padding:16px">No categories match.</td></tr>`}</tbody>
+    </table>
+  </div>
+  <div class="hint-row"><span>Variance = actual − budget · <span style="color:#b3262a">red</span> is bad (overspent, or behind on income/savings) · <span style="color:#1757ac">blue</span> is good</span><span>Click a category for details</span></div>`;
+}
+
+function catOptions(selected) {
+  return `<option value="" ${selected ? "" : "selected"}>— Uncategorized</option>` + ALL_PARENTS.map((p) =>
+    `<optgroup label="${esc(p)}">${CATS.filter((c) => c.parent === p).map((c) => `<option value="${c.id}" ${c.id === selected ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</optgroup>`).join("");
+}
+function suggestionFor(merchant) {
+  const counts = {};
+  for (const t of TX) if (t.cat && t.merchant === merchant && CAT[t.cat].type !== "transfer") counts[t.cat] = (counts[t.cat] || 0) + 1;
+  const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  return best ? best[0] : null;
+}
+function txTable(rows, { suggest = false, selectable = false } = {}) {
+  if (!rows.length) return `<div class="muted" style="padding:16px 0">No transactions.</div>`;
+  return `<table>
+    <thead><tr>${selectable ? `<th style="width:28px"><input type="checkbox" data-select-all aria-label="Select all"/></th>` : ""}<th>Date</th><th>Description</th><th>Account</th><th class="num">Amount</th><th>Category</th>${suggest ? "<th></th>" : ""}</tr></thead>
+    <tbody>${rows.map((t) => {
+      const sug = suggest && !t.cat ? suggestionFor(t.merchant) : null;
+      const acc = ACC[t.account];
+      return `<tr>
+        ${selectable ? `<td><input type="checkbox" data-select="${t.id}" ${state.selected.has(t.id) ? "checked" : ""} aria-label="Select"/></td>` : ""}
+        <td class="muted" style="white-space:nowrap">${fmtDate(t.date)}</td>
+        <td>${esc(t.merchant)}</td>
+        <td class="muted" style="white-space:nowrap">${acc.name} <span class="owner-tag ${acc.owner}">${OWNERS[acc.owner]}</span></td>
+        <td class="num ${t.amount < 0 ? "amount-neg" : ""}">${kr(-t.amount)}</td>
+        <td><select class="recat" data-recat="${t.id}" aria-label="Category">${catOptions(t.cat)}</select></td>
+        ${suggest ? `<td>${sug ? `<button class="suggest" data-accept="${t.id}" data-cat="${sug}">→ ${esc(CAT[sug].name)}</button>` : ""}</td>` : ""}
+      </tr>`;
+    }).join("")}</tbody></table>`;
+}
+function viewTransactions() {
+  const q = state.search.toLowerCase();
+  const rows = TX.filter((t) => inScope(t.account))
+    .filter((t) => !q || t.merchant.toLowerCase().includes(q) || (t.cat && CAT[t.cat].name.toLowerCase().includes(q)) || ACC[t.account].name.toLowerCase().includes(q)).slice(0, 200);
+  return `
+  <div class="header">
+    <div><h1>Transactions</h1><div class="sub">${VIEW_NOTE[state.scope]} Change a category inline; ownership comes from the account.</div></div>
+    <div class="controls">${scopeSeg()}<input class="search" id="search" placeholder="Search description, category or account…  /" value="${esc(state.search)}" /></div>
+  </div>
+  <div class="card" style="padding:8px">${txTable(rows)}</div>
+  <div class="hint-row"><span>Showing ${rows.length} most recent</span></div>`;
+}
+function viewInbox() {
+  const rows = TX.filter((t) => !t.cat);
+  const withSug = rows.filter((t) => suggestionFor(t.merchant)).length;
+  return `
+  <div class="header">
+    <div><h1>To categorize</h1><div class="sub">New rows without a category, from all accounts. Suggestions come from how the same merchant was categorized before.</div></div>
+    ${withSug ? `<button class="btn primary" data-accept-all>Accept all ${withSug} suggestions <kbd>A</kbd></button>` : ""}
+  </div>
+  <div class="card" style="padding:8px">${txTable(rows, { suggest: true })}</div>`;
+}
+
+function historyChart(c) {
+  const os = owners();
+  const months = [];
+  for (let i = 23; i >= 0; i--) {
+    const start = new Date(TODAY.getFullYear(), TODAY.getMonth() - i, 1);
+    const end = new Date(TODAY.getFullYear(), TODAY.getMonth() - i + 1, 1);
+    months.push({ start, v: sumRange((t) => t.cat === c.id && os.includes(ACC[t.account].owner), new Date(start.getTime() - 1), new Date(end.getTime() - 1)) * sign(c), partial: i === 0 });
+  }
+  const budget = budgetFor(c), avgH = actualFor(c);
+  const W = 900, Hh = 180, padL = 48, padB = 22, padT = 8;
+  const top = Math.max(...months.map((m) => m.v), budget, avgH, 1) * 1.1;
+  const y = (v) => padT + (Hh - padT - padB) * (1 - Math.max(v, 0) / top);
+  const band = (W - padL) / months.length, bw = Math.max(4, band - 6);
+  const step = niceStep(top / 3);
+  let svg = `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="Per month, last 24 months">`;
+  for (let v = 0; v <= top; v += step) svg += `<line x1="${padL}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${padL - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--text-2)">${krShort(v)}</text>`;
+  months.forEach((m, i) => {
+    const x0 = padL + band * i + 3, y1 = y(m.v), h = y(0) - y1, r = Math.min(4, h);
+    if (h > 0) svg += `<path d="M${x0},${y(0)} V${y1 + r} Q${x0},${y1} ${x0 + r},${y1} H${x0 + bw - r} Q${x0 + bw},${y1} ${x0 + bw},${y1 + r} V${y(0)} Z" fill="#84b9f3" opacity="${m.partial ? 0.5 : 1}"><title>${monthLabel(m.start)} ${m.start.getFullYear()}: ${kr(m.v)}</title></path>`;
+    if (i % 3 === 0) svg += `<text x="${x0 + bw / 2}" y="${Hh - 5}" text-anchor="middle" font-size="11" fill="var(--text-2)">${monthLabel(m.start)} ’${String(m.start.getFullYear()).slice(2)}</text>`;
+  });
+  svg += `<line x1="${padL}" x2="${W}" y1="${y(budget)}" y2="${y(budget)}" stroke="#191919" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+  const hMonths = Math.max(1, Math.min(24, Math.ceil(H[c.horizon].months)));
+  svg += `<line x1="${padL + band * (months.length - hMonths)}" x2="${W}" y1="${y(avgH)}" y2="${y(avgH)}" stroke="var(--s2)" stroke-width="2.5"/>`;
+  return svg + `</svg>`;
+}
+
+function renderModal() {
+  const root = document.getElementById("modal-root");
+  if (state.modalCat === undefined) { root.classList.remove("open"); root.innerHTML = ""; return; }
+  const c = CAT[state.modalCat];
+  const h = H[c.horizon];
+  const os = owners();
+  const from = windowStart(h.days);
+  const mine = TX.filter((t) => t.cat === c.id && inScope(t.account));
+  const inH = mine.filter((t) => t.date > from);
+  const older = mine.filter((t) => t.date <= from).slice(0, 40);
+  const nSel = mine.filter((t) => state.selected.has(t.id)).length;
+  const rows = os.map((o) => {
+    const actual = actualFor(c, [o]), budget = c.budgets[o];
+    const avg12 = roundBudget(actualFor(c, [o], 12, 365));
+    return `<tr>
+      <td><span class="owner-tag ${o}">${OWNERS[o]}</span> <span class="muted" style="font-size:12px">accounts</span></td>
+      <td class="num">${budgetInput(c, o)}</td>
+      <td class="num">${kr(actual)}</td>
+      <td>${varianceText(badness(c, actual, budget), actual - budget, { compact: true })}</td>
+      <td>${avg12 !== budget ? `<button class="btn small" data-use-actual="${c.id}" data-owner="${o}" data-amount="${avg12}">Use 12-mth avg · ${kr(avg12)}</button>` : ""}</td>
+    </tr>`;
+  }).join("");
+  const totalActual = actualFor(c), totalBudget = budgetFor(c);
+  root.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-head">
+      <div>
+        <div class="crumb">${esc(c.parent)} · ${VIEWS[state.scope]}</div>
+        <h1 id="modal-title">${esc(c.name)}</h1>
+        <div class="modal-meta">
+          <label>Type ${typeSelect(c)}</label>
+          <label>Horizon ${horizonSelect(c)}</label>
+          <span>Actual is the ${h.label.toLowerCase()} average per month</span>
+        </div>
+      </div>
+      <button class="btn" data-close>Close <kbd>Esc</kbd></button>
+    </div>
+    <div class="modal-body">
+      <table>
+        <thead><tr><th>Paid from</th><th class="num">Budget / mth</th><th class="num">Actual / mth</th><th>Variance</th><th></th></tr></thead>
+        <tbody>${rows}
+          <tr class="total"><td>Total</td><td class="num">${kr(totalBudget)}</td><td class="num">${kr(totalActual)}</td><td>${varianceText(badness(c, totalActual, totalBudget), totalActual - totalBudget, { compact: true })}</td><td></td></tr>
+        </tbody>
+      </table>
+      <div>
+        <div class="legend"><span><i style="background:#84b9f3"></i>${c.type === "income" ? "Received" : "Spent"} per month</span><span><i style="background:#191919;height:2px;vertical-align:3px"></i>Budget</span><span><i style="background:var(--s2);height:3px;vertical-align:3px"></i>${h.label} average</span></div>
+        ${historyChart(c)}
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+          <h2 style="margin:0">In the ${h.label.toLowerCase()} horizon <span class="muted">· since ${fmtDate(from)} · ${inH.length} rows</span></h2>
+          <div class="bulk ${nSel ? "show" : ""}" style="margin:0">${nSel} selected · Move to <select class="small" data-bulk-move>${catOptions(c.id)}</select></div>
+        </div>
+        ${txTable(inH, { selectable: true })}
+        ${older.length ? `<h2 style="margin-top:18px">Earlier</h2>${txTable(older, { selectable: true })}` : ""}
+      </div>
+    </div>
+  </div>`;
+  root.classList.add("open");
+}
+function openModal(id) { state.modalCat = id; state.selected.clear(); renderModal(); document.getElementById("modal-root").scrollTop = 0; document.querySelector(".modal [data-close]")?.focus(); }
+function closeModal() { state.modalCat = undefined; render(); }
+
+let toastTimer;
+function toast(msg, undo) {
+  const el = document.getElementById("toast");
+  state.lastUndo = undo;
+  el.innerHTML = `<span>${msg}</span><span class="mono">→ sheet</span>${undo ? `<button data-undo>Undo <kbd style="background:transparent;border-color:#555;color:#999">Z</kbd></button>` : ""}`;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 4000);
+}
+function rerenderKeepingFocus() {
+  const el = document.activeElement;
+  const key = el?.dataset?.budget ? `[data-budget="${el.dataset.budget}"][data-owner="${el.dataset.owner}"]` : null;
+  const inModal = !!el?.closest?.(".modal");
+  const scroll = document.getElementById("modal-root").scrollTop;
+  render();
+  document.getElementById("modal-root").scrollTop = scroll;
+  if (key) { const next = document.querySelector(`${inModal ? ".modal " : "main "}${key}`); next?.focus(); next?.select(); }
+}
+function change(apply, revert, msg) {
+  apply(); rerenderKeepingFocus();
+  toast(msg, () => { revert(); render(); toast("Undone"); });
+}
+function setBudget(c, owner, value) {
+  const prev = c.budgets[owner];
+  if (value === prev) return;
+  change(() => (c.budgets[owner] = value), () => (c.budgets[owner] = prev), `${esc(c.name)} · ${OWNERS[owner]} budget ${kr(prev)} → <b>${kr(value)}</b>`);
+}
+function recategorize(txIds, catId) {
+  const prev = txIds.map((id) => [id, TX.find((t) => t.id === id).cat]);
+  state.selected.clear();
+  change(() => txIds.forEach((id) => (TX.find((t) => t.id === id).cat = catId || null)), () => prev.forEach(([id, c]) => (TX.find((t) => t.id === id).cat = c)),
+    `${txIds.length === 1 ? "1 row" : txIds.length + " rows"} moved to <b>${esc(catId ? CAT[catId].name : "Uncategorized")}</b>`);
+}
+function acceptAll() {
+  const rows = TX.filter((t) => !t.cat).map((t) => [t.id, suggestionFor(t.merchant)]).filter(([, c]) => c);
+  change(() => rows.forEach(([id, c]) => (TX.find((t) => t.id === id).cat = c)), () => rows.forEach(([id]) => (TX.find((t) => t.id === id).cat = null)), `${rows.length} rows categorized`);
+}
+const parseMoney = (v) => Number(String(v).replace(/[^\d,-]/g, "").replace(",", "."));
+
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  if (t.id === "modal-root") return closeModal();
+  const use = t.closest("[data-use-actual]");
+  if (use) return setBudget(CAT[use.dataset.useActual], use.dataset.owner, Number(use.dataset.amount));
+  if (t.closest("select, input, [data-stop]")) return;
+  if (t.closest("[data-close]")) return closeModal();
+  const nav = t.closest("[data-nav]");
+  if (nav) { state.view = nav.dataset.nav; state.typeFilter = undefined; state.modalCat = undefined; return render(); }
+  const set = t.closest("[data-set]");
+  if (set) { state[set.dataset.set] = set.dataset.value; return render(); }
+  const gt = t.closest("[data-goto-type]");
+  if (gt) { state.view = "budget"; state.typeFilter = gt.dataset.gotoType; return render(); }
+  if (t.closest("[data-clear-type]")) { state.typeFilter = undefined; return render(); }
+  const tg = t.closest("[data-toggle]");
+  if (tg) { const p = tg.dataset.toggle; state.collapsed.has(p) ? state.collapsed.delete(p) : state.collapsed.add(p); return render(); }
+  const op = t.closest("[data-open]");
+  if (op) return openModal(op.dataset.open);
+  const se = t.closest("[data-split-evenly]");
+  if (se) { const prev = { ...state.orders }, each = Number(se.dataset.splitEvenly); return change(() => (state.orders = { martin: each, vibeke: each }), () => (state.orders = prev), `Transfers set to <b>${kr(each)}</b> each`); }
+  const acc = t.closest("[data-accept]");
+  if (acc) return recategorize([acc.dataset.accept], acc.dataset.cat);
+  if (t.closest("[data-accept-all]")) return acceptAll();
+  if (t.closest("[data-undo]")) return state.lastUndo && state.lastUndo();
+});
+
+document.addEventListener("change", (e) => {
+  const t = e.target;
+  if (t.dataset.budget) {
+    const c = CAT[t.dataset.budget];
+    const v = parseMoney(t.value);
+    if (Number.isNaN(v)) { t.value = c.budgets[t.dataset.owner]; return; }
+    return setBudget(c, t.dataset.owner, v);
+  }
+  if (t.dataset.order) {
+    const who = t.dataset.order, prev = state.orders[who], next = Math.max(0, parseMoney(t.value));
+    return change(() => (state.orders[who] = next), () => (state.orders[who] = prev), `${OWNERS[who]}’s monthly transfer → <b>${kr(next)}</b>`);
+  }
+  if (t.dataset.accOwner) {
+    const a = ACC[t.dataset.accOwner], prev = a.owner, next = t.value;
+    return change(() => (a.owner = next), () => (a.owner = prev), `${esc(a.name)} is now owned by <b>${OWNERS[next]}</b>`);
+  }
+  if (t.dataset.type) {
+    const c = CAT[t.dataset.type], prev = c.type, next = t.value;
+    return change(() => (c.type = next), () => (c.type = prev), `${esc(c.name)} is now <b>${TYPE_LABEL[next].toLowerCase()}</b>`);
+  }
+  if (t.dataset.horizon) {
+    const c = CAT[t.dataset.horizon], prev = c.horizon, next = t.value;
+    return change(() => (c.horizon = next), () => (c.horizon = prev), `${esc(c.name)} judged <b>${H[next].label.toLowerCase()}</b>`);
+  }
+  if (t.dataset.recat) return recategorize([t.dataset.recat], t.value);
+  if (t.dataset.select) { t.checked ? state.selected.add(t.dataset.select) : state.selected.delete(t.dataset.select); return rerenderKeepingFocus(); }
+  if (t.hasAttribute("data-select-all")) {
+    t.closest("table").querySelectorAll("[data-select]").forEach((cb) => (t.checked ? state.selected.add(cb.dataset.select) : state.selected.delete(cb.dataset.select)));
+    return rerenderKeepingFocus();
+  }
+  if (t.hasAttribute("data-bulk-move")) return recategorize([...state.selected], t.value);
+});
+
+document.addEventListener("input", (e) => {
+  if (e.target.id === "search") {
+    state.search = e.target.value;
+    const pos = e.target.selectionStart;
+    render();
+    const s = document.getElementById("search"); s.focus(); s.setSelectionRange(pos, pos);
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  const inField = e.target.matches("input, select");
+  if (inField && e.key === "Enter" && e.target.dataset.budget) {
+    e.preventDefault();
+    const scopeSel = e.target.closest(".modal") ? ".modal [data-budget]" : "main [data-budget]";
+    const inputs = [...document.querySelectorAll(scopeSel)];
+    const nextEl = inputs[inputs.indexOf(e.target) + 1];
+    const key = nextEl && `[data-budget="${nextEl.dataset.budget}"][data-owner="${nextEl.dataset.owner}"]`;
+    e.target.blur();
+    if (key) { const el = document.querySelector(`${scopeSel.split(" ")[0]} ${key}`); el?.focus(); el?.select(); }
+    return;
+  }
+  if (e.key === "Escape") { if (inField) e.target.blur(); else if (state.modalCat !== undefined) closeModal(); return; }
+  if (inField || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (state.modalCat !== undefined) { if (e.key === "z" && state.lastUndo) state.lastUndo(); return; }
+  const views = { 1: "dashboard", 2: "budget", 3: "transactions", 4: "inbox" };
+  if (views[e.key]) { state.view = views[e.key]; state.typeFilter = undefined; return render(); }
+  if (e.key === "p") { const order = Object.keys(VIEWS); state.scope = order[(order.indexOf(state.scope) + 1) % order.length]; return render(); }
+  if (e.key === "/" && state.view === "transactions") { e.preventDefault(); document.getElementById("search").focus(); return; }
+  if (e.key === "a" && state.view === "inbox") return acceptAll();
+  if (e.key === "z" && state.lastUndo) return state.lastUndo();
+});
+window.addEventListener("resize", () => state.view === "dashboard" && drawNetWorth());
+
+render();
+</script>
+</body>
+</html>
