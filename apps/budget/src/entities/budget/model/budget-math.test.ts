@@ -1,6 +1,13 @@
 import { expect, test } from "vitest";
 
-import { accountOwnerMap, actualFor, addDays, badness, budgetFlows } from "./budget-math.ts";
+import {
+  accountOwnerMap,
+  actualFlows,
+  actualFor,
+  addDays,
+  badness,
+  budgetFlows,
+} from "./budget-math.ts";
 import { AccountSchema, CategorySchema, IsoDateSchema, TransactionSchema } from "./schemas.ts";
 import type { CategoryType, Horizon, Owner } from "./schemas.ts";
 
@@ -34,7 +41,13 @@ const accountOwners = accountOwnerMap(
   ),
 );
 
-function transaction(date: string, amount: number, categoryId: string, accountId = "lon") {
+function transaction(
+  date: string,
+  amount: number,
+  categoryId: string | null,
+  accountId = "lon",
+  counterpartAccountId: string | null = null,
+) {
   return TransactionSchema.parse({
     id: `${date}-${amount}-${accountId}`,
     date,
@@ -42,7 +55,7 @@ function transaction(date: string, amount: number, categoryId: string, accountId
     amount,
     categoryId,
     accountId,
-    counterpartAccountId: null,
+    counterpartAccountId,
   });
 }
 
@@ -157,4 +170,42 @@ test("budget flows count the other person's joint transfers as money in, except 
   expect(budgetFlows({ categories, scope: "martin", jointTransfers }).transfersIn).toBe(4_000);
   expect(budgetFlows({ categories, scope: "vibeke", jointTransfers }).transfersIn).toBe(6_000);
   expect(budgetFlows({ categories, scope: "all", jointTransfers }).transfersIn).toBe(0);
+});
+
+test("actual flows average the scope's categorized rows, and transfers within the scope cancel out", () => {
+  const categories = [
+    category("income"),
+    category("fixed"),
+    category("variable"),
+    category("transfer"),
+  ];
+  const transactions = [
+    transaction("2026-12-01", -30_000, "income-1m"),
+    transaction("2026-12-01", 9_000, "fixed-1m", "faelles"),
+    transaction("2026-12-02", 500, "variable-1m"),
+    transaction("2026-12-03", 999, null),
+    transaction("2026-11-01", 700, "variable-1m"),
+    transaction("2026-12-01", 6_000, "transfer-1m", "lon", "faelles"),
+    transaction("2026-12-01", -6_000, "transfer-1m", "faelles", "lon"),
+    transaction("2026-12-01", 4_000, "transfer-1m", "vlon", "faelles"),
+    transaction("2026-12-01", -4_000, "transfer-1m", "faelles", "vlon"),
+  ];
+  const oneMonth = { months: 1, days: 30 };
+  const flowsFor = (scope: "martin" | "vibeke" | "all", window: typeof oneMonth) =>
+    actualFlows({ categories, transactions, accountOwners, scope, today, window });
+
+  expect(flowsFor("martin", oneMonth)).toEqual({
+    income: 30_000,
+    transfersIn: 4_000,
+    fixed: 9_000,
+    variable: 500,
+    saving: 0,
+    debt: 0,
+    consumption: 9_500,
+    netWorthChange: 0,
+    cashflow: 24_500,
+  });
+  expect(flowsFor("vibeke", oneMonth).transfersIn).toBe(6_000);
+  expect(flowsFor("all", oneMonth).transfersIn).toBe(0);
+  expect(flowsFor("martin", { months: 2, days: 60 }).variable).toBe(600);
 });

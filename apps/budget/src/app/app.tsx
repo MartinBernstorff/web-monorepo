@@ -5,7 +5,7 @@ import { useState } from "react";
 import { BudgetCollectionsProvider, ScopeSwitch, nextScope } from "../entities/budget/index.ts";
 import type { BudgetCollections, Scope } from "../entities/budget/index.ts";
 import { VIEW_IDS, VIEWS } from "./views.tsx";
-import type { ViewId } from "./views.tsx";
+import type { AppLocation, ViewId } from "./views.tsx";
 
 const NEXT_SCOPE_HOTKEY = "P";
 
@@ -26,7 +26,8 @@ export function App({
 }
 
 function AppShell({ initialView }: { initialView: ViewId }) {
-  const [view, setView] = useState<ViewId>(initialView);
+  const [location, setLocation] = useState<AppLocation>({ view: initialView });
+  const { view } = location;
   const [scope, setScope] = useState<Scope>("martin");
   const isMobile = useIsMobile();
 
@@ -52,7 +53,7 @@ function AppShell({ initialView }: { initialView: ViewId }) {
             aria-current={view === id ? "page" : undefined}
             className="justify-between"
             onClick={() => {
-              setView(id);
+              setLocation({ view: id });
             }}
           >
             <span className="flex items-center gap-2">
@@ -74,7 +75,7 @@ function AppShell({ initialView }: { initialView: ViewId }) {
           Sample data: categories and budgets are shaped on the “Monthly” tab. Accounts, balances
           and transactions are invented. Nothing is written to the sheet.
         </p>
-        {VIEWS[view].render(scope)}
+        {VIEWS[view].render({ scope, location, navigate: setLocation })}
       </main>
     </div>
   );

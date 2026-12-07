@@ -1,8 +1,359 @@
-export function DashboardPage() {
+import { useHotkey } from "@tanstack/react-hotkeys";
+import {
+  Button,
+  Kbd,
+  SegmentedControl,
+  formatDkk,
+  formatDkkSigned,
+  useIsMobile,
+} from "@web-monorepo/ui-lib";
+import type { ReactNode } from "react";
+import { useState } from "react";
+
+import {
+  SCOPE_NOTES,
+  VarianceBar,
+  VarianceText,
+  accountOwnerMap,
+  actualFlows,
+  budgetFlows,
+  isAccountInScope,
+  ownersInScope,
+  useAccounts,
+  useCategories,
+  useToday,
+  useTransactions,
+} from "../../../entities/budget/index.ts";
+import type { BudgetableType, Category, Scope } from "../../../entities/budget/index.ts";
+import {
+  AVERAGING_WINDOWS,
+  AveragingWindowSchema,
+  biggestVariances,
+  buildPlan,
+} from "../model/dashboard.ts";
+import type { AveragingWindow } from "../model/dashboard.ts";
+
+const NEXT_WINDOW_HOTKEY = "W";
+const BUDGET_VIEW_HOTKEY = "2";
+const INBOX_VIEW_HOTKEY = "4";
+
+const WINDOW_OPTIONS = AveragingWindowSchema.options.map((value) => ({
+  value,
+  label: AVERAGING_WINDOWS[value].label,
+}));
+
+function nextWindow(current: AveragingWindow) {
+  const options = AveragingWindowSchema.options;
+  return options[(options.indexOf(current) + 1) % options.length] ?? current;
+}
+
+export function DashboardPage({
+  scope,
+  onShowBudget,
+  onShowInbox,
+  onOpenCategory,
+}: {
+  scope: Scope;
+  onShowBudget: (typeFilter?: BudgetableType) => void;
+  onShowInbox: () => void;
+  onOpenCategory?: (category: Category) => void;
+}) {
+  const categories = useCategories();
+  const accounts = useAccounts();
+  const transactions = useTransactions();
+  const today = useToday();
+  const isMobile = useIsMobile();
+  const [windowId, setWindowId] = useState<AveragingWindow>("3m");
+
+  useHotkey(NEXT_WINDOW_HOTKEY, () => {
+    setWindowId(nextWindow(windowId));
+  });
+
+  const averaging = AVERAGING_WINDOWS[windowId];
+  const accountOwners = accountOwnerMap(accounts);
+  const actual = actualFlows({
+    categories,
+    transactions,
+    accountOwners,
+    scope,
+    today,
+    window: averaging,
+  });
+  const budget = budgetFlows({ categories, scope });
+  const plan = buildPlan({ actual, budget, scope });
+  const variances = biggestVariances({
+    categories,
+    transactions,
+    accountOwners,
+    owners: ownersInScope(scope),
+    today,
+  });
+  const accountsInScope = new Set(
+    accounts.filter((account) => isAccountInScope(account, scope)).map((account) => account.id),
+  );
+  const uncategorized = transactions.filter(
+    (transaction) => transaction.categoryId === null && accountsInScope.has(transaction.accountId),
+  );
+
+  const hotkeyHint = (hotkey: string) =>
+    isMobile ? undefined : <Kbd aria-hidden="true">{hotkey}</Kbd>;
+
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-      <p className="text-sm text-muted-foreground">Coming soon.</p>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+            {SCOPE_NOTES[scope]} Averages per month over the selected window, against the budget.
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <SegmentedControl
+            aria-label="Averaging window"
+            options={WINDOW_OPTIONS}
+            value={windowId}
+            onValueChange={setWindowId}
+          />
+          {hotkeyHint(NEXT_WINDOW_HOTKEY)}
+        </div>
+      </header>
+
+      <section
+        aria-label="Key figures"
+        className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3"
+      >
+        <Tile
+          label="Cashflow / mth"
+          value={formatDkkSigned(actual.cashflow)}
+          versusBudget={
+            <VersusBudget actual={actual.cashflow} budget={budget.cashflow} higherIsBetter />
+          }
+          breakdown={"in − consumption − net worth Δ"}
+        />
+        <Tile
+          label="Net worth change / mth"
+          value={formatDkk(actual.netWorthChange)}
+          versusBudget={
+            <VersusBudget
+              actual={actual.netWorthChange}
+              budget={budget.netWorthChange}
+              higherIsBetter
+            />
+          }
+          breakdown={`savings ${formatDkk(actual.saving)} · debt ${formatDkk(actual.debt)}`}
+        />
+        <Tile
+          label="Consumption / mth"
+          value={formatDkk(actual.consumption)}
+          versusBudget={
+            <VersusBudget
+              actual={actual.consumption}
+              budget={budget.consumption}
+              higherIsBetter={false}
+            />
+          }
+          breakdown={`fixed ${formatDkk(actual.fixed)} · variable ${formatDkk(actual.variable)}`}
+        />
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        <Card title="Monthly plan" subtitle={`budget vs. ${averaging.label} average`}>
+          <table className="w-full border-collapse text-sm tabular-nums">
+            <thead>
+              <tr className="border-b text-left text-xs text-muted-foreground">
+                <th className="px-1 py-1.5 font-medium">
+                  <span className="sr-only">Flow</span>
+                </th>
+                <th className="px-1 py-1.5 text-right font-medium">Budget</th>
+                <th className="px-1 py-1.5 text-right font-medium">Actual</th>
+                <th colSpan={2} className="px-1 py-1.5 font-medium">
+                  Variance
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {plan.rows.map((row) => {
+                const { type } = row;
+                return (
+                  <tr
+                    key={row.label}
+                    className="border-b border-border/50 has-[button]:hover:bg-muted/60"
+                  >
+                    <td className="px-1 py-1.5">
+                      {type === undefined ? (
+                        row.label
+                      ) : (
+                        <button
+                          type="button"
+                          className="cursor-pointer rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          onClick={() => {
+                            onShowBudget(type);
+                          }}
+                        >
+                          {row.label}
+                        </button>
+                      )}
+                    </td>
+                    <td className="px-1 py-1.5 text-right">{formatDkk(row.budget)}</td>
+                    <td className="px-1 py-1.5 text-right">{formatDkk(row.actual)}</td>
+                    <td className="px-1 py-1.5">
+                      <VarianceBar
+                        diff={row.actual - row.budget}
+                        badness={row.badness}
+                        maxAbs={plan.maxAbsDiff}
+                      />
+                    </td>
+                    <td className="px-1 py-1.5">
+                      <VarianceText diff={row.actual - row.budget} badness={row.badness} compact />
+                    </td>
+                  </tr>
+                );
+              })}
+              <tr className="font-semibold">
+                <td className="px-1 py-1.5">{plan.total.label}</td>
+                <td className="px-1 py-1.5 text-right">{formatDkkSigned(plan.total.budget)}</td>
+                <td className="px-1 py-1.5 text-right">{formatDkkSigned(plan.total.actual)}</td>
+                <td className="px-1 py-1.5">
+                  <VarianceBar
+                    diff={plan.total.actual - plan.total.budget}
+                    badness={plan.total.badness}
+                    maxAbs={plan.maxAbsDiff}
+                  />
+                </td>
+                <td className="px-1 py-1.5">
+                  <VarianceText
+                    diff={plan.total.actual - plan.total.budget}
+                    badness={plan.total.badness}
+                    compact
+                  />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Transfers between accounts in the view cancel out. Click a row to review its categories.
+          </p>
+        </Card>
+
+        <Card title="Biggest variances" subtitle="per mth, each on its own horizon">
+          {variances.length === 0 ? (
+            <p className="py-2 text-sm text-muted-foreground">Everything is on budget.</p>
+          ) : (
+            <ul>
+              {variances.map(({ category, horizonLabel, diff, badness }) => (
+                <li key={category.id} className="border-b border-border/50 last:border-0">
+                  <button
+                    type="button"
+                    disabled={onOpenCategory === undefined}
+                    className="flex w-full items-center justify-between gap-2.5 rounded-md px-1 py-1.5 text-left text-sm outline-none enabled:cursor-pointer enabled:hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => {
+                      onOpenCategory?.(category);
+                    }}
+                  >
+                    <span>
+                      <span className="block">{category.name}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {category.parent} · {horizonLabel.toLowerCase()}
+                      </span>
+                    </span>
+                    <VarianceText diff={diff} badness={badness} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Button
+            size="sm"
+            variant="outline"
+            className="mt-2.5"
+            onClick={() => {
+              onShowBudget();
+            }}
+          >
+            Adjust budgets
+            {hotkeyHint(BUDGET_VIEW_HOTKEY)}
+          </Button>
+        </Card>
+      </div>
+
+      {uncategorized.length === 0 ? undefined : (
+        <div className="flex flex-wrap items-center gap-3.5 text-xs text-muted-foreground">
+          <span>
+            {uncategorized.length === 1 ? "1 transaction" : `${uncategorized.length} transactions`}{" "}
+            ({formatDkk(uncategorized.reduce((total, row) => total + row.amount, 0))}) in this view
+            are uncategorized and not counted.
+          </span>
+          <Button size="sm" variant="outline" onClick={onShowInbox}>
+            Categorize
+            {hotkeyHint(INBOX_VIEW_HOTKEY)}
+          </Button>
+        </div>
+      )}
     </div>
+  );
+}
+
+function Card({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-label={title} className="rounded-xl border bg-card p-3.5">
+      <h2 className="mb-2 text-sm font-semibold">
+        {title} <span className="font-normal text-muted-foreground">· {subtitle}</span>
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Tile({
+  label,
+  value,
+  versusBudget,
+  breakdown,
+}: {
+  label: string;
+  value: string;
+  versusBudget: ReactNode;
+  breakdown: string;
+}) {
+  return (
+    <div className="rounded-xl border bg-card p-3.5">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="mt-1.5 text-xl font-semibold tracking-tight whitespace-nowrap tabular-nums">
+        {value}
+      </div>
+      <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
+        <div>{versusBudget}</div>
+        <div>{breakdown}</div>
+      </div>
+    </div>
+  );
+}
+
+function VersusBudget({
+  actual,
+  budget,
+  higherIsBetter,
+}: {
+  actual: number;
+  budget: number;
+  higherIsBetter: boolean;
+}) {
+  return (
+    <>
+      Budget {formatDkk(budget)} ·{" "}
+      <VarianceText
+        diff={actual - budget}
+        badness={higherIsBetter ? budget - actual : actual - budget}
+        compact
+      />
+    </>
   );
 }
