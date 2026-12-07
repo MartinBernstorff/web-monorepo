@@ -11,6 +11,7 @@ export {
   DkkSchema,
   HorizonSchema,
   IsoDateSchema,
+  JointTransferSchema,
   OwnerSchema,
   ParentGroupSchema,
   ScopeSchema,
@@ -19,6 +20,7 @@ export {
   TransactionDescriptionSchema,
   TransactionIdSchema,
   TransactionSchema,
+  TransferringOwnerSchema,
 } from "./model/schemas.ts";
 export type {
   Account,
@@ -32,6 +34,7 @@ export type {
   Dkk,
   Horizon,
   IsoDate,
+  JointTransfer,
   Owner,
   ParentGroup,
   Scope,
@@ -39,6 +42,7 @@ export type {
   SheetOrder,
   Transaction,
   TransactionId,
+  TransferringOwner,
 } from "./model/schemas.ts";
 export {
   OWNER_LABELS,
@@ -57,6 +61,7 @@ export {
   NO_JOINT_TRANSFERS,
   PERSONAL_OWNERS,
   accountOwnerMap,
+  actualFlows,
   actualFor,
   addDays,
   badness,
@@ -79,6 +84,7 @@ export {
   useAccounts,
   useBudgetCollections,
   useCategories,
+  useJointTransfers,
   useTransactions,
 } from "./api/collections.ts";
 export type { BudgetCollections } from "./api/collections.ts";
@@ -92,6 +98,8 @@ export {
 } from "./api/mutations.ts";
 export { TodayProvider, toIsoDate, useToday } from "./api/today.ts";
 export { SAMPLE_TODAY, createSampleData } from "./api/sample-data.ts";
+export { createSheetConnection, createSheetSync, useSheetSyncStatus } from "./api/sheet-sync.ts";
+export type { SheetConnection, SheetSync, SheetSyncStatus } from "./api/sheet-sync.ts";
 
 export { CategorySelect } from "./ui/category-select.tsx";
 export { OwnerTag } from "./ui/owner-tag.tsx";

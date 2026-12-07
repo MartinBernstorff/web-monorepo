@@ -92,3 +92,12 @@ export type Transaction = z.infer<typeof TransactionSchema>;
 
 export const SearchQuerySchema = z.string().brand<"SearchQuery">();
 export type SearchQuery = z.infer<typeof SearchQuerySchema>;
+
+export const TransferringOwnerSchema = OwnerSchema.exclude(["joint"]);
+export type TransferringOwner = z.infer<typeof TransferringOwnerSchema>;
+
+export const JointTransferSchema = z.object({
+  owner: TransferringOwnerSchema,
+  monthlyAmount: DkkSchema,
+});
+export type JointTransfer = z.infer<typeof JointTransferSchema>;

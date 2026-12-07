@@ -94,7 +94,7 @@ export function BudgetPage({
   initialTypeFilter,
 }: {
   scope: Scope;
-  initialTypeFilter?: BudgetableType;
+  initialTypeFilter?: BudgetableType | undefined;
 }) {
   const collections = useBudgetCollections();
   const categories = useCategories();

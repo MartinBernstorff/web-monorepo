@@ -123,3 +123,58 @@ export function budgetFlows({
   }
   return finishFlows(raw);
 }
+
+export function actualFlows({
+  categories,
+  transactions,
+  accountOwners,
+  scope,
+  today,
+  window,
+}: {
+  categories: readonly Pick<Category, "id" | "type">[];
+  transactions: readonly Pick<
+    Transaction,
+    "date" | "amount" | "categoryId" | "accountId" | "counterpartAccountId"
+  >[];
+  accountOwners: ReadonlyMap<AccountId, Owner>;
+  scope: Scope;
+  today: IsoDate;
+  window: { months: number; days: number };
+}) {
+  const owners = ownersInScope(scope);
+  const isInScope = (accountId: AccountId | null) => {
+    const owner = accountId === null ? undefined : accountOwners.get(accountId);
+    return owner !== undefined && owners.includes(owner);
+  };
+  const typeById = new Map(categories.map((category) => [category.id, category.type]));
+  const from = addDays(today, -window.days);
+  const raw = emptyFlows();
+  for (const transaction of transactions) {
+    const type = transaction.categoryId === null ? undefined : typeById.get(transaction.categoryId);
+    if (
+      type === undefined ||
+      transaction.date <= from ||
+      transaction.date > today ||
+      !isInScope(transaction.accountId)
+    ) {
+      continue;
+    }
+    if (type === "transfer") {
+      if (!isInScope(transaction.counterpartAccountId)) {
+        raw.transfersIn -= transaction.amount;
+      }
+    } else {
+      raw[type] += transaction.amount * flowSign(type);
+    }
+  }
+  const perMonth = (total: number) => total / window.months;
+  return finishFlows({
+    income: perMonth(raw.income),
+    transfersIn: perMonth(raw.transfersIn),
+    fixed: perMonth(raw.fixed),
+    variable: perMonth(raw.variable),
+    saving: perMonth(raw.saving),
+    debt: perMonth(raw.debt),
+  });
+}

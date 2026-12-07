@@ -3,30 +3,34 @@ import { ActionToastProvider, HotkeyButton, Kbd, useIsMobile } from "@web-monore
 import { useState } from "react";
 
 import { BudgetCollectionsProvider, ScopeSwitch, nextScope } from "../entities/budget/index.ts";
-import type { BudgetCollections, Scope } from "../entities/budget/index.ts";
+import type { BudgetCollections, Scope, SheetSync } from "../entities/budget/index.ts";
+import { DataSourcePanel } from "./data-source-panel.tsx";
 import { VIEW_IDS, VIEWS } from "./views.tsx";
-import type { ViewId } from "./views.tsx";
+import type { AppLocation, ViewId } from "./views.tsx";
 
 const NEXT_SCOPE_HOTKEY = "P";
 
 export function App({
   collections,
+  sync,
   initialView = "dashboard",
 }: {
   collections: BudgetCollections;
+  sync?: SheetSync | undefined;
   initialView?: ViewId;
 }) {
   return (
     <BudgetCollectionsProvider value={collections}>
       <ActionToastProvider>
-        <AppShell initialView={initialView} />
+        <AppShell initialView={initialView} sync={sync} />
       </ActionToastProvider>
     </BudgetCollectionsProvider>
   );
 }
 
-function AppShell({ initialView }: { initialView: ViewId }) {
-  const [view, setView] = useState<ViewId>(initialView);
+function AppShell({ initialView, sync }: { initialView: ViewId; sync: SheetSync | undefined }) {
+  const [location, setLocation] = useState<AppLocation>({ view: initialView });
+  const { view } = location;
   const [scope, setScope] = useState<Scope>("martin");
   const isMobile = useIsMobile();
 
@@ -52,7 +56,7 @@ function AppShell({ initialView }: { initialView: ViewId }) {
             aria-current={view === id ? "page" : undefined}
             className="justify-between"
             onClick={() => {
-              setView(id);
+              setLocation({ view: id });
             }}
           >
             <span className="flex items-center gap-2">
@@ -65,16 +69,16 @@ function AppShell({ initialView }: { initialView: ViewId }) {
           <ScopeSwitch scope={scope} onScopeChange={setScope} />
           {isMobile ? undefined : <Kbd aria-hidden="true">{NEXT_SCOPE_HOTKEY}</Kbd>}
         </div>
-        <p className="mt-auto hidden border-t px-2 pt-3 text-xs text-muted-foreground md:block">
-          Sample data, stored in this browser.
-        </p>
+        <DataSourcePanel sync={sync} />
       </nav>
       <main className="w-full max-w-6xl p-5 pb-20">
-        <p className="mb-4 rounded-lg border border-warning/30 bg-warning/8 px-2.5 py-1.5 text-xs text-warning-foreground">
-          Sample data: categories and budgets are shaped on the “Monthly” tab. Accounts, balances
-          and transactions are invented. Nothing is written to the sheet.
-        </p>
-        {VIEWS[view].render(scope)}
+        {sync === undefined ? (
+          <p className="mb-4 rounded-lg border border-warning/30 bg-warning/8 px-2.5 py-1.5 text-xs text-warning-foreground">
+            Sample data: categories and budgets are shaped on the “Monthly” tab. Accounts, balances
+            and transactions are invented. Nothing is written to the sheet.
+          </p>
+        ) : undefined}
+        {VIEWS[view].render({ scope, location, navigate: setLocation })}
       </main>
     </div>
   );
