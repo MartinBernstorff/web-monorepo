@@ -6,7 +6,7 @@ import {
   TransactionSchema,
   TransferringOwnerSchema,
 } from "../model/schemas.ts";
-import type { CategoryType, Horizon, Owner } from "../model/schemas.ts";
+import type { AccountKind, CategoryType, Horizon, Owner } from "../model/schemas.ts";
 
 type Generator =
   | { kind: "fixed" }
@@ -299,17 +299,55 @@ const SAMPLE_CATEGORIES: readonly SampleCategory[] = [
   ["Overførsel", "Overførsler", "transfer", "1m", ["Overførsel"], {}],
 ];
 
-const SAMPLE_ACCOUNTS = [
+type SampleAccount = {
+  id: string;
+  name: string;
+  owner: Owner;
+  kind: AccountKind;
+  balance: number;
+  savingsFrom?: string;
+  paydownCategory?: string;
+};
+
+const SAMPLE_ACCOUNTS: readonly SampleAccount[] = [
   { id: "lon", name: "Lønkonto (Martin)", owner: "martin", kind: "liquid", balance: 48_300 },
   { id: "vlon", name: "Lønkonto (Vibeke)", owner: "vibeke", kind: "liquid", balance: 31_200 },
   { id: "faelles", name: "Fælleskonto", owner: "joint", kind: "liquid", balance: 21_800 },
   { id: "budget", name: "Budgetkonto", owner: "joint", kind: "liquid", balance: 14_200 },
-  { id: "depot", name: "Aktiedepot", owner: "martin", kind: "asset", balance: 412_000 },
-  { id: "vdepot", name: "Opsparing (Vibeke)", owner: "vibeke", kind: "asset", balance: 186_000 },
+  {
+    id: "depot",
+    name: "Aktiedepot",
+    owner: "martin",
+    kind: "asset",
+    balance: 412_000,
+    savingsFrom: "lon",
+  },
+  {
+    id: "vdepot",
+    name: "Opsparing (Vibeke)",
+    owner: "vibeke",
+    kind: "asset",
+    balance: 186_000,
+    savingsFrom: "vlon",
+  },
   { id: "bolig", name: "Bolig (vurdering)", owner: "joint", kind: "asset", balance: 3_350_000 },
-  { id: "realkredit", name: "Realkreditlån", owner: "joint", kind: "debt", balance: -2_240_000 },
-  { id: "bank", name: "Banklån", owner: "joint", kind: "debt", balance: -160_000 },
-] as const;
+  {
+    id: "realkredit",
+    name: "Realkreditlån",
+    owner: "joint",
+    kind: "debt",
+    balance: -2_240_000,
+    paydownCategory: "Realkreditsafdrag",
+  },
+  {
+    id: "bank",
+    name: "Banklån",
+    owner: "joint",
+    kind: "debt",
+    balance: -160_000,
+    paydownCategory: "Banklånsafdrag",
+  },
+];
 
 const DEFAULT_ACCOUNT = {
   martin: "lon",
@@ -504,7 +542,14 @@ export function createSampleData(today: Date = SAMPLE_TODAY) {
 
   return {
     categories,
-    accounts: SAMPLE_ACCOUNTS.map((account) => AccountSchema.parse(account)),
+    accounts: SAMPLE_ACCOUNTS.map(({ savingsFrom, paydownCategory, ...account }) =>
+      AccountSchema.parse({
+        ...account,
+        savingsFromAccountId: savingsFrom ?? null,
+        paydownCategoryId:
+          categories.find((category) => category.name === paydownCategory)?.id ?? null,
+      }),
+    ),
     transactions,
     jointTransfers: TransferringOwnerSchema.options.map((owner) =>
       JointTransferSchema.parse({ owner, monthlyAmount: eachTransfer }),

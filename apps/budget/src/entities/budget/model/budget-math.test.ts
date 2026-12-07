@@ -7,8 +7,15 @@ import {
   addDays,
   badness,
   budgetFlows,
+  jointTransferAmounts,
 } from "./budget-math.ts";
-import { AccountSchema, CategorySchema, IsoDateSchema, TransactionSchema } from "./schemas.ts";
+import {
+  AccountSchema,
+  CategorySchema,
+  IsoDateSchema,
+  JointTransferSchema,
+  TransactionSchema,
+} from "./schemas.ts";
 import type { CategoryType, Horizon, Owner } from "./schemas.ts";
 
 const today = IsoDateSchema.parse("2026-12-07");
@@ -165,11 +172,17 @@ test("budget flows sum the scope's owner budgets per type and skip transfers", (
 
 test("budget flows count the other person's joint transfers as money in, except in the all scope", () => {
   const categories = [category("fixed", "1m", { martin: 0, vibeke: 0, joint: 10_000 })];
-  const jointTransfers = { martin: 6_000, vibeke: 4_000 };
+  const jointTransfers = jointTransferAmounts(
+    [
+      { owner: "martin", monthlyAmount: 6_000 },
+      { owner: "vibeke", monthlyAmount: 4_000 },
+    ].map((row) => JointTransferSchema.parse(row)),
+  );
 
   expect(budgetFlows({ categories, scope: "martin", jointTransfers }).transfersIn).toBe(4_000);
   expect(budgetFlows({ categories, scope: "vibeke", jointTransfers }).transfersIn).toBe(6_000);
   expect(budgetFlows({ categories, scope: "all", jointTransfers }).transfersIn).toBe(0);
+  expect(jointTransferAmounts([])).toEqual({ martin: 0, vibeke: 0 });
 });
 
 test("actual flows average the scope's categorized rows, and transfers within the scope cancel out", () => {

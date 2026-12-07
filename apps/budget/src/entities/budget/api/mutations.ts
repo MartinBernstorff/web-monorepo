@@ -6,11 +6,13 @@ import { invertRowChanges, recategorizeChanges } from "../model/row-change.ts";
 import type { RowChange } from "../model/row-change.ts";
 import { OWNER_LABELS } from "../model/scope.ts";
 import type {
+  Account,
   Category,
   CategoryId,
   CategoryType,
   Dkk,
   Horizon,
+  JointTransfer,
   Owner,
   Transaction,
 } from "../model/schemas.ts";
@@ -146,5 +148,68 @@ export function setCategoryHorizon({
         ? []
         : [{ key: category.id, before: { horizon: category.horizon }, after: { horizon } }],
     message: `${category.name} judged ${HORIZONS[horizon].label.toLowerCase()}`,
+  });
+}
+
+export function setAccountOwner({
+  collections,
+  account,
+  owner,
+}: {
+  collections: BudgetCollections;
+  account: Account;
+  owner: Owner;
+}) {
+  runUndoableRowChanges({
+    collection: collections.accounts,
+    changes:
+      account.owner === owner
+        ? []
+        : [{ key: account.id, before: { owner: account.owner }, after: { owner } }],
+    message: `${account.name} is now owned by ${OWNER_LABELS[owner]}`,
+  });
+}
+
+export function setJointTransfers({
+  collections,
+  transfers,
+  message,
+}: {
+  collections: BudgetCollections;
+  transfers: readonly JointTransfer[];
+  message: string;
+}) {
+  const { jointTransfers } = collections;
+  const changed = transfers
+    .map((transfer) => ({ transfer, previous: jointTransfers.get(transfer.owner) }))
+    .filter(({ transfer, previous }) => previous?.monthlyAmount !== transfer.monthlyAmount);
+  if (changed.length === 0) {
+    return;
+  }
+  const write = ({ owner, monthlyAmount }: JointTransfer) => {
+    if (jointTransfers.has(owner)) {
+      jointTransfers.update(owner, (draft) => {
+        draft.monthlyAmount = monthlyAmount;
+      });
+    } else {
+      jointTransfers.insert({ owner, monthlyAmount });
+    }
+  };
+  runUndoable({
+    message,
+    apply: () => {
+      changed.forEach(({ transfer }) => {
+        write(transfer);
+      });
+    },
+    revert: () => {
+      changed.forEach(({ transfer, previous }) => {
+        if (previous === undefined) {
+          jointTransfers.delete(transfer.owner);
+        } else {
+          write({ owner: previous.owner, monthlyAmount: previous.monthlyAmount });
+        }
+      });
+    },
   });
 }

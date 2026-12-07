@@ -39,6 +39,7 @@ The access token lasts about an hour and is kept in `sessionStorage`. After it e
 ## What the app does to the sheet
 
 - It owns four tabs and creates them with a header row if they are missing: `App: Transactions`, `App: Accounts` (bank accounts, the home's value as an `asset`, loans as `debt`), `App: Categories` and `App: Joint transfers`. Column A is each row's key. Do not reorder the columns; adding rows by hand is fine.
+- Net worth history is derived from the current `balance`. A liquid account adds back its own transactions. An asset with `savingsFromAccountId` subtracts saving-type transactions on that account. A debt with `paydownCategoryId` subtracts transactions in that category. Any other account stays flat.
 - The first time `App: Categories` is empty, it is seeded from the `Monthly` tab: category name (column A), budget (column D, written to Martin's budget) and parent group (column E). Type is guessed from the parent group and sign, and horizon defaults to 1 month; fix both in the budget view. The app never writes the `Monthly` tab.
 - Rows that don't parse (e.g. an unknown owner) are skipped and counted in the sync status; they are left untouched in the sheet.
 

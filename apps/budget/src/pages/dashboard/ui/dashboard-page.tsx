@@ -16,11 +16,14 @@ import {
   VarianceText,
   accountOwnerMap,
   actualFlows,
+  addDays,
   budgetFlows,
   isAccountInScope,
+  jointTransferAmounts,
   ownersInScope,
   useAccounts,
   useCategories,
+  useJointTransfers,
   useToday,
   useTransactions,
 } from "../../../entities/budget/index.ts";
@@ -30,8 +33,14 @@ import {
   AveragingWindowSchema,
   biggestVariances,
   buildPlan,
+  formatDkkShort,
 } from "../model/dashboard.ts";
 import type { AveragingWindow } from "../model/dashboard.ts";
+import { netWorthHistory, totalsAt } from "../model/net-worth.ts";
+import { AccountsCard } from "./accounts-card.tsx";
+import { Card } from "./card.tsx";
+import { JointFundingCard } from "./joint-funding-card.tsx";
+import { NetWorthChart } from "./net-worth-chart.tsx";
 
 const NEXT_WINDOW_HOTKEY = "W";
 const BUDGET_VIEW_HOTKEY = "2";
@@ -79,7 +88,13 @@ export function DashboardPage({
     today,
     window: averaging,
   });
-  const budget = budgetFlows({ categories, scope });
+  const jointTransfers = jointTransferAmounts(useJointTransfers());
+  const budget = budgetFlows({ categories, scope, jointTransfers });
+  const categoryTypes = new Map(categories.map((category) => [category.id, category.type]));
+  const history = { accounts, scope, transactions, categoryTypes, today };
+  const now = totalsAt({ ...history, date: today });
+  const then = totalsAt({ ...history, date: addDays(today, -averaging.days) });
+  const netWorthPoints = netWorthHistory(history);
   const plan = buildPlan({ actual, budget, scope });
   const variances = biggestVariances({
     categories,
@@ -122,38 +137,36 @@ export function DashboardPage({
         aria-label="Key figures"
         className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3"
       >
-        <Tile
-          label="Cashflow / mth"
-          value={formatDkkSigned(actual.cashflow)}
-          versusBudget={
-            <VersusBudget actual={actual.cashflow} budget={budget.cashflow} higherIsBetter />
-          }
-          breakdown={"in − consumption − net worth Δ"}
-        />
-        <Tile
-          label="Net worth change / mth"
-          value={formatDkk(actual.netWorthChange)}
-          versusBudget={
-            <VersusBudget
-              actual={actual.netWorthChange}
-              budget={budget.netWorthChange}
-              higherIsBetter
-            />
-          }
-          breakdown={`savings ${formatDkk(actual.saving)} · debt ${formatDkk(actual.debt)}`}
-        />
-        <Tile
-          label="Consumption / mth"
-          value={formatDkk(actual.consumption)}
-          versusBudget={
-            <VersusBudget
-              actual={actual.consumption}
-              budget={budget.consumption}
-              higherIsBetter={false}
-            />
-          }
-          breakdown={`fixed ${formatDkk(actual.fixed)} · variable ${formatDkk(actual.variable)}`}
-        />
+        <Tile label="Liquidity" value={formatDkk(now.liquidity)}>
+          {formatDkkSigned(now.liquidity - then.liquidity)} over {averaging.label}
+        </Tile>
+        <Tile label="Cashflow / mth" value={formatDkkSigned(actual.cashflow)}>
+          <VersusBudget actual={actual.cashflow} budget={budget.cashflow} higherIsBetter />
+          <div>in − consumption − net worth Δ</div>
+        </Tile>
+        <Tile label="Net worth change / mth" value={formatDkk(actual.netWorthChange)}>
+          <VersusBudget
+            actual={actual.netWorthChange}
+            budget={budget.netWorthChange}
+            higherIsBetter
+          />
+          <div>
+            savings {formatDkk(actual.saving)} · debt {formatDkk(actual.debt)}
+          </div>
+        </Tile>
+        <Tile label="Consumption / mth" value={formatDkk(actual.consumption)}>
+          <VersusBudget
+            actual={actual.consumption}
+            budget={budget.consumption}
+            higherIsBetter={false}
+          />
+          <div>
+            fixed {formatDkk(actual.fixed)} · variable {formatDkk(actual.variable)}
+          </div>
+        </Tile>
+        <Tile label="Net worth" value={formatDkkShort(now.netWorth)}>
+          {formatDkkSigned(now.netWorth - then.netWorth)} over {averaging.label}
+        </Tile>
       </section>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
@@ -234,7 +247,13 @@ export function DashboardPage({
             Transfers between accounts in the view cancel out. Click a row to review its categories.
           </p>
         </Card>
+        <JointFundingCard categories={categories} jointTransfers={jointTransfers} />
+      </div>
 
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        <Card title="Net worth" subtitle="month-end, last 24 months">
+          <NetWorthChart points={netWorthPoints} />
+        </Card>
         <Card title="Biggest variances" subtitle="per mth, each on its own horizon">
           {variances.length === 0 ? (
             <p className="py-2 text-sm text-muted-foreground">Everything is on budget.</p>
@@ -276,6 +295,8 @@ export function DashboardPage({
         </Card>
       </div>
 
+      <AccountsCard accounts={accounts} scope={scope} netWorth={now.netWorth} />
+
       {uncategorized.length === 0 ? undefined : (
         <div className="flex flex-wrap items-center gap-3.5 text-xs text-muted-foreground">
           <span>
@@ -293,46 +314,14 @@ export function DashboardPage({
   );
 }
 
-function Card({
-  title,
-  subtitle,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  children: ReactNode;
-}) {
-  return (
-    <section aria-label={title} className="rounded-xl border bg-card p-3.5">
-      <h2 className="mb-2 text-sm font-semibold">
-        {title} <span className="font-normal text-muted-foreground">· {subtitle}</span>
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-function Tile({
-  label,
-  value,
-  versusBudget,
-  breakdown,
-}: {
-  label: string;
-  value: string;
-  versusBudget: ReactNode;
-  breakdown: string;
-}) {
+function Tile({ label, value, children }: { label: string; value: string; children: ReactNode }) {
   return (
     <div className="rounded-xl border bg-card p-3.5">
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="mt-1.5 text-xl font-semibold tracking-tight whitespace-nowrap tabular-nums">
         {value}
       </div>
-      <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
-        <div>{versusBudget}</div>
-        <div>{breakdown}</div>
-      </div>
+      <div className="mt-1 text-xs leading-relaxed text-muted-foreground">{children}</div>
     </div>
   );
 }
@@ -347,13 +336,13 @@ function VersusBudget({
   higherIsBetter: boolean;
 }) {
   return (
-    <>
+    <div>
       Budget {formatDkk(budget)} ·{" "}
       <VarianceText
         diff={actual - budget}
         badness={higherIsBetter ? budget - actual : actual - budget}
         compact
       />
-    </>
+    </div>
   );
 }

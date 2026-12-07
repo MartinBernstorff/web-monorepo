@@ -9,6 +9,7 @@ import type {
   Category,
   CategoryType,
   IsoDate,
+  JointTransfer,
   Owner,
   Scope,
   Transaction,
@@ -21,6 +22,14 @@ export const BUDGETABLE_TYPES = BudgetableTypeSchema.options;
 export const PERSONAL_OWNERS = ["martin", "vibeke"] as const satisfies readonly Owner[];
 export type JointTransfers = Record<(typeof PERSONAL_OWNERS)[number], number>;
 export const NO_JOINT_TRANSFERS: JointTransfers = { martin: 0, vibeke: 0 };
+
+export function jointTransferAmounts(rows: readonly JointTransfer[]): JointTransfers {
+  const amounts = { ...NO_JOINT_TRANSFERS };
+  for (const row of rows) {
+    amounts[row.owner] = row.monthlyAmount;
+  }
+  return amounts;
+}
 
 export function isBudgetable<Row extends Pick<Category, "type">>(
   category: Row,

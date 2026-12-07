@@ -26,6 +26,7 @@ import {
   VarianceBar,
   VarianceText,
   budgetFlows,
+  jointTransferAmounts,
   ownersInScope,
   setCategoryBudget,
   setCategoryHorizon,
@@ -33,6 +34,7 @@ import {
   useAccounts,
   useBudgetCollections,
   useCategories,
+  useJointTransfers,
   useToday,
   useTransactions,
 } from "../../../entities/budget/index.ts";
@@ -106,7 +108,8 @@ export function BudgetPage({
   const [collapsed, setCollapsed] = useState<ReadonlySet<ParentGroup>>(new Set());
 
   const owners = ownersInScope(scope);
-  const planned = budgetFlows({ categories, scope });
+  const jointTransfers = jointTransferAmounts(useJointTransfers());
+  const planned = budgetFlows({ categories, scope, jointTransfers });
   const { groups, maxAbsDiff } = buildBudgetGroups({
     categories,
     accounts,

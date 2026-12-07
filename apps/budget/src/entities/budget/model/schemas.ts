@@ -70,6 +70,8 @@ export const AccountSchema = z.object({
   owner: OwnerSchema,
   kind: AccountKindSchema,
   balance: DkkSchema,
+  savingsFromAccountId: AccountIdSchema.nullable().default(null),
+  paydownCategoryId: CategoryIdSchema.nullable().default(null),
 });
 export type Account = z.infer<typeof AccountSchema>;
 

@@ -70,6 +70,7 @@ export {
   emptyFlows,
   finishFlows,
   isBudgetable,
+  jointTransferAmounts,
 } from "./model/budget-math.ts";
 export type { BudgetableType, Flows, JointTransfers, RawFlows } from "./model/budget-math.ts";
 export { transactionMatchesSearch } from "./model/search.ts";
@@ -91,9 +92,11 @@ export {
   commitRowChanges,
   recategorizeTransactions,
   runUndoableRowChanges,
+  setAccountOwner,
   setCategoryBudget,
   setCategoryHorizon,
   setCategoryType,
+  setJointTransfers,
 } from "./api/mutations.ts";
 export { TodayProvider, toIsoDate, useToday } from "./api/today.ts";
 export { SAMPLE_TODAY, createSampleData } from "./api/sample-data.ts";

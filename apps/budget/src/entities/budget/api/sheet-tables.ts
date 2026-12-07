@@ -63,8 +63,16 @@ export const transactionsTable: SheetTable<Transaction, Transaction["id"]> = {
 
 export const accountsTable: SheetTable<Account, Account["id"]> = {
   title: SheetTitleSchema.parse("App: Accounts"),
-  headers: ["id", "name", "owner", "kind", "balance"],
-  toCells: (row) => [row.id, row.name, row.owner, row.kind, row.balance],
+  headers: ["id", "name", "owner", "kind", "balance", "savingsFromAccountId", "paydownCategoryId"],
+  toCells: (row) => [
+    row.id,
+    row.name,
+    row.owner,
+    row.kind,
+    row.balance,
+    row.savingsFromAccountId ?? "",
+    row.paydownCategoryId ?? "",
+  ],
   fromCells: (cells) =>
     AccountSchema.parse({
       id: text(cells, 0),
@@ -72,6 +80,8 @@ export const accountsTable: SheetTable<Account, Account["id"]> = {
       owner: text(cells, 2),
       kind: text(cells, 3),
       balance: number(cells, 4),
+      savingsFromAccountId: nullableText(cells, 5),
+      paydownCategoryId: nullableText(cells, 6),
     }),
   getKey: (row) => row.id,
 };
