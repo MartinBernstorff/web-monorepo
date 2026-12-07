@@ -6,7 +6,11 @@ export type { HotkeyButtonProps } from "./components/hotkey-button.tsx";
 export { DestructiveActionButton } from "./components/destructive-action-button.tsx";
 export type { DestructiveActionButtonProps } from "./components/destructive-action-button.tsx";
 export { useIsMobile } from "./hooks/use-is-mobile.ts";
-export { ActionToastProvider, showActionToast } from "./components/action-toast.tsx";
+export {
+  ACTION_TOAST_HOTKEY_SCOPE,
+  ActionToastProvider,
+  showActionToast,
+} from "./components/action-toast.tsx";
 export type { ToastAction } from "./components/action-toast.tsx";
 export { NativeSelect } from "./components/native-select.tsx";
 export type { NativeSelectProps } from "./components/native-select.tsx";

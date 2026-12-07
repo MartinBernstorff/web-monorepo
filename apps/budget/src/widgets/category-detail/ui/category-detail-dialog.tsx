@@ -1,11 +1,11 @@
-import { useHotkey } from "@tanstack/react-hotkeys";
+import { HotkeysProvider, useHotkey } from "@tanstack/react-hotkeys";
 import {
+  ACTION_TOAST_HOTKEY_SCOPE,
   Button,
   Dialog,
   DialogDescription,
   DialogPopup,
   DialogTitle,
-  HotkeyButton,
   Kbd,
   MoneyField,
   NativeSelect,
@@ -14,11 +14,13 @@ import {
   useIsMobile,
 } from "@web-monorepo/ui-lib";
 import { useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 
 import {
+  BUDGETABLE_TYPES,
+  BudgetableTypeSchema,
   CATEGORY_TYPE_LABELS,
   CategorySelect,
-  CategoryTypeSchema,
   DkkSchema,
   HORIZONS,
   HorizonSchema,
@@ -56,11 +58,15 @@ import { formatIsoDate } from "../../../shared/lib/date.ts";
 import { monthlyHistory, roundBudget } from "../model/history.ts";
 import { HistoryChart } from "./history-chart.tsx";
 
-const CLOSE_HOTKEY = "Escape";
 const BULK_MOVE_HOTKEY = "M";
 const HISTORY_MONTHS = 24;
-const TWELVE_MONTHS = { months: 12, days: 365 };
 const MAX_EARLIER_ROWS = 40;
+
+function keepDialogOpenOnEscape(event: KeyboardEvent<HTMLInputElement>) {
+  if (event.key === "Escape") {
+    event.stopPropagation();
+  }
+}
 
 export function CategoryDetailDialog({
   categoryId,
@@ -72,6 +78,10 @@ export function CategoryDetailDialog({
   onClose: () => void;
 }) {
   const category = useCategories().find((candidate) => candidate.id === categoryId);
+  const [shownCategory, setShownCategory] = useState(category);
+  if (category !== undefined && category !== shownCategory) {
+    setShownCategory(category);
+  }
   return (
     <Dialog
       open={category !== undefined}
@@ -82,8 +92,19 @@ export function CategoryDetailDialog({
       }}
     >
       <DialogPopup showCloseButton={false} className="max-w-4xl">
-        {category === undefined ? undefined : (
-          <CategoryDetail key={category.id} category={category} scope={scope} onClose={onClose} />
+        {shownCategory === undefined ? undefined : (
+          <HotkeysProvider
+            scope="category-detail"
+            exclusive={{ allow: [ACTION_TOAST_HOTKEY_SCOPE] }}
+            enabled={category !== undefined}
+          >
+            <CategoryDetail
+              key={shownCategory.id}
+              category={shownCategory}
+              scope={scope}
+              onClose={onClose}
+            />
+          </HotkeysProvider>
         )}
       </DialogPopup>
     </Dialog>
@@ -167,6 +188,7 @@ function CategoryDetail({
     selected,
     onToggle: toggleRows,
     onRecategorize: (transaction: Transaction, target: Category | null) => {
+      toggleRows([transaction], false);
       recategorizeTransactions({ collections, transactions: [transaction], category: target });
     },
   };
@@ -189,11 +211,11 @@ function CategoryDetail({
                   setCategoryType({
                     collections,
                     category,
-                    type: CategoryTypeSchema.parse(event.currentTarget.value),
+                    type: BudgetableTypeSchema.parse(event.currentTarget.value),
                   });
                 }}
               >
-                {CategoryTypeSchema.options.map((type) => (
+                {BUDGETABLE_TYPES.map((type) => (
                   <option key={type} value={type}>
                     {CATEGORY_TYPE_LABELS[type]}
                   </option>
@@ -223,9 +245,10 @@ function CategoryDetail({
             <span>Actual is the {horizon.label.toLowerCase()} average per month</span>
           </div>
         </div>
-        <HotkeyButton hotkey={CLOSE_HOTKEY} variant="outline" onClick={onClose}>
+        <Button variant="outline" aria-keyshortcuts="Escape" onClick={onClose}>
           Close
-        </HotkeyButton>
+          {isMobile ? undefined : <Kbd aria-hidden="true">Esc</Kbd>}
+        </Button>
       </header>
 
       <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-6 pt-4 pb-6">
@@ -245,7 +268,7 @@ function CategoryDetail({
             {owners.map((owner) => {
               const budget = category.budgets[owner];
               const actual = actualOf([owner]);
-              const twelveMonthAverage = roundBudget(actualOf([owner], TWELVE_MONTHS));
+              const twelveMonthAverage = roundBudget(actualOf([owner], HORIZONS["1y"]));
               return (
                 <tr key={owner} className="border-b border-border/50">
                   <td className="px-1 py-1.5">
@@ -258,6 +281,7 @@ function CategoryDetail({
                       className="ml-auto w-24"
                       aria-label={`${OWNER_LABELS[owner]} budget for ${category.name}`}
                       value={budget}
+                      onKeyDown={keepDialogOpenOnEscape}
                       onValueChange={(next) => {
                         setCategoryBudget({
                           collections,

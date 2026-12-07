@@ -64,7 +64,7 @@ const sample = {
   ),
 };
 
-test("bulk-moving selected rows out of a category updates its actual, and Undo moves them back", async () => {
+async function openGroceriesDetail() {
   const collections = createBudgetCollections({
     storage: memoryStorage(),
     storageKeyPrefix: crypto.randomUUID(),
@@ -80,9 +80,12 @@ test("bulk-moving selected rows out of a category updates its actual, and Undo m
     </BudgetCollectionsProvider>,
   );
   const user = userEvent.setup();
-
   await user.click(await screen.findByRole("button", { name: "Dagligvarer" }));
-  const dialog = await screen.findByRole("dialog", { name: "Dagligvarer" });
+  return { user, dialog: await screen.findByRole("dialog", { name: "Dagligvarer" }) };
+}
+
+test("bulk-moving selected rows out of a category updates its actual, and Undo moves them back", async () => {
+  const { user, dialog } = await openGroceriesDetail();
   const inHorizon = within(dialog).getByRole("table", { name: "In horizon" });
   const totalRow = () => within(dialog).getByText("Total").closest("tr");
   expect(within(inHorizon).getAllByRole("row")).toHaveLength(4);
@@ -99,9 +102,29 @@ test("bulk-moving selected rows out of a category updates its actual, and Undo m
   expect(within(inHorizon).getAllByRole("row")).toHaveLength(2);
   expect(totalRow()?.textContent).toContain("kr 1.000");
 
-  await user.click(screen.getByRole("button", { name: "Undo" }));
+  await user.click(within(dialog).getByRole("heading", { name: "Dagligvarer" }));
+  await user.keyboard("z");
   await waitFor(() => {
     expect(within(inHorizon).getAllByRole("row")).toHaveLength(4);
   });
   expect(totalRow()?.textContent).toContain("kr 2.000");
+});
+
+test("page hotkeys pause while the dialog is open; Escape in a budget field only discards the edit", async () => {
+  const { user, dialog } = await openGroceriesDetail();
+  const budget = within(dialog).getByRole("textbox", { name: "Joint budget for Dagligvarer" });
+
+  await user.click(budget);
+  await user.keyboard("9{Escape}");
+  expect(screen.getByRole("dialog", { name: "Dagligvarer" })).toBeDefined();
+  expect(budget).toHaveProperty("value", "2.900");
+
+  await user.click(within(dialog).getByRole("heading", { name: "Dagligvarer" }));
+  await user.keyboard("c");
+  expect(screen.getByRole("button", { name: /Collapse all/u, hidden: true })).toBeDefined();
+
+  await user.keyboard("{Escape}");
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });
