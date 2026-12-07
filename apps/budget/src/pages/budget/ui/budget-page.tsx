@@ -39,11 +39,13 @@ import {
 import type {
   BudgetableType,
   Category,
+  CategoryId,
   Horizon,
   Owner,
   ParentGroup,
   Scope,
 } from "../../../entities/budget/index.ts";
+import { CategoryDetailDialog } from "../../../widgets/category-detail/index.ts";
 import { BUDGET_SORTS, VARIANCE_FILTERS, buildBudgetGroups } from "../model/budget-rows.ts";
 import type { BudgetGroup, BudgetSort, VarianceFilter } from "../model/budget-rows.ts";
 
@@ -104,6 +106,7 @@ export function BudgetPage({
   const [sort, setSort] = useState<BudgetSort>("variance");
   const [typeFilter, setTypeFilter] = useState(initialTypeFilter);
   const [collapsed, setCollapsed] = useState<ReadonlySet<ParentGroup>>(new Set());
+  const [detailCategoryId, setDetailCategoryId] = useState<CategoryId>();
 
   const owners = ownersInScope(scope);
   const planned = budgetFlows({ categories, scope });
@@ -250,6 +253,7 @@ export function BudgetPage({
                   onToggle={() => {
                     toggleGroup(group.parent);
                   }}
+                  onOpenCategory={setDetailCategoryId}
                   onBudgetChange={(category, owner, budget) => {
                     setCategoryBudget({
                       collections,
@@ -275,6 +279,13 @@ export function BudgetPage({
         (overspent, or behind on income/savings) ·{" "}
         <span className="text-info-foreground">blue</span> is good
       </p>
+      <CategoryDetailDialog
+        categoryId={detailCategoryId}
+        scope={scope}
+        onClose={() => {
+          setDetailCategoryId(undefined);
+        }}
+      />
     </div>
   );
 }
@@ -303,6 +314,7 @@ function BudgetGroupRows({
   maxAbsDiff,
   isCollapsed,
   onToggle,
+  onOpenCategory,
   onBudgetChange,
   onTypeChange,
   onHorizonChange,
@@ -311,6 +323,7 @@ function BudgetGroupRows({
   maxAbsDiff: number;
   isCollapsed: boolean;
   onToggle: () => void;
+  onOpenCategory: (categoryId: CategoryId) => void;
   onBudgetChange: (category: Category, owner: Owner, budget: number) => void;
   onTypeChange: (category: Category, type: BudgetableType) => void;
   onHorizonChange: (category: Category, horizon: Horizon) => void;
@@ -357,7 +370,17 @@ function BudgetGroupRows({
         ? undefined
         : group.rows.map(({ category, actual, budget, badness }) => (
             <tr key={category.id} className="border-b border-border/50 last:border-0">
-              <td className="py-1 pr-1 pl-6">{category.name}</td>
+              <td className="py-1 pr-1 pl-6">
+                <button
+                  type="button"
+                  className="cursor-pointer rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => {
+                    onOpenCategory(category.id);
+                  }}
+                >
+                  {category.name}
+                </button>
+              </td>
               <td className="px-1 py-1">
                 <NativeSelect
                   size="sm"

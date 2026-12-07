@@ -38,7 +38,7 @@ export function budgetFor(category: Pick<Category, "budgets">, owners: readonly 
   return owners.reduce((total, owner) => total + category.budgets[owner], 0);
 }
 
-function flowSign(type: CategoryType) {
+export function flowSign(type: CategoryType) {
   return type === "income" ? -1 : 1;
 }
 

@@ -64,6 +64,7 @@ export {
   budgetFor,
   emptyFlows,
   finishFlows,
+  flowSign,
   isBudgetable,
 } from "./model/budget-math.ts";
 export type { BudgetableType, Flows, JointTransfers, RawFlows } from "./model/budget-math.ts";

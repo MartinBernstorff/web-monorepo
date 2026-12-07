@@ -31,6 +31,17 @@ export {
   AlertDialogTrigger,
   AlertDialogViewport,
 } from "./components/ui/alert-dialog.tsx";
+export {
+  Dialog,
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+  DialogTrigger,
+} from "./components/ui/dialog.tsx";
 export { Badge, badgeVariants } from "./components/ui/badge.tsx";
 export { Button, buttonVariants } from "./components/ui/button.tsx";
 export { Input } from "./components/ui/input.tsx";
