@@ -118,3 +118,13 @@ test("accepting one suggestion moves only that row", async () => {
   expect(screen.queryByText("Netto")).toBeNull();
   expect(screen.getByText("Wolt")).toBeDefined();
 });
+
+test("searching narrows the rows to matching transactions", async () => {
+  const user = await renderInboxPage();
+
+  await user.type(screen.getByRole("searchbox", { name: "Search transactions" }), "netto");
+
+  expect(screen.getByText("Netto")).toBeDefined();
+  expect(screen.queryByText("Steam")).toBeNull();
+  expect(screen.queryByText("Wolt")).toBeNull();
+});
