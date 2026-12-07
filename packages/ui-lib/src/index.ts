@@ -3,6 +3,8 @@ export type { PersonName } from "./greeting.tsx";
 
 export { HotkeyButton } from "./components/hotkey-button.tsx";
 export type { HotkeyButtonProps } from "./components/hotkey-button.tsx";
+export { SidebarMenuHotkeyButton } from "./components/sidebar-menu-hotkey-button.tsx";
+export type { SidebarMenuHotkeyButtonProps } from "./components/sidebar-menu-hotkey-button.tsx";
 export { DestructiveActionButton } from "./components/destructive-action-button.tsx";
 export type { DestructiveActionButtonProps } from "./components/destructive-action-button.tsx";
 export { useIsMobile } from "./hooks/use-is-mobile.ts";
@@ -12,8 +14,8 @@ export {
   showActionToast,
 } from "./components/action-toast.tsx";
 export type { ToastAction } from "./components/action-toast.tsx";
-export { NativeSelect } from "./components/native-select.tsx";
-export type { NativeSelectProps } from "./components/native-select.tsx";
+export { SelectCombobox } from "./components/select-combobox.tsx";
+export type { SelectComboboxOption, SelectComboboxProps } from "./components/select-combobox.tsx";
 export { MoneyField } from "./components/money-field.tsx";
 export type { MoneyFieldProps } from "./components/money-field.tsx";
 export { SegmentedControl } from "./components/segmented-control.tsx";
@@ -51,6 +53,20 @@ export { Button, buttonVariants } from "./components/ui/button.tsx";
 export { Input } from "./components/ui/input.tsx";
 export type { InputProps } from "./components/ui/input.tsx";
 export { Kbd, KbdGroup } from "./components/ui/kbd.tsx";
+export {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  useSidebar,
+} from "./components/ui/sidebar.tsx";
 
 export { Status, StatusIndicator, StatusLabel } from "./components/kibo-ui/status/index.tsx";
 

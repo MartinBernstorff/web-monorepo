@@ -26,7 +26,7 @@ export function DataSourcePanel({ sync }: { sync: SheetSync | undefined }) {
   return (
     <section
       aria-label="Data source"
-      className="mt-auto hidden flex-col gap-2 border-t px-2 pt-3 text-xs text-muted-foreground md:flex"
+      className="flex flex-col gap-2 border-t px-2 pt-3 text-xs text-muted-foreground"
     >
       {sync === undefined ? <SampleDataSource /> : <SheetDataSource sync={sync} />}
     </section>

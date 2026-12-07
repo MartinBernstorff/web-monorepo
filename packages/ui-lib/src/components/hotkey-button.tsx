@@ -7,17 +7,12 @@ import { Button } from "#ui/components/ui/button.tsx";
 import { Kbd } from "#ui/components/ui/kbd.tsx";
 import { useIsMobile } from "#ui/hooks/use-is-mobile.ts";
 
-export type HotkeyButtonProps = Omit<ComponentProps<typeof Button>, "ref"> & {
-  hotkey: HotkeyChord;
-};
-
-export function HotkeyButton({ hotkey, children, disabled, ...props }: HotkeyButtonProps) {
-  const buttonRef = useRef<HTMLButtonElement>(null);
+export function useHotkeyPress(hotkey: HotkeyChord, enabled: boolean) {
+  const ref = useRef<HTMLButtonElement>(null);
   const [isPressed, setIsPressed] = useState(false);
   const isMobile = useIsMobile();
   const formatForDisplay = useFormatForDisplay();
   const formatForAria = useFormatForAria();
-  const enabled = disabled !== true;
 
   const [wasEnabled, setWasEnabled] = useState(enabled);
   if (enabled !== wasEnabled) {
@@ -39,7 +34,7 @@ export function HotkeyButton({ hotkey, children, disabled, ...props }: HotkeyBut
     hotkey,
     () => {
       setIsPressed(true);
-      buttonRef.current?.click();
+      ref.current?.click();
     },
     { enabled, requireReset: true },
   );
@@ -51,20 +46,31 @@ export function HotkeyButton({ hotkey, children, disabled, ...props }: HotkeyBut
     { enabled, eventType: "keyup" },
   );
 
+  return {
+    buttonProps: {
+      ref,
+      "data-pressed": isPressed ? "" : undefined,
+      "aria-keyshortcuts": formatForAria(hotkey),
+    },
+    hint: isMobile ? undefined : (
+      <Kbd data-slot="hotkey-hint" aria-hidden="true">
+        {formatForDisplay(hotkey)}
+      </Kbd>
+    ),
+  };
+}
+
+export type HotkeyButtonProps = Omit<ComponentProps<typeof Button>, "ref"> & {
+  hotkey: HotkeyChord;
+};
+
+export function HotkeyButton({ hotkey, children, disabled, ...props }: HotkeyButtonProps) {
+  const { buttonProps, hint } = useHotkeyPress(hotkey, disabled !== true);
+
   return (
-    <Button
-      ref={buttonRef}
-      disabled={disabled}
-      data-pressed={isPressed ? "" : undefined}
-      aria-keyshortcuts={formatForAria(hotkey)}
-      {...props}
-    >
+    <Button disabled={disabled} {...buttonProps} {...props}>
       {children}
-      {isMobile ? undefined : (
-        <Kbd data-slot="hotkey-hint" aria-hidden="true">
-          {formatForDisplay(hotkey)}
-        </Kbd>
-      )}
+      {hint}
     </Button>
   );
 }

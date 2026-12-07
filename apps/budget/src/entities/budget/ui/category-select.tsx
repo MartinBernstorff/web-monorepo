@@ -1,40 +1,42 @@
-import { NativeSelect } from "@web-monorepo/ui-lib";
-import type { NativeSelectProps } from "@web-monorepo/ui-lib";
+import { SelectCombobox } from "@web-monorepo/ui-lib";
+import type { SelectComboboxOption, SelectComboboxProps } from "@web-monorepo/ui-lib";
 
 import { groupByParent } from "../model/category.ts";
 import type { Category, CategoryId } from "../model/schemas.ts";
 
-const UNCATEGORIZED_VALUE = "";
+const UNCATEGORIZED = "";
+type CategoryValue = CategoryId | typeof UNCATEGORIZED;
 
 export function CategorySelect({
   categories,
   value,
   onCategoryChange,
   ...props
-}: Omit<NativeSelectProps, "value" | "onChange" | "children"> & {
+}: Omit<SelectComboboxProps<CategoryValue>, "options" | "value" | "onValueChange"> & {
   categories: readonly Category[];
   value: CategoryId | null;
   onCategoryChange: (category: Category | null) => void;
 }) {
+  const options: SelectComboboxOption<CategoryValue>[] = [
+    { value: UNCATEGORIZED, label: "Uncategorized" },
+    ...groupByParent(categories).flatMap((group) =>
+      group.categories.map((category) => ({
+        value: category.id,
+        label: category.name,
+        group: group.parent,
+      })),
+    ),
+  ];
+
   return (
-    <NativeSelect
-      value={value ?? UNCATEGORIZED_VALUE}
-      onChange={(event) => {
-        const selectedId = event.currentTarget.value;
-        onCategoryChange(categories.find((category) => category.id === selectedId) ?? null);
+    <SelectCombobox
+      className="min-w-40"
+      options={options}
+      value={value ?? UNCATEGORIZED}
+      onValueChange={(selected) => {
+        onCategoryChange(categories.find((category) => category.id === selected) ?? null);
       }}
       {...props}
-    >
-      <option value={UNCATEGORIZED_VALUE}>— Uncategorized</option>
-      {groupByParent(categories).map((group) => (
-        <optgroup key={group.parent} label={group.parent}>
-          {group.categories.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-    </NativeSelect>
+    />
   );
 }

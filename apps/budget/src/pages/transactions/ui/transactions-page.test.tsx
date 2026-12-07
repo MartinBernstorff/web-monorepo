@@ -87,13 +87,13 @@ test("lists only transactions on accounts in the selected scope", async () => {
 test("recategorizing a row shows an undo toast, and Undo restores the old category", async () => {
   const { user, nettoCategory } = await renderTransactionsPage();
 
-  await user.selectOptions(nettoCategory, "Dagligvarer");
-  expect(nettoCategory).toHaveProperty("value", "groceries");
+  await user.type(nettoCategory, "daglig{Enter}");
+  expect(nettoCategory).toHaveProperty("value", "Dagligvarer");
   await screen.findByText("1 row moved to Dagligvarer");
 
   await user.click(screen.getByRole("button", { name: "Undo" }));
   await waitFor(() => {
-    expect(nettoCategory).toHaveProperty("value", "");
+    expect(nettoCategory).toHaveProperty("value", "Uncategorized");
   });
   expect(await screen.findByText("Undone")).toBeDefined();
 });
@@ -101,12 +101,12 @@ test("recategorizing a row shows an undo toast, and Undo restores the old catego
 test("pressing Z undoes the last recategorization", async () => {
   const { user, nettoCategory } = await renderTransactionsPage();
 
-  await user.selectOptions(nettoCategory, "Take-away");
+  await user.type(nettoCategory, "take{Enter}");
   await screen.findByText("1 row moved to Take-away");
   nettoCategory.blur();
 
   await user.keyboard("z");
   await waitFor(() => {
-    expect(nettoCategory).toHaveProperty("value", "");
+    expect(nettoCategory).toHaveProperty("value", "Uncategorized");
   });
 });

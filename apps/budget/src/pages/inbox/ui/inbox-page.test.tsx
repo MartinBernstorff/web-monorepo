@@ -95,7 +95,10 @@ test("accept all categorizes every row with a suggestion, and Undo puts them bac
   await user.click(screen.getByRole("button", { name: "Undo" }));
   expect(await screen.findByText("Netto")).toBeDefined();
   expect(screen.getByText("Wolt")).toBeDefined();
-  expect(screen.getByRole("combobox", { name: "Category for Netto" })).toHaveProperty("value", "");
+  expect(screen.getByRole("combobox", { name: "Category for Netto" })).toHaveProperty(
+    "value",
+    "Uncategorized",
+  );
 });
 
 test("pressing A accepts all suggestions", async () => {

@@ -3,7 +3,7 @@ import {
   HotkeyButton,
   Kbd,
   MoneyField,
-  NativeSelect,
+  SelectCombobox,
   SegmentedControl,
   cn,
   formatDkk,
@@ -382,38 +382,36 @@ function BudgetGroupRows({
                 </button>
               </td>
               <td className="px-1 py-1">
-                <NativeSelect
+                <SelectCombobox
                   size="sm"
                   variant="ghost"
+                  className="min-w-28"
                   aria-label={`Type of ${category.name}`}
+                  options={BUDGETABLE_TYPES.map((type) => ({
+                    value: type,
+                    label: SHORT_TYPE_LABELS[type],
+                  }))}
                   value={category.type}
-                  onChange={(event) => {
-                    onTypeChange(category, BudgetableTypeSchema.parse(event.currentTarget.value));
+                  onValueChange={(type) => {
+                    onTypeChange(category, BudgetableTypeSchema.parse(type));
                   }}
-                >
-                  {BUDGETABLE_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {SHORT_TYPE_LABELS[type]}
-                    </option>
-                  ))}
-                </NativeSelect>
+                />
               </td>
               <td className="px-1 py-1">
-                <NativeSelect
+                <SelectCombobox
                   size="sm"
                   variant="ghost"
+                  className="min-w-28"
                   aria-label={`Horizon for ${category.name}`}
+                  options={HorizonSchema.options.map((horizon) => ({
+                    value: horizon,
+                    label: HORIZONS[horizon].label,
+                  }))}
                   value={category.horizon}
-                  onChange={(event) => {
-                    onHorizonChange(category, HorizonSchema.parse(event.currentTarget.value));
+                  onValueChange={(horizon) => {
+                    onHorizonChange(category, horizon);
                   }}
-                >
-                  {HorizonSchema.options.map((horizon) => (
-                    <option key={horizon} value={horizon}>
-                      {HORIZONS[horizon].label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                />
               </td>
               {group.budgetsByOwner.map(({ owner }) => (
                 <td key={owner} className="px-1 py-1 text-right">

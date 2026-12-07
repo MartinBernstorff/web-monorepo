@@ -94,10 +94,8 @@ test("bulk-moving selected rows out of a category updates its actual, and Undo m
 
   await user.click(within(dialog).getByRole("checkbox", { name: /^Select Wolt/u }));
   await user.click(within(dialog).getByRole("checkbox", { name: /^Select Rema/u }));
-  await user.selectOptions(
-    within(dialog).getByRole("combobox", { name: /2 selected · Move to/u }),
-    "Take-away",
-  );
+  const moveTo = within(dialog).getByRole("combobox", { name: /2 selected · Move to/u });
+  await user.type(moveTo, "take{Enter}");
 
   await screen.findByText("2 rows moved to Take-away");
   expect(within(inHorizon).getAllByRole("row")).toHaveLength(2);

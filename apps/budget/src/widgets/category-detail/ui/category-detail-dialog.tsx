@@ -10,7 +10,7 @@ import {
   HotkeyButton,
   Kbd,
   MoneyField,
-  NativeSelect,
+  SelectCombobox,
   cn,
   formatDkk,
   useIsMobile,
@@ -134,7 +134,7 @@ function CategoryDetail({
   const today = useToday();
   const isMobile = useIsMobile();
   const [selected, setSelected] = useState<ReadonlySet<TransactionId>>(new Set());
-  const bulkMoveRef = useRef<HTMLSelectElement>(null);
+  const bulkMoveRef = useRef<HTMLInputElement>(null);
 
   const owners = ownersInScope(scope);
   const accountById = new Map(accounts.map((account) => [account.id, account]));
@@ -204,46 +204,42 @@ function CategoryDetail({
           </DialogDescription>
           <DialogTitle className="mt-1 text-2xl">{category.name}</DialogTitle>
           <div className="mt-2 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-            <label className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5">
               Type
-              <NativeSelect
+              <SelectCombobox
+                aria-label="Type"
                 size="sm"
+                className="w-48"
+                options={BUDGETABLE_TYPES.map((type) => ({
+                  value: type,
+                  label: CATEGORY_TYPE_LABELS[type],
+                }))}
                 value={category.type}
-                onChange={(event) => {
+                onValueChange={(type) => {
                   setCategoryType({
                     collections,
                     category,
-                    type: BudgetableTypeSchema.parse(event.currentTarget.value),
+                    type: BudgetableTypeSchema.parse(type),
                   });
                 }}
-              >
-                {BUDGETABLE_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {CATEGORY_TYPE_LABELS[type]}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
-            <label className="flex items-center gap-1.5">
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
               Horizon
-              <NativeSelect
+              <SelectCombobox
+                aria-label="Horizon"
                 size="sm"
+                className="w-36"
+                options={HorizonSchema.options.map((option) => ({
+                  value: option,
+                  label: HORIZONS[option].label,
+                }))}
                 value={category.horizon}
-                onChange={(event) => {
-                  setCategoryHorizon({
-                    collections,
-                    category,
-                    horizon: HorizonSchema.parse(event.currentTarget.value),
-                  });
+                onValueChange={(nextHorizon) => {
+                  setCategoryHorizon({ collections, category, horizon: nextHorizon });
                 }}
-              >
-                {HorizonSchema.options.map((option) => (
-                  <option key={option} value={option}>
-                    {HORIZONS[option].label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
+              />
+            </div>
             <span>Actual is the {horizon.label.toLowerCase()} average per month</span>
           </div>
         </div>

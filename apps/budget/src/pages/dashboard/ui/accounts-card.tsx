@@ -1,4 +1,4 @@
-import { NativeSelect, cn, formatDkk } from "@web-monorepo/ui-lib";
+import { SelectCombobox, cn, formatDkk } from "@web-monorepo/ui-lib";
 
 import {
   OWNER_LABELS,
@@ -39,25 +39,20 @@ export function AccountsCard({
               <tr key={account.id} className="border-b border-border/50">
                 <td className="px-1 py-1">{account.name}</td>
                 <td className="px-1 py-1">
-                  <NativeSelect
+                  <SelectCombobox
                     size="sm"
                     variant="ghost"
+                    className="min-w-28"
                     aria-label={`Owner of ${account.name}`}
+                    options={OwnerSchema.options.map((owner) => ({
+                      value: owner,
+                      label: OWNER_LABELS[owner],
+                    }))}
                     value={account.owner}
-                    onChange={(event) => {
-                      setAccountOwner({
-                        collections,
-                        account,
-                        owner: OwnerSchema.parse(event.currentTarget.value),
-                      });
+                    onValueChange={(owner) => {
+                      setAccountOwner({ collections, account, owner });
                     }}
-                  >
-                    {OwnerSchema.options.map((owner) => (
-                      <option key={owner} value={owner}>
-                        {OWNER_LABELS[owner]}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  />
                 </td>
                 <td className={cn("px-1 py-1 text-right", !inScope && "text-muted-foreground")}>
                   {formatDkk(account.balance)}

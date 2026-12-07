@@ -9,7 +9,7 @@ import {
   DialogPopup,
   DialogTitle,
   HotkeyButton,
-  NativeSelect,
+  SelectCombobox,
 } from "@web-monorepo/ui-lib";
 import { Suspense, use, useState } from "react";
 import { z } from "zod";
@@ -124,23 +124,22 @@ function LedgerTabsForm({
           {candidates.titles.map((title) => (
             <li key={title} className="flex items-center justify-between gap-4">
               <span>{title}</span>
-              <NativeSelect
+              <SelectCombobox
                 size="sm"
-                className="w-36"
+                className="w-40"
                 aria-label={`Whose ledger is ${title}`}
+                options={[
+                  { value: NOT_A_LEDGER, label: "Not a ledger" },
+                  ...TransferringOwnerSchema.options.map((owner) => ({
+                    value: owner,
+                    label: `${OWNER_LABELS[owner]}’s ledger`,
+                  })),
+                ]}
                 value={choices.get(title) ?? NOT_A_LEDGER}
-                onChange={(event) => {
-                  const choice = LedgerChoiceSchema.parse(event.target.value);
+                onValueChange={(choice) => {
                   setChoices(new Map(choices).set(title, choice));
                 }}
-              >
-                <option value={NOT_A_LEDGER}>Not a ledger</option>
-                {TransferringOwnerSchema.options.map((owner) => (
-                  <option key={owner} value={owner}>
-                    {OWNER_LABELS[owner]}’s ledger
-                  </option>
-                ))}
-              </NativeSelect>
+              />
             </li>
           ))}
         </ul>

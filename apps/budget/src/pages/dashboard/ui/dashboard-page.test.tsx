@@ -56,9 +56,9 @@ test("reassigning an account's owner moves its balance into or out of the scope'
 
   expect(netWorthRow()?.textContent).toContain("kr 40.000");
 
-  await user.selectOptions(
+  await user.type(
     within(accountsCard).getByRole("combobox", { name: "Owner of Fælleskonto" }),
-    "martin",
+    "mar{Enter}",
   );
 
   await screen.findByText("Fælleskonto is now owned by Martin");
