@@ -1,0 +1,78 @@
+import { useHotkey } from "@tanstack/react-hotkeys";
+import { ActionToastProvider, HotkeyButton, Kbd, useIsMobile } from "@web-monorepo/ui-lib";
+import { useState } from "react";
+
+import { BudgetCollectionsProvider, ScopeSwitch, nextScope } from "../entities/budget/index.ts";
+import type { BudgetCollections, Scope } from "../entities/budget/index.ts";
+import { VIEW_IDS, VIEWS } from "./views.tsx";
+import type { ViewId } from "./views.tsx";
+
+const NEXT_SCOPE_HOTKEY = "P";
+
+export function App({
+  collections,
+  initialView = "dashboard",
+}: {
+  collections: BudgetCollections;
+  initialView?: ViewId;
+}) {
+  return (
+    <BudgetCollectionsProvider value={collections}>
+      <ActionToastProvider>
+        <AppShell initialView={initialView} />
+      </ActionToastProvider>
+    </BudgetCollectionsProvider>
+  );
+}
+
+function AppShell({ initialView }: { initialView: ViewId }) {
+  const [view, setView] = useState<ViewId>(initialView);
+  const [scope, setScope] = useState<Scope>("martin");
+  const isMobile = useIsMobile();
+
+  useHotkey(NEXT_SCOPE_HOTKEY, () => {
+    setScope(nextScope(scope));
+  });
+
+  return (
+    <div className="grid min-h-svh bg-muted/40 text-foreground md:grid-cols-[13rem_minmax(0,1fr)]">
+      <nav
+        aria-label="Views"
+        className="flex flex-wrap items-center gap-1 border-b bg-background p-3 md:flex-col md:items-stretch md:border-r md:border-b-0"
+      >
+        <div className="flex items-center gap-2 px-2 pb-3 font-semibold">
+          <span className="size-2.5 rounded-sm bg-primary" />
+          Budget
+        </div>
+        {VIEW_IDS.map((id) => (
+          <HotkeyButton
+            key={id}
+            hotkey={VIEWS[id].hotkey}
+            variant={view === id ? "secondary" : "ghost"}
+            aria-current={view === id ? "page" : undefined}
+            className="justify-between"
+            onClick={() => {
+              setView(id);
+            }}
+          >
+            {VIEWS[id].label}
+          </HotkeyButton>
+        ))}
+        <div className="mt-2 flex items-center gap-2 px-1 md:mt-4">
+          <ScopeSwitch scope={scope} onScopeChange={setScope} />
+          {isMobile ? undefined : <Kbd aria-hidden="true">{NEXT_SCOPE_HOTKEY}</Kbd>}
+        </div>
+        <p className="mt-auto hidden border-t px-2 pt-3 text-xs text-muted-foreground md:block">
+          Sample data, stored in this browser.
+        </p>
+      </nav>
+      <main className="w-full max-w-6xl p-5 pb-20">
+        <p className="mb-4 rounded-lg border border-warning/30 bg-warning/8 px-2.5 py-1.5 text-xs text-warning-foreground">
+          Sample data: categories and budgets are shaped on the “Monthly” tab. Accounts, balances
+          and transactions are invented. Nothing is written to the sheet.
+        </p>
+        {VIEWS[view].render(scope)}
+      </main>
+    </div>
+  );
+}

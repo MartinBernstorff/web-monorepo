@@ -1,0 +1,34 @@
+{
+  "name": "@web-monorepo/budget",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tanstack/react-db": "1.0.0-rc.1.7",
+    "@tanstack/react-hotkeys": "^0.33.0",
+    "@web-monorepo/ui-lib": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@babel/core": "^8.1.5",
+    "@feature-sliced/steiger-plugin": "^0.8.2",
+    "@rolldown/plugin-babel": "^0.3.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/devtools-vite": "0.8.7",
+    "@tanstack/react-devtools": "0.10.15",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "jsdom": "^31.0.1",
+    "steiger": "^0.10.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
