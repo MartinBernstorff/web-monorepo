@@ -32,16 +32,17 @@ For a production build, set the same variables in the build environment.
 
 ## Connecting
 
-In the sidebar's data source section, paste the sheet URL or ID and press **Connect sheet** (G). The app reloads in sheet mode. **Sync now** (S) signs in with Google if needed (a popup) and syncs. **Use sample data** (Shift+G) switches back; the sheet cache is kept.
+In the sidebar's data source section, paste the sheet URL or ID and press **Connect sheet** (G). The app reloads in sheet mode. **Sign in with Google** (R) opens the Google popup and syncs; once signed in, the same button is **Sync now** (R). **Use sample data** (Shift+G) switches back; the sheet cache is kept.
 
-The access token lasts about an hour and is kept in `sessionStorage`. After it expires, the app keeps showing the cached data until you press Sync now again.
+The access token lasts about an hour and is kept in `sessionStorage`. After it expires, the app shows "Signed out" and keeps showing the cached data. Edits made while signed out are undone right away (the browser blocks a sign-in popup that isn't triggered by a click), so sign in again first.
 
 ## What the app does to the sheet
 
 - It owns four tabs and creates them with a header row if they are missing: `App: Transactions`, `App: Accounts` (bank accounts, the home's value as an `asset`, loans as `debt`), `App: Categories` and `App: Joint transfers`. Column A is each row's key. Do not reorder the columns; adding rows by hand is fine.
 - Net worth history is derived from the current `balance`. A liquid account adds back its own transactions. An asset with `savingsFromAccountId` subtracts saving-type transactions on that account. A debt with `paydownCategoryId` subtracts transactions in that category. Any other account stays flat.
-- The first time `App: Categories` is empty, it is seeded from the `Monthly` tab: category name (column A), budget (column D, written to Martin's budget) and parent group (column E). Type is guessed from the parent group and sign, and horizon defaults to 1 month; fix both in the budget view. The app never writes the `Monthly` tab.
-- Rows that don't parse (e.g. an unknown owner) are skipped and counted in the sync status; they are left untouched in the sheet.
+- When `App: Categories` has no data rows, it is seeded from the `Monthly` tab: category name (column A), budget (column D, written to Martin's budget) and parent group (column E). Type is guessed from the parent group and sign, and horizon defaults to 1 month; fix both in the budget view. The app never writes the `Monthly` tab.
+- Rows that don't parse (e.g. an unknown owner) are skipped and counted in the sync status; they are left untouched in the sheet, and their last good copy stays in the cache. A repeated key counts as skipped too: the first row with that key wins, and it is also the row edits are written to.
+- Dates may be text (`2026-12-06`) or real date cells.
 
 ## How syncing works
 

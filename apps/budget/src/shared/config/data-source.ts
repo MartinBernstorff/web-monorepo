@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { SpreadsheetIdSchema } from "../api/google/sheets-client.ts";
 import { GoogleClientIdSchema } from "../api/google/token-source.ts";
+import { parseJson } from "../lib/json.ts";
 
 const DataSourceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("sample") }),
@@ -14,11 +15,7 @@ const DATA_SOURCE_KEY = "budget:data-source";
 type ConfigStorage = Pick<Storage, "getItem" | "setItem">;
 
 export function readDataSource(storage: ConfigStorage = window.localStorage): DataSource {
-  const raw = storage.getItem(DATA_SOURCE_KEY);
-  if (raw === null) {
-    return { kind: "sample" };
-  }
-  const parsed = DataSourceSchema.safeParse(JSON.parse(raw));
+  const parsed = DataSourceSchema.safeParse(parseJson(storage.getItem(DATA_SOURCE_KEY)));
   return parsed.success ? parsed.data : { kind: "sample" };
 }
 

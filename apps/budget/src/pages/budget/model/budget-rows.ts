@@ -63,7 +63,9 @@ export function buildBudgetGroups({
       const budget = budgetFor(category, owners);
       return { category, actual, budget, badness: badness(category.type, actual, budget) };
     })
-    .filter((row) => row.budget !== 0 || Math.abs(row.actual) > VISIBLE_TOLERANCE)
+    .filter(
+      (row) => sort === "sheet" || row.budget !== 0 || Math.abs(row.actual) > VISIBLE_TOLERANCE,
+    )
     .filter((row) => matchesVarianceFilter(row.badness, varianceFilter));
 
   const rowById = new Map(rows.map((row) => [row.category.id, row]));

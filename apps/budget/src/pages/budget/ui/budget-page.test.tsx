@@ -51,6 +51,13 @@ const sample = {
       type: "income",
       budgets: { martin: 30000, vibeke: 0, joint: 0 },
     },
+    {
+      id: "gifts",
+      name: "Gaver",
+      parent: "Andet",
+      type: "variable",
+      budgets: { martin: 0, vibeke: 0, joint: 0 },
+    },
   ].map((category, sheetOrder) => CategorySchema.parse({ ...category, horizon: "1m", sheetOrder })),
   accounts: [
     AccountSchema.parse({
@@ -133,4 +140,13 @@ test("variance filters split overspent and behind-on-income rows from underspent
   expect(screen.queryByText("Dagligvarer")).toBeNull();
   expect(screen.queryByText("Løn")).toBeNull();
   expect(screen.getByText("Take-away")).toBeDefined();
+});
+
+test("unbudgeted categories without spending are hidden by variance but listed in sheet order", async () => {
+  const { user } = await renderBudgetPage();
+  expect(screen.queryByText("Gaver")).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Sheet order" }));
+
+  expect(screen.getByRole("textbox", { name: "Martin budget for Gaver" })).toBeDefined();
 });

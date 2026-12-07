@@ -1,6 +1,8 @@
 import { z } from "zod";
 
+import { parseJson } from "../../lib/json.ts";
 import { AccessTokenSchema } from "./sheets-client.ts";
+import { SignedOutError } from "./signed-out-error.ts";
 import type { AccessToken, AccessTokenSource } from "./sheets-client.ts";
 
 export const GoogleClientIdSchema = z.string().trim().min(1).brand<"GoogleClientId">();
@@ -61,7 +63,10 @@ function loadGoogleIdentityServices() {
   return gisScript;
 }
 
-export type GoogleTokenSource = AccessTokenSource & { hasValidToken: () => boolean };
+export type GoogleTokenSource = AccessTokenSource & {
+  hasValidToken: () => boolean;
+  signIn: () => Promise<AccessToken>;
+};
 
 export function createGoogleTokenSource({
   clientId,
@@ -75,11 +80,7 @@ export function createGoogleTokenSource({
   let pending: Promise<AccessToken> | undefined;
 
   function storedToken() {
-    const raw = storage.getItem(storageKey);
-    if (raw === null) {
-      return;
-    }
-    const parsed = StoredTokenSchema.safeParse(JSON.parse(raw));
+    const parsed = StoredTokenSchema.safeParse(parseJson(storage.getItem(storageKey)));
     if (!parsed.success || parsed.data.expiresAt - EXPIRY_MARGIN_MS <= Date.now()) {
       return;
     }
@@ -114,9 +115,9 @@ export function createGoogleTokenSource({
     hasValidToken: () => storedToken() !== undefined,
     getAccessToken: () => {
       const token = storedToken();
-      if (token !== undefined) {
-        return Promise.resolve(token);
-      }
+      return token === undefined ? Promise.reject(new SignedOutError()) : Promise.resolve(token);
+    },
+    signIn: () => {
       pending ??= requestToken().finally(() => {
         pending = undefined;
       });

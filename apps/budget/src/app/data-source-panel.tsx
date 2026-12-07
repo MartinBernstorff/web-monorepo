@@ -12,7 +12,7 @@ import {
 import type { DataSource } from "../shared/config/index.ts";
 
 const CONNECT_HOTKEY = "G";
-const SYNC_HOTKEY = "S";
+const SYNC_HOTKEY = "R";
 const USE_SAMPLE_HOTKEY = "Shift+G";
 
 function switchDataSource(source: DataSource) {
@@ -79,7 +79,10 @@ function SampleDataSource() {
 function statusText(status: SheetSyncStatus) {
   switch (status.kind) {
     case "idle": {
-      return "Showing the cached copy. Sync to sign in with Google.";
+      return "Showing the cached copy.";
+    }
+    case "signed-out": {
+      return "Signed out — sign in with Google to sync and save edits. Showing the cached copy.";
     }
     case "syncing": {
       return "Syncing with the sheet…";
@@ -100,17 +103,30 @@ function SheetDataSource({ sync }: { sync: SheetSync }) {
   return (
     <>
       <output className="min-h-8">{statusText(status)}</output>
-      <HotkeyButton
-        size="sm"
-        variant="outline"
-        hotkey={SYNC_HOTKEY}
-        disabled={status.kind === "syncing"}
-        onClick={() => {
-          void sync.syncNow();
-        }}
-      >
-        Sync now
-      </HotkeyButton>
+      {status.kind === "signed-out" ? (
+        <HotkeyButton
+          size="sm"
+          variant="outline"
+          hotkey={SYNC_HOTKEY}
+          onClick={() => {
+            void sync.signIn();
+          }}
+        >
+          Sign in with Google
+        </HotkeyButton>
+      ) : (
+        <HotkeyButton
+          size="sm"
+          variant="outline"
+          hotkey={SYNC_HOTKEY}
+          disabled={status.kind === "syncing"}
+          onClick={() => {
+            void sync.syncNow();
+          }}
+        >
+          Sync now
+        </HotkeyButton>
+      )}
       <HotkeyButton
         size="sm"
         variant="ghost"

@@ -2,7 +2,14 @@ import { useHotkey } from "@tanstack/react-hotkeys";
 import { ActionToastProvider, HotkeyButton, Kbd, useIsMobile } from "@web-monorepo/ui-lib";
 import { useState } from "react";
 
-import { BudgetCollectionsProvider, ScopeSwitch, nextScope } from "../entities/budget/index.ts";
+import {
+  BudgetCollectionsProvider,
+  SAMPLE_TODAY,
+  ScopeSwitch,
+  TodayProvider,
+  nextScope,
+  toIsoDate,
+} from "../entities/budget/index.ts";
 import type { BudgetCollections, Scope, SheetSync } from "../entities/budget/index.ts";
 import { DataSourcePanel } from "./data-source-panel.tsx";
 import { VIEW_IDS, VIEWS } from "./views.tsx";
@@ -19,11 +26,14 @@ export function App({
   sync?: SheetSync | undefined;
   initialView?: ViewId;
 }) {
+  const [today] = useState(() => toIsoDate(sync === undefined ? SAMPLE_TODAY : new Date()));
   return (
     <BudgetCollectionsProvider value={collections}>
-      <ActionToastProvider>
-        <AppShell initialView={initialView} sync={sync} />
-      </ActionToastProvider>
+      <TodayProvider value={today}>
+        <ActionToastProvider>
+          <AppShell initialView={initialView} sync={sync} />
+        </ActionToastProvider>
+      </TodayProvider>
     </BudgetCollectionsProvider>
   );
 }

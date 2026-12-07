@@ -1,6 +1,6 @@
 import { useHotkey } from "@tanstack/react-hotkeys";
 import {
-  Button,
+  HotkeyButton,
   Kbd,
   SegmentedControl,
   formatDkk,
@@ -44,8 +44,8 @@ import { JointFundingCard } from "./joint-funding-card.tsx";
 import { NetWorthChart } from "./net-worth-chart.tsx";
 
 const NEXT_WINDOW_HOTKEY = "W";
-const BUDGET_VIEW_HOTKEY = "2";
-const INBOX_VIEW_HOTKEY = "4";
+const ADJUST_BUDGETS_HOTKEY = "B";
+const CATEGORIZE_HOTKEY = "U";
 
 const WINDOW_OPTIONS = AveragingWindowSchema.options.map((value) => ({
   value,
@@ -280,7 +280,8 @@ export function DashboardPage({
               ))}
             </ul>
           )}
-          <Button
+          <HotkeyButton
+            hotkey={ADJUST_BUDGETS_HOTKEY}
             size="sm"
             variant="outline"
             className="mt-2.5"
@@ -289,8 +290,7 @@ export function DashboardPage({
             }}
           >
             Adjust budgets
-            {hotkeyHint(BUDGET_VIEW_HOTKEY)}
-          </Button>
+          </HotkeyButton>
         </Card>
       </div>
 
@@ -303,10 +303,14 @@ export function DashboardPage({
             ({formatDkk(uncategorized.reduce((total, row) => total + row.amount, 0))}) in this view
             are uncategorized and not counted.
           </span>
-          <Button size="sm" variant="outline" onClick={onShowInbox}>
+          <HotkeyButton
+            hotkey={CATEGORIZE_HOTKEY}
+            size="sm"
+            variant="outline"
+            onClick={onShowInbox}
+          >
             Categorize
-            {hotkeyHint(INBOX_VIEW_HOTKEY)}
-          </Button>
+          </HotkeyButton>
         </div>
       )}
       <CategoryDetailDialog

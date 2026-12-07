@@ -23,6 +23,16 @@ const nullableText = (cells: readonly string[], index: number) => {
   const value = text(cells, index);
   return value === "" ? null : value;
 };
+const SHEETS_EPOCH_MS = Date.UTC(1899, 11, 30);
+const DAY_MS = 86_400_000;
+const SERIAL_NUMBER = /^\d+(?:\.\d+)?$/u;
+const isoDate = (cells: readonly string[], index: number) => {
+  const value = text(cells, index);
+  if (!SERIAL_NUMBER.test(value)) {
+    return value;
+  }
+  return new Date(SHEETS_EPOCH_MS + Math.floor(Number(value)) * DAY_MS).toISOString().slice(0, 10);
+};
 const number = (cells: readonly string[], index: number) => {
   const value = text(cells, index);
   return value === "" ? Number.NaN : Number(value);
@@ -51,7 +61,7 @@ export const transactionsTable: SheetTable<Transaction, Transaction["id"]> = {
   fromCells: (cells) =>
     TransactionSchema.parse({
       id: text(cells, 0),
-      date: text(cells, 1),
+      date: isoDate(cells, 1),
       description: text(cells, 2),
       amount: number(cells, 3),
       categoryId: nullableText(cells, 4),
@@ -138,15 +148,30 @@ export const jointTransfersTable: SheetTable<JointTransfer, JointTransfer["owner
 
 export const APP_TABLES = [transactionsTable, accountsTable, categoriesTable, jointTransfersTable];
 
+const isBlankRow = (cells: readonly string[]) => cells.every((cell) => cell.trim() === "");
+
+export function hasDataRows(rows: readonly (readonly string[])[]) {
+  return rows.slice(1).some((cells) => !isBlankRow(cells));
+}
+
 export function parseTableRows<Row, Key extends string>(
   table: SheetTable<Row, Key>,
   rows: readonly (readonly string[])[],
 ) {
   const parsed: Row[] = [];
+  const keys = new Set<string>();
   let skipped = 0;
   for (const cells of rows.slice(1)) {
-    if (cells.every((cell) => cell.trim() === "")) {
+    if (isBlankRow(cells)) {
       continue;
+    }
+    const key = text(cells, 0);
+    if (keys.has(key)) {
+      skipped += 1;
+      continue;
+    }
+    if (key !== "") {
+      keys.add(key);
     }
     try {
       parsed.push(table.fromCells(cells));
@@ -157,5 +182,5 @@ export function parseTableRows<Row, Key extends string>(
       skipped += 1;
     }
   }
-  return { rows: parsed, skipped };
+  return { rows: parsed, keys, skipped };
 }

@@ -1,10 +1,11 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { createFakeSheetsClient } from "../../../shared/api/index.ts";
+import { SignedOutError, createFakeSheetsClient } from "../../../shared/api/index.ts";
+import type { SheetRow } from "../../../shared/api/index.ts";
 import { CategorySchema, TransactionSchema } from "../model/schemas.ts";
 import { createBudgetCollections } from "./collections.ts";
 import { MONTHLY_TAB_TITLE } from "./monthly-tab.ts";
-import { createSheetConnection, syncWithSheet } from "./sheet-sync.ts";
+import { createSheetConnection, createSheetSync, syncWithSheet } from "./sheet-sync.ts";
 import { APP_TABLES, categoriesTable, transactionsTable } from "./sheet-tables.ts";
 
 function memoryStorage() {
@@ -28,7 +29,13 @@ const MONTHLY_ROWS = [
   ["Dagligvarer", "", "", " kr 1.700 ", " Mad"],
 ];
 
-function setup({ storage = memoryStorage(), tabs = { [MONTHLY_TAB_TITLE]: MONTHLY_ROWS } } = {}) {
+function setup({
+  storage = memoryStorage(),
+  tabs = { [MONTHLY_TAB_TITLE]: MONTHLY_ROWS },
+}: {
+  storage?: ReturnType<typeof memoryStorage>;
+  tabs?: Record<string, readonly SheetRow[]>;
+} = {}) {
   const fake = createFakeSheetsClient(tabs);
   const onWriteError = vi.fn<(error: unknown) => void>();
   const connection = createSheetConnection(fake.client, onWriteError);
@@ -116,6 +123,87 @@ describe("syncWithSheet", () => {
     ).toBe(5500);
     expect(cachedCategories(storage)).toContain("internet");
     expect(cachedCategories(storage)).not.toContain("dagligvarer");
+  });
+  test("a duplicated key keeps the first row and counts the rest as skipped", async () => {
+    const { fake, collections } = setup({
+      tabs: {
+        [categoriesTable.title]: [
+          categoriesTable.headers,
+          ["husleje", "Husleje", "Hjemshusleje", "fixed", "1m", 5000, 0, 0, 0],
+          ["husleje", "Husleje", "Hjemshusleje", "fixed", "1m", 9999, 0, 0, 1],
+        ],
+      },
+    });
+
+    const result = await syncWithSheet(collections, fake.client);
+
+    expect(result.skippedRows).toBe(1);
+    expect(
+      collections.categories.get(CategorySchema.shape.id.parse("husleje"))?.budgets.martin,
+    ).toBe(5000);
+  });
+
+  test("does not reseed categories when every categories row fails to parse", async () => {
+    const { fake, collections } = setup({
+      tabs: {
+        [MONTHLY_TAB_TITLE]: MONTHLY_ROWS,
+        [categoriesTable.title]: [
+          categoriesTable.headers,
+          ["husleje", "Husleje", "Hjemshusleje", "not-a-type", "1m", 5000, 0, 0, 0],
+        ],
+      },
+    });
+
+    const result = await syncWithSheet(collections, fake.client);
+
+    expect(fake.rows(categoriesTable.title)).toHaveLength(2);
+    expect(result.skippedRows).toBe(1);
+  });
+
+  test("a sheet row that stops parsing keeps its cached copy", async () => {
+    const { fake, collections } = await syncedSetup();
+    const rows = sheetRows(fake, categoriesTable.title);
+    rows[1] = ["husleje", "Husleje", "Hjemshusleje", "fixed", "1m", "lots", 0, 0, 0];
+
+    const result = await syncWithSheet(collections, fake.client);
+
+    expect(result.skippedRows).toBe(1);
+    expect(
+      collections.categories.get(CategorySchema.shape.id.parse("husleje"))?.budgets.martin,
+    ).toBe(5000);
+  });
+
+  test("reads date cells rendered as serial numbers", async () => {
+    const { fake, collections } = setup({
+      tabs: {
+        [transactionsTable.title]: [
+          transactionsTable.headers,
+          ["t1", 46362, "Netto", 387, "", "faelles", ""],
+        ],
+      },
+    });
+
+    const result = await syncWithSheet(collections, fake.client);
+
+    expect(result.skippedRows).toBe(0);
+    expect(collections.transactions.get(TransactionSchema.shape.id.parse("t1"))?.date).toBe(
+      "2026-12-06",
+    );
+  });
+});
+
+describe("createSheetSync", () => {
+  test("a sync without a Google session reports signed out rather than an error", async () => {
+    const { fake, collections } = setup();
+    const connection = createSheetConnection({
+      ...fake.client,
+      listTabs: () => Promise.reject(new SignedOutError()),
+    });
+    const sync = createSheetSync({ collections, connection, signIn: () => Promise.resolve() });
+
+    await sync.syncNow();
+
+    expect(sync.getStatus()).toEqual({ kind: "signed-out" });
   });
 });
 

@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import {
   AccountSchema,
@@ -9,8 +9,11 @@ import {
   TodayProvider,
   TransactionSchema,
   createBudgetCollections,
+  createSheetConnection,
+  createSheetSync,
   seedSampleDataIfEmpty,
 } from "../entities/budget/index.ts";
+import { createFakeSheetsClient } from "../shared/api/index.ts";
 import { App } from "./app.tsx";
 
 function memoryStorage() {
@@ -86,4 +89,26 @@ test("clicking a monthly plan row opens the budget view filtered to that type", 
   ).toBeDefined();
   expect(screen.getByText("Dagligvarer")).toBeDefined();
   expect(screen.queryByText("Løn")).toBeNull();
+});
+
+test("sheet data measures actuals against the real date, not the sample date", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2027, 5, 15));
+  const collections = createBudgetCollections({
+    storage: memoryStorage(),
+    storageKeyPrefix: crypto.randomUUID(),
+  });
+  await seedSampleDataIfEmpty(collections, sample);
+  const connection = createSheetConnection(createFakeSheetsClient().client);
+  const sync = createSheetSync({
+    collections,
+    connection,
+    signIn: () => Promise.resolve(),
+  });
+  render(<App collections={collections} sync={sync} initialView="budget" />);
+
+  const groceriesRow = (await screen.findByText("Dagligvarer")).closest("tr");
+
+  expect(groceriesRow?.textContent).not.toContain("kr 3.100");
+  vi.useRealTimers();
 });

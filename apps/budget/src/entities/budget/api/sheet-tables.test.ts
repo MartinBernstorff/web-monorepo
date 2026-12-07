@@ -124,16 +124,19 @@ describe("app tables", () => {
 
   test("rows survive a round trip through sheet cells", () => {
     const transactions = sample.transactions.slice(0, 50);
-    expect(roundTrip(transactionsTable, transactions)).toEqual({ rows: transactions, skipped: 0 });
-    expect(roundTrip(accountsTable, sample.accounts)).toEqual({
+    expect(roundTrip(transactionsTable, transactions)).toMatchObject({
+      rows: transactions,
+      skipped: 0,
+    });
+    expect(roundTrip(accountsTable, sample.accounts)).toMatchObject({
       rows: sample.accounts,
       skipped: 0,
     });
-    expect(roundTrip(categoriesTable, sample.categories)).toEqual({
+    expect(roundTrip(categoriesTable, sample.categories)).toMatchObject({
       rows: sample.categories,
       skipped: 0,
     });
-    expect(roundTrip(jointTransfersTable, sample.jointTransfers)).toEqual({
+    expect(roundTrip(jointTransfersTable, sample.jointTransfers)).toMatchObject({
       rows: sample.jointTransfers,
       skipped: 0,
     });

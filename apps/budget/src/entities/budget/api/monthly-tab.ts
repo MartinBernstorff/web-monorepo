@@ -1,6 +1,6 @@
 import { SheetTitleSchema } from "../../../shared/api/index.ts";
-import { CategorySchema } from "../model/schemas.ts";
-import type { Category, CategoryType } from "../model/schemas.ts";
+import { CategoryIdSchema, CategoryNameSchema, CategorySchema } from "../model/schemas.ts";
+import type { Category, CategoryName, CategoryType } from "../model/schemas.ts";
 
 export const MONTHLY_TAB_TITLE = SheetTitleSchema.parse("Monthly");
 
@@ -25,8 +25,8 @@ export function parseKroner(cell: string) {
   return Number.isFinite(value) ? Math.round(value) : 0;
 }
 
-function categoryId(name: string) {
-  return name.toLowerCase().replaceAll(/\s+/gu, "-");
+function categoryId(name: CategoryName) {
+  return CategoryIdSchema.parse(name.toLowerCase().replaceAll(/\s+/gu, "-"));
 }
 
 function inferType(parent: string, budget: number): CategoryType {
@@ -40,9 +40,13 @@ export function categoriesFromMonthlyRows(rows: readonly (readonly string[])[]):
   const categories: Category[] = [];
   const seen = new Set<string>();
   for (const cells of rows.slice(1)) {
-    const name = cells[NAME_COLUMN]?.trim() ?? "";
+    const parsedName = CategoryNameSchema.safeParse(cells[NAME_COLUMN]?.trim());
+    if (!parsedName.success || NON_CATEGORY_ROWS.has(parsedName.data)) {
+      continue;
+    }
+    const name = parsedName.data;
     const id = categoryId(name);
-    if (name === "" || NON_CATEGORY_ROWS.has(name) || seen.has(id)) {
+    if (seen.has(id)) {
       continue;
     }
     seen.add(id);

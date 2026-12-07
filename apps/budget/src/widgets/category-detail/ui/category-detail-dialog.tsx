@@ -1,4 +1,5 @@
 import { HotkeysProvider, useHotkey } from "@tanstack/react-hotkeys";
+import type { HotkeyChord } from "@tanstack/react-hotkeys";
 import {
   ACTION_TOAST_HOTKEY_SCOPE,
   Button,
@@ -6,6 +7,7 @@ import {
   DialogDescription,
   DialogPopup,
   DialogTitle,
+  HotkeyButton,
   Kbd,
   MoneyField,
   NativeSelect,
@@ -50,6 +52,7 @@ import type {
   AccountId,
   Category,
   CategoryId,
+  Owner,
   Scope,
   Transaction,
   TransactionId,
@@ -59,6 +62,11 @@ import { monthlyHistory, roundBudget } from "../model/history.ts";
 import { HistoryChart } from "./history-chart.tsx";
 
 const BULK_MOVE_HOTKEY = "M";
+const USE_AVERAGE_HOTKEYS = {
+  martin: "1",
+  vibeke: "2",
+  joint: "3",
+} as const satisfies Record<Owner, HotkeyChord>;
 const HISTORY_MONTHS = 24;
 const MAX_EARLIER_ROWS = 40;
 
@@ -302,7 +310,8 @@ function CategoryDetail({
                   </td>
                   <td className="px-1 py-1.5 text-right">
                     {twelveMonthAverage === budget ? undefined : (
-                      <Button
+                      <HotkeyButton
+                        hotkey={USE_AVERAGE_HOTKEYS[owner]}
                         size="sm"
                         variant="outline"
                         aria-label={`Use ${OWNER_LABELS[owner]} 12-mth avg · ${formatDkk(twelveMonthAverage)}`}
@@ -316,7 +325,7 @@ function CategoryDetail({
                         }}
                       >
                         Use 12-mth avg · {formatDkk(twelveMonthAverage)}
-                      </Button>
+                      </HotkeyButton>
                     )}
                   </td>
                 </tr>

@@ -1,10 +1,13 @@
 import { z } from "zod";
 
+import { IsoDateSchema } from "../../../shared/lib/date.ts";
+import type { IsoDate } from "../../../shared/lib/date.ts";
+
+export { IsoDateSchema };
+export type { IsoDate };
+
 export const DkkSchema = z.number().int().brand<"Dkk">();
 export type Dkk = z.infer<typeof DkkSchema>;
-
-export const IsoDateSchema = z.iso.date().brand<"IsoDate">();
-export type IsoDate = z.infer<typeof IsoDateSchema>;
 
 export const OwnerSchema = z.enum(["martin", "vibeke", "joint"]);
 export type Owner = z.infer<typeof OwnerSchema>;
