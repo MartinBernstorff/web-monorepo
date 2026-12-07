@@ -1,8 +1,422 @@
-export function BudgetPage() {
+import { useHotkey } from "@tanstack/react-hotkeys";
+import {
+  HotkeyButton,
+  Kbd,
+  MoneyField,
+  NativeSelect,
+  SegmentedControl,
+  cn,
+  formatDkk,
+  formatDkkSigned,
+  useIsMobile,
+} from "@web-monorepo/ui-lib";
+import type { KeyboardEvent, ReactNode } from "react";
+import { useState } from "react";
+
+import {
+  BUDGETABLE_TYPES,
+  BudgetableTypeSchema,
+  CATEGORY_TYPE_LABELS,
+  DkkSchema,
+  HORIZONS,
+  HorizonSchema,
+  OWNER_LABELS,
+  OwnerTag,
+  SCOPE_NOTES,
+  VarianceBar,
+  VarianceText,
+  budgetFlows,
+  ownersInScope,
+  setCategoryBudget,
+  setCategoryHorizon,
+  setCategoryType,
+  useAccounts,
+  useBudgetCollections,
+  useCategories,
+  useToday,
+  useTransactions,
+} from "../../../entities/budget/index.ts";
+import type {
+  BudgetableType,
+  Category,
+  Horizon,
+  Owner,
+  ParentGroup,
+  Scope,
+} from "../../../entities/budget/index.ts";
+import { BUDGET_SORTS, VARIANCE_FILTERS, buildBudgetGroups } from "../model/budget-rows.ts";
+import type { BudgetGroup, BudgetSort, VarianceFilter } from "../model/budget-rows.ts";
+
+const VARIANCE_FILTER_HOTKEY = "F";
+const SORT_HOTKEY = "S";
+const COLLAPSE_ALL_HOTKEY = "C";
+const CLEAR_TYPE_FILTER_HOTKEY = "X";
+
+const VARIANCE_FILTER_OPTIONS = [
+  { value: "all", label: "All" },
+  { value: "over", label: "Over / behind" },
+  { value: "under", label: "Under / ahead" },
+] as const satisfies readonly { value: VarianceFilter; label: string }[];
+
+const SORT_OPTIONS = [
+  { value: "variance", label: "Largest overspend first" },
+  { value: "sheet", label: "Sheet order" },
+] as const satisfies readonly { value: BudgetSort; label: string }[];
+
+const SHORT_TYPE_LABELS = {
+  income: "Income",
+  fixed: "Fixed",
+  variable: "Variable",
+  saving: "Savings",
+  debt: "Debt paydown",
+} as const satisfies Record<BudgetableType, string>;
+
+function cycle<Value>(values: readonly Value[], current: Value) {
+  return values[(values.indexOf(current) + 1) % values.length] ?? current;
+}
+
+function focusNextBudgetField(event: KeyboardEvent<HTMLInputElement>) {
+  if (event.key !== "Enter") {
+    return;
+  }
+  const fields = [
+    ...(event.currentTarget
+      .closest("table")
+      ?.querySelectorAll<HTMLInputElement>("input[data-budget-field]") ?? []),
+  ];
+  fields[fields.indexOf(event.currentTarget) + 1]?.focus();
+}
+
+export function BudgetPage({
+  scope,
+  initialTypeFilter,
+}: {
+  scope: Scope;
+  initialTypeFilter?: BudgetableType;
+}) {
+  const collections = useBudgetCollections();
+  const categories = useCategories();
+  const accounts = useAccounts();
+  const transactions = useTransactions();
+  const today = useToday();
+  const isMobile = useIsMobile();
+  const [varianceFilter, setVarianceFilter] = useState<VarianceFilter>("all");
+  const [sort, setSort] = useState<BudgetSort>("variance");
+  const [typeFilter, setTypeFilter] = useState(initialTypeFilter);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<ParentGroup>>(new Set());
+
+  const owners = ownersInScope(scope);
+  const planned = budgetFlows({ categories, scope });
+  const { groups, maxAbsDiff } = buildBudgetGroups({
+    categories,
+    accounts,
+    transactions,
+    scope,
+    today,
+    typeFilter,
+    varianceFilter,
+    sort,
+  });
+  const allCollapsed = groups.length > 0 && groups.every((group) => collapsed.has(group.parent));
+
+  useHotkey(VARIANCE_FILTER_HOTKEY, () => {
+    setVarianceFilter(cycle(VARIANCE_FILTERS, varianceFilter));
+  });
+  useHotkey(SORT_HOTKEY, () => {
+    setSort(cycle(BUDGET_SORTS, sort));
+  });
+
+  const toggleGroup = (parent: ParentGroup) => {
+    const next = new Set(collapsed);
+    if (!next.delete(parent)) {
+      next.add(parent);
+    }
+    setCollapsed(next);
+  };
+
+  const hotkeyHint = (hotkey: string) =>
+    isMobile ? undefined : <Kbd aria-hidden="true">{hotkey}</Kbd>;
+
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Budget</h1>
-      <p className="text-sm text-muted-foreground">Coming soon.</p>
+      <header>
+        <h1 className="text-2xl font-semibold tracking-tight">Budget</h1>
+        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+          {SCOPE_NOTES[scope]} Each category has a budget per account owner. “Actual” is the monthly
+          average over the category’s own horizon.
+        </p>
+      </header>
+
+      <section
+        aria-label="Budgeted month"
+        className="flex flex-wrap items-center rounded-xl border bg-card"
+      >
+        <SummaryValue label={scope === "all" ? "Income" : "Income + transfers in"}>
+          {formatDkk(planned.income + planned.transfersIn)}
+        </SummaryValue>
+        <SummaryOperator>−</SummaryOperator>
+        <SummaryValue label="Consumption">{formatDkk(planned.consumption)}</SummaryValue>
+        <SummaryOperator>−</SummaryOperator>
+        <SummaryValue label="Savings + debt paydown">
+          {formatDkk(planned.netWorthChange)}
+        </SummaryValue>
+        <SummaryOperator>=</SummaryOperator>
+        <SummaryValue label="Budgeted cashflow / mth">
+          <span className={cn(planned.cashflow < 0 && "text-destructive-foreground")}>
+            {formatDkkSigned(planned.cashflow)}
+          </span>
+        </SummaryValue>
+      </section>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-1.5">
+          <SegmentedControl
+            aria-label="Variance filter"
+            options={VARIANCE_FILTER_OPTIONS}
+            value={varianceFilter}
+            onValueChange={setVarianceFilter}
+          />
+          {hotkeyHint(VARIANCE_FILTER_HOTKEY)}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <SegmentedControl
+            aria-label="Sort"
+            options={SORT_OPTIONS}
+            value={sort}
+            onValueChange={setSort}
+          />
+          {hotkeyHint(SORT_HOTKEY)}
+        </div>
+        {typeFilter === undefined ? undefined : (
+          <HotkeyButton
+            hotkey={CLEAR_TYPE_FILTER_HOTKEY}
+            size="sm"
+            variant="outline"
+            aria-label={`Clear filter: ${CATEGORY_TYPE_LABELS[typeFilter]} only`}
+            onClick={() => {
+              setTypeFilter(undefined);
+            }}
+          >
+            {CATEGORY_TYPE_LABELS[typeFilter]} only ✕
+          </HotkeyButton>
+        )}
+        <HotkeyButton
+          hotkey={COLLAPSE_ALL_HOTKEY}
+          size="sm"
+          variant="ghost"
+          className="ml-auto"
+          onClick={() => {
+            setCollapsed(allCollapsed ? new Set() : new Set(groups.map((group) => group.parent)));
+          }}
+        >
+          {allCollapsed ? "Expand all" : "Collapse all"}
+        </HotkeyButton>
+      </div>
+
+      <div className="overflow-x-auto rounded-xl border bg-card p-2">
+        <table className="w-full border-collapse text-sm tabular-nums">
+          <thead>
+            <tr className="border-b text-left text-xs text-muted-foreground">
+              <th className="px-1 py-1.5 font-medium">Category</th>
+              <th className="px-1 py-1.5 font-medium">Type</th>
+              <th className="px-1 py-1.5 font-medium">Horizon</th>
+              {owners.map((owner) => (
+                <th key={owner} className="px-1 py-1.5 text-right font-medium">
+                  <OwnerTag owner={owner} />
+                  <span className="sr-only"> budget / mth</span>
+                </th>
+              ))}
+              <th className="px-1 py-1.5 text-right font-medium">Total / mth</th>
+              <th className="px-1 py-1.5 text-right font-medium">Actual / mth</th>
+              <th colSpan={2} className="px-1 py-1.5 font-medium">
+                vs. budget
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {groups.length === 0 ? (
+              <tr>
+                <td colSpan={7 + owners.length} className="p-4 text-muted-foreground">
+                  No categories match.
+                </td>
+              </tr>
+            ) : (
+              groups.map((group) => (
+                <BudgetGroupRows
+                  key={group.parent}
+                  group={group}
+                  maxAbsDiff={maxAbsDiff}
+                  isCollapsed={collapsed.has(group.parent)}
+                  onToggle={() => {
+                    toggleGroup(group.parent);
+                  }}
+                  onBudgetChange={(category, owner, budget) => {
+                    setCategoryBudget({
+                      collections,
+                      category,
+                      owner,
+                      budget: DkkSchema.parse(budget),
+                    });
+                  }}
+                  onTypeChange={(category, type) => {
+                    setCategoryType({ collections, category, type });
+                  }}
+                  onHorizonChange={(category, horizon) => {
+                    setCategoryHorizon({ collections, category, horizon });
+                  }}
+                />
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Variance = actual − budget · <span className="text-destructive-foreground">red</span> is bad
+        (overspent, or behind on income/savings) ·{" "}
+        <span className="text-info-foreground">blue</span> is good
+      </p>
     </div>
+  );
+}
+
+function SummaryValue({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-32 flex-1 px-3.5 py-2.5">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="mt-0.5 text-base font-semibold whitespace-nowrap tabular-nums">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function SummaryOperator({ children }: { children: ReactNode }) {
+  return (
+    <div aria-hidden="true" className="px-0.5 text-muted-foreground">
+      {children}
+    </div>
+  );
+}
+
+function BudgetGroupRows({
+  group,
+  maxAbsDiff,
+  isCollapsed,
+  onToggle,
+  onBudgetChange,
+  onTypeChange,
+  onHorizonChange,
+}: {
+  group: BudgetGroup;
+  maxAbsDiff: number;
+  isCollapsed: boolean;
+  onToggle: () => void;
+  onBudgetChange: (category: Category, owner: Owner, budget: number) => void;
+  onTypeChange: (category: Category, type: BudgetableType) => void;
+  onHorizonChange: (category: Category, horizon: Horizon) => void;
+}) {
+  const groupDiff = group.actual - group.budget;
+  return (
+    <>
+      <tr className="border-b bg-muted/40 font-medium">
+        <td className="px-1 py-1.5" colSpan={3}>
+          <button
+            type="button"
+            aria-expanded={!isCollapsed}
+            className="flex cursor-pointer items-center gap-1.5 rounded-sm outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={onToggle}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "inline-block text-xs transition-transform",
+                isCollapsed && "-rotate-90",
+              )}
+            >
+              ▾
+            </span>
+            {group.parent}
+            <span className="font-normal text-muted-foreground">· {group.rows.length}</span>
+          </button>
+        </td>
+        {group.budgetsByOwner.map(({ owner, budget }) => (
+          <td key={owner} className="px-1 py-1.5 text-right font-normal text-muted-foreground">
+            {formatDkk(budget)}
+          </td>
+        ))}
+        <td className="px-1 py-1.5 text-right">{formatDkk(group.budget)}</td>
+        <td className="px-1 py-1.5 text-right">{formatDkk(group.actual)}</td>
+        <td className="px-1 py-1.5">
+          <VarianceBar diff={groupDiff} badness={group.badness} maxAbs={maxAbsDiff} />
+        </td>
+        <td className="px-1 py-1.5">
+          <VarianceText diff={groupDiff} badness={group.badness} compact />
+        </td>
+      </tr>
+      {isCollapsed
+        ? undefined
+        : group.rows.map(({ category, actual, budget, badness }) => (
+            <tr key={category.id} className="border-b border-border/50 last:border-0">
+              <td className="py-1 pr-1 pl-6">{category.name}</td>
+              <td className="px-1 py-1">
+                <NativeSelect
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Type of ${category.name}`}
+                  value={category.type}
+                  onChange={(event) => {
+                    onTypeChange(category, BudgetableTypeSchema.parse(event.currentTarget.value));
+                  }}
+                >
+                  {BUDGETABLE_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {SHORT_TYPE_LABELS[type]}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </td>
+              <td className="px-1 py-1">
+                <NativeSelect
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Horizon for ${category.name}`}
+                  value={category.horizon}
+                  onChange={(event) => {
+                    onHorizonChange(category, HorizonSchema.parse(event.currentTarget.value));
+                  }}
+                >
+                  {HorizonSchema.options.map((horizon) => (
+                    <option key={horizon} value={horizon}>
+                      {HORIZONS[horizon].label}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </td>
+              {group.budgetsByOwner.map(({ owner }) => (
+                <td key={owner} className="px-1 py-1 text-right">
+                  <MoneyField
+                    size="sm"
+                    className="w-20"
+                    data-budget-field=""
+                    aria-label={`${OWNER_LABELS[owner]} budget for ${category.name}`}
+                    value={category.budgets[owner]}
+                    onValueChange={(next) => {
+                      onBudgetChange(category, owner, next);
+                    }}
+                    onKeyDown={focusNextBudgetField}
+                  />
+                </td>
+              ))}
+              <td className="px-1 py-1 text-right">{formatDkk(budget)}</td>
+              <td className="px-1 py-1 text-right">{formatDkk(actual)}</td>
+              <td className="px-1 py-1">
+                <VarianceBar diff={actual - budget} badness={badness} maxAbs={maxAbsDiff} />
+              </td>
+              <td className="px-1 py-1">
+                <VarianceText diff={actual - budget} badness={badness} compact />
+              </td>
+            </tr>
+          ))}
+    </>
   );
 }

@@ -58,7 +58,10 @@ function AppShell({ initialView, sync }: { initialView: ViewId; sync: SheetSync 
               setView(id);
             }}
           >
-            {VIEWS[id].label}
+            <span className="flex items-center gap-2">
+              {VIEWS[id].label}
+              {VIEWS[id].badge}
+            </span>
           </HotkeyButton>
         ))}
         <div className="mt-2 flex items-center gap-2 px-1 md:mt-4">
