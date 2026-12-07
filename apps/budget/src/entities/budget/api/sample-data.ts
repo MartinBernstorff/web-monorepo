@@ -1,4 +1,11 @@
-import { AccountSchema, CategorySchema, OwnerSchema, TransactionSchema } from "../model/schemas.ts";
+import {
+  AccountSchema,
+  CategorySchema,
+  JointTransferSchema,
+  OwnerSchema,
+  TransactionSchema,
+  TransferringOwnerSchema,
+} from "../model/schemas.ts";
 import type { CategoryType, Horizon, Owner } from "../model/schemas.ts";
 
 type Generator =
@@ -499,5 +506,8 @@ export function createSampleData(today: Date = SAMPLE_TODAY) {
     categories,
     accounts: SAMPLE_ACCOUNTS.map((account) => AccountSchema.parse(account)),
     transactions,
+    jointTransfers: TransferringOwnerSchema.options.map((owner) =>
+      JointTransferSchema.parse({ owner, monthlyAmount: eachTransfer }),
+    ),
   };
 }
