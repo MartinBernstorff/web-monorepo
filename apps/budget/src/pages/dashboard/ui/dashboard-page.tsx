@@ -27,7 +27,8 @@ import {
   useToday,
   useTransactions,
 } from "../../../entities/budget/index.ts";
-import type { BudgetableType, Category, Scope } from "../../../entities/budget/index.ts";
+import type { BudgetableType, CategoryId, Scope } from "../../../entities/budget/index.ts";
+import { CategoryDetailDialog } from "../../../widgets/category-detail/index.ts";
 import {
   AVERAGING_WINDOWS,
   AveragingWindowSchema,
@@ -60,12 +61,10 @@ export function DashboardPage({
   scope,
   onShowBudget,
   onShowInbox,
-  onOpenCategory,
 }: {
   scope: Scope;
   onShowBudget: (typeFilter?: BudgetableType) => void;
   onShowInbox: () => void;
-  onOpenCategory?: (category: Category) => void;
 }) {
   const categories = useCategories();
   const accounts = useAccounts();
@@ -73,6 +72,7 @@ export function DashboardPage({
   const today = useToday();
   const isMobile = useIsMobile();
   const [windowId, setWindowId] = useState<AveragingWindow>("3m");
+  const [detailCategoryId, setDetailCategoryId] = useState<CategoryId>();
 
   useHotkey(NEXT_WINDOW_HOTKEY, () => {
     setWindowId(nextWindow(windowId));
@@ -263,10 +263,9 @@ export function DashboardPage({
                 <li key={category.id} className="border-b border-border/50 last:border-0">
                   <button
                     type="button"
-                    disabled={onOpenCategory === undefined}
-                    className="flex w-full items-center justify-between gap-2.5 rounded-md px-1 py-1.5 text-left text-sm outline-none enabled:cursor-pointer enabled:hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-md px-1 py-1.5 text-left text-sm outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={() => {
-                      onOpenCategory?.(category);
+                      setDetailCategoryId(category.id);
                     }}
                   >
                     <span>
@@ -310,6 +309,13 @@ export function DashboardPage({
           </Button>
         </div>
       )}
+      <CategoryDetailDialog
+        categoryId={detailCategoryId}
+        scope={scope}
+        onClose={() => {
+          setDetailCategoryId(undefined);
+        }}
+      />
     </div>
   );
 }

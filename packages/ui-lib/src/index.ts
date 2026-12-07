@@ -6,7 +6,11 @@ export type { HotkeyButtonProps } from "./components/hotkey-button.tsx";
 export { DestructiveActionButton } from "./components/destructive-action-button.tsx";
 export type { DestructiveActionButtonProps } from "./components/destructive-action-button.tsx";
 export { useIsMobile } from "./hooks/use-is-mobile.ts";
-export { ActionToastProvider, showActionToast } from "./components/action-toast.tsx";
+export {
+  ACTION_TOAST_HOTKEY_SCOPE,
+  ActionToastProvider,
+  showActionToast,
+} from "./components/action-toast.tsx";
 export type { ToastAction } from "./components/action-toast.tsx";
 export { NativeSelect } from "./components/native-select.tsx";
 export type { NativeSelectProps } from "./components/native-select.tsx";
@@ -31,6 +35,17 @@ export {
   AlertDialogTrigger,
   AlertDialogViewport,
 } from "./components/ui/alert-dialog.tsx";
+export {
+  Dialog,
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+  DialogTrigger,
+} from "./components/ui/dialog.tsx";
 export { Badge, badgeVariants } from "./components/ui/badge.tsx";
 export { Button, buttonVariants } from "./components/ui/button.tsx";
 export { Input } from "./components/ui/input.tsx";

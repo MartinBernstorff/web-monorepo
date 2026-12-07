@@ -69,6 +69,7 @@ export {
   budgetFor,
   emptyFlows,
   finishFlows,
+  flowSign,
   isBudgetable,
   jointFunding,
   jointTransferAmounts,
