@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import {
   CATEGORY_TYPE_LABELS,
-  DkkSchema,
   HORIZONS,
   OWNER_LABELS,
   actualFor,
@@ -16,7 +15,6 @@ import type {
   Category,
   Flows,
   IsoDate,
-  JointTransfers,
   Owner,
   Scope,
   Transaction,
@@ -129,28 +127,6 @@ export function biggestVariances({
     .filter((row) => Math.abs(row.diff) > ON_BUDGET_TOLERANCE)
     .toSorted((a, b) => Math.abs(b.diff) - Math.abs(a.diff))
     .slice(0, BIGGEST_VARIANCES_LIMIT);
-}
-
-const JOINT_OUTFLOW_TYPES = ["fixed", "variable", "saving", "debt"] as const;
-const SPLIT_ROUNDING = 100;
-
-export function jointFunding({
-  categories,
-  jointTransfers,
-}: {
-  categories: readonly Pick<Category, "type" | "budgets">[];
-  jointTransfers: JointTransfers;
-}) {
-  const need = categories
-    .filter((category) => JOINT_OUTFLOW_TYPES.some((type) => type === category.type))
-    .reduce((total, category) => total + category.budgets.joint, 0);
-  const total = jointTransfers.martin + jointTransfers.vibeke;
-  return {
-    need,
-    total,
-    gap: total - need,
-    evenSplit: DkkSchema.parse(Math.ceil(need / 2 / SPLIT_ROUNDING) * SPLIT_ROUNDING),
-  };
 }
 
 const millions = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 2 });

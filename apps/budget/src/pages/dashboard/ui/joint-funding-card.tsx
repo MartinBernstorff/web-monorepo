@@ -1,19 +1,18 @@
-import { HotkeyButton, MoneyField, formatDkk } from "@web-monorepo/ui-lib";
+import { HotkeyButton, MoneyField, cn, formatDkk } from "@web-monorepo/ui-lib";
 import type { ReactNode } from "react";
 
 import {
   DkkSchema,
   OWNER_LABELS,
   PERSONAL_OWNERS,
+  jointFunding,
   setJointTransfers,
   useBudgetCollections,
 } from "../../../entities/budget/index.ts";
 import type { Category, JointTransfers } from "../../../entities/budget/index.ts";
-import { jointFunding } from "../model/dashboard.ts";
 import { Card } from "./card.tsx";
 
 const SPLIT_EVENLY_HOTKEY = "E";
-const ON_TARGET_TOLERANCE = 0.5;
 
 export function JointFundingCard({
   categories,
@@ -51,7 +50,7 @@ export function JointFundingCard({
           {formatDkk(total)}
         </Row>
       </dl>
-      {gap < -ON_TARGET_TOLERANCE ? (
+      {gap < 0 ? (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-100">
           <span>
             Transfers are <b>{formatDkk(-gap)}</b> short of the joint budget.
@@ -74,7 +73,7 @@ export function JointFundingCard({
       ) : (
         <div className="mt-2 rounded-md bg-emerald-50 p-2 text-xs text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">
           Transfers cover the joint budget
-          {gap > ON_TARGET_TOLERANCE ? ` with ${formatDkk(gap)} to spare` : ""}.
+          {gap > 0 ? ` with ${formatDkk(gap)} to spare` : ""}.
         </div>
       )}
       <p className="mt-2 text-xs text-muted-foreground">
@@ -96,11 +95,10 @@ function Row({
 }) {
   return (
     <div
-      className={
-        strong
-          ? "flex items-center justify-between gap-2 py-1 font-semibold"
-          : "flex items-center justify-between gap-2 py-1 text-muted-foreground"
-      }
+      className={cn(
+        "flex items-center justify-between gap-2 py-1",
+        strong ? "font-semibold" : "text-muted-foreground",
+      )}
     >
       <dt>{label}</dt>
       <dd className="text-foreground">{children}</dd>

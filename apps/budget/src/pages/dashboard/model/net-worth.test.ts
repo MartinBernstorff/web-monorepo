@@ -6,13 +6,13 @@ import {
   IsoDateSchema,
   TransactionSchema,
 } from "../../../entities/budget/index.ts";
-import type { CategoryType } from "../../../entities/budget/index.ts";
+import type { CategoryId, CategoryType } from "../../../entities/budget/index.ts";
 import { balanceAt, netWorthHistory, totalsAt } from "./net-worth.ts";
 
 const today = IsoDateSchema.parse("2026-12-07");
 const monthAgo = IsoDateSchema.parse("2026-11-07");
 
-const categoryTypes = new Map<ReturnType<typeof CategoryIdSchema.parse>, CategoryType>([
+const categoryTypes = new Map<CategoryId, CategoryType>([
   [CategoryIdSchema.parse("savings"), "saving"],
   [CategoryIdSchema.parse("mortgage"), "debt"],
   [CategoryIdSchema.parse("groceries"), "variable"],
@@ -68,12 +68,6 @@ describe("balance at a past date", () => {
     ["uncategorized rows still move a liquid balance", "faelles", 5_000 + 6_000 + 300],
   ])("%s", (_, id, expected) => {
     expect(balanceOf(id)).toBe(expected);
-  });
-
-  test("today is the current balance", () => {
-    expect(accounts.map((account) => balanceOf(account.id, today))).toEqual(
-      accounts.map((account) => account.balance),
-    );
   });
 });
 

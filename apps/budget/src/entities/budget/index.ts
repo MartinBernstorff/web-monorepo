@@ -70,6 +70,7 @@ export {
   emptyFlows,
   finishFlows,
   isBudgetable,
+  jointFunding,
   jointTransferAmounts,
 } from "./model/budget-math.ts";
 export type { BudgetableType, Flows, JointTransfers, RawFlows } from "./model/budget-math.ts";

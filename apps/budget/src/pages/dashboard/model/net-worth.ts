@@ -1,4 +1,4 @@
-import { IsoDateSchema, isOwnerInScope } from "../../../entities/budget/index.ts";
+import { IsoDateSchema, isAccountInScope } from "../../../entities/budget/index.ts";
 import type {
   Account,
   CategoryId,
@@ -80,7 +80,7 @@ export function totalsAt({
   let liquidity = 0;
   let netWorth = 0;
   for (const account of accounts) {
-    if (!isOwnerInScope(account.owner, scope)) {
+    if (!isAccountInScope(account, scope)) {
       continue;
     }
     const balance = balanceAt({ account, ...history });
@@ -95,9 +95,11 @@ export function totalsAt({
 const NET_WORTH_HISTORY_MONTHS = 24;
 
 function monthEndBefore(today: IsoDate, monthsBack: number) {
-  const [year = 0, month = 1] = today.split("-").map(Number);
+  const date = new Date(`${today}T00:00:00Z`);
   return IsoDateSchema.parse(
-    new Date(Date.UTC(year, month - monthsBack, 0)).toISOString().slice(0, 10),
+    new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1 - monthsBack, 0))
+      .toISOString()
+      .slice(0, 10),
   );
 }
 

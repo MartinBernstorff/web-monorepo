@@ -1,3 +1,4 @@
+import { NO_JOINT_TRANSFERS, jointFunding } from "../model/budget-math.ts";
 import {
   AccountSchema,
   CategorySchema,
@@ -373,7 +374,6 @@ const UNCATEGORIZED_RECENT = [
 ] as const;
 
 const DAY_MS = 86_400_000;
-const OUTFLOW_TYPES: readonly CategoryType[] = ["fixed", "variable", "saving", "debt"];
 
 export const SAMPLE_TODAY = new Date(2026, 11, 7);
 
@@ -510,7 +510,7 @@ export function createSampleData(today: Date = SAMPLE_TODAY) {
     categories
       .filter((category) => types.includes(category.type))
       .reduce((sum, category) => sum + category.budgets.joint, 0);
-  const eachTransfer = Math.ceil(jointBudget(OUTFLOW_TYPES) / 2 / 100) * 100;
+  const eachTransfer = jointFunding({ categories, jointTransfers: NO_JOINT_TRANSFERS }).evenSplit;
   const toBudgetAccount = jointBudget(["fixed", "debt"]);
   const transferId = `c${SAMPLE_CATEGORIES.length - 1}`;
   for (let monthsBack = 0; monthsBack < 25; monthsBack += 1) {

@@ -207,7 +207,7 @@ export function setJointTransfers({
         if (previous === undefined) {
           jointTransfers.delete(transfer.owner);
         } else {
-          write({ owner: previous.owner, monthlyAmount: previous.monthlyAmount });
+          write(previous);
         }
       });
     },

@@ -7,10 +7,12 @@ type Point = { date: IsoDate; netWorth: number; isToday: boolean };
 
 const GRID_LINES = 4;
 const X_LABEL_EVERY = 3;
+const MIN_RANGE = 1_000;
+const MIN_RELATIVE_RANGE = 0.02;
 
 function niceStep(raw: number) {
   const magnitude = 10 ** Math.floor(Math.log10(raw || 1));
-  return [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((step) => step >= raw) ?? magnitude;
+  return [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((step) => step >= raw) ?? 10 * magnitude;
 }
 
 function asDate(date: IsoDate) {
@@ -33,9 +35,13 @@ function xLabel(date: IsoDate) {
 
 export function NetWorthChart({ points }: { points: readonly Point[] }) {
   const values = points.map((point) => point.netWorth);
-  const step = niceStep((Math.max(...values) - Math.min(...values)) / GRID_LINES);
-  const low = Math.floor(Math.min(...values) / step) * step;
-  const high = Math.max(Math.ceil(Math.max(...values) / step) * step, low + step);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = Math.max(max - min, Math.abs(max) * MIN_RELATIVE_RANGE, MIN_RANGE);
+  const step = niceStep(range / GRID_LINES);
+  const middle = (min + max) / 2;
+  const low = Math.floor((middle - range / 2) / step) * step;
+  const high = Math.ceil((middle + range / 2) / step) * step;
   const yPercent = (value: number) => 100 * (1 - (value - low) / (high - low));
   const xPercent = (index: number) => (100 * (index + 0.5)) / points.length;
   const ticks = Array.from(

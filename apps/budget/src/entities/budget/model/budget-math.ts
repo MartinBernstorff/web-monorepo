@@ -2,7 +2,7 @@ import { HORIZONS } from "./category.ts";
 import { ownersInScope } from "./scope.ts";
 import type { z } from "zod";
 
-import { CategoryTypeSchema, IsoDateSchema } from "./schemas.ts";
+import { CategoryTypeSchema, DkkSchema, IsoDateSchema } from "./schemas.ts";
 import type {
   Account,
   AccountId,
@@ -186,4 +186,26 @@ export function actualFlows({
     saving: perMonth(raw.saving),
     debt: perMonth(raw.debt),
   });
+}
+
+const JOINT_OUTFLOW_TYPES = ["fixed", "variable", "saving", "debt"] as const;
+const SPLIT_ROUNDING = 100;
+
+export function jointFunding({
+  categories,
+  jointTransfers,
+}: {
+  categories: readonly Pick<Category, "type" | "budgets">[];
+  jointTransfers: JointTransfers;
+}) {
+  const need = categories
+    .filter((category) => JOINT_OUTFLOW_TYPES.some((type) => type === category.type))
+    .reduce((total, category) => total + category.budgets.joint, 0);
+  const total = jointTransfers.martin + jointTransfers.vibeke;
+  return {
+    need,
+    total,
+    gap: total - need,
+    evenSplit: DkkSchema.parse(Math.ceil(need / 2 / SPLIT_ROUNDING) * SPLIT_ROUNDING),
+  };
 }
