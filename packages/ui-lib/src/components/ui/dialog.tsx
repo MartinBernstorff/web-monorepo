@@ -62,6 +62,7 @@ export function DialogPopup({
   bottomStickOnMobile = true,
   closeProps,
   portalProps,
+  initialFocus = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
@@ -83,6 +84,7 @@ export function DialogPopup({
             className,
           )}
           data-slot="dialog-popup"
+          initialFocus={initialFocus}
           {...props}
         >
           {children}
