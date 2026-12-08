@@ -15,6 +15,9 @@ import {
 } from "../entities/budget/index.ts";
 import { createFakeSheetsClient } from "../shared/api/index.ts";
 import { App } from "./app.tsx";
+import "./routes/budget.lazy.tsx";
+import "./routes/inbox.lazy.tsx";
+import "./routes/transactions.lazy.tsx";
 
 function memoryStorage() {
   const items = new Map<string, string>();
