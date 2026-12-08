@@ -6,8 +6,6 @@ import { expect, test, vi } from "vitest";
 import {
   AccountSchema,
   CategorySchema,
-  IsoDateSchema,
-  TodayProvider,
   TransactionSchema,
   createBudgetCollections,
   createSheetConnection,
@@ -75,27 +73,17 @@ const sample = {
   ],
 };
 
-test("clicking a monthly plan row opens the budget view filtered to that type", async () => {
+test("the root path opens the budget view", async () => {
   const collections = createBudgetCollections({
     storage: memoryStorage(),
     storageKeyPrefix: crypto.randomUUID(),
   });
   await seedSampleDataIfEmpty(collections, sample);
-  render(
-    <TodayProvider value={IsoDateSchema.parse("2026-12-07")}>
-      <App collections={collections} history={historyAt("/")} />
-    </TodayProvider>,
-  );
-  const user = userEvent.setup();
-
-  await user.click(await screen.findByRole("button", { name: "Variable consumption" }));
+  const history = historyAt("/");
+  render(<App collections={collections} history={history} />);
 
   expect(await screen.findByRole("heading", { name: "Budget" })).toBeDefined();
-  expect(
-    screen.getByRole("button", { name: "Clear filter: Variable consumption only" }),
-  ).toBeDefined();
-  expect(screen.getByText("Dagligvarer")).toBeDefined();
-  expect(screen.queryByText("Løn")).toBeNull();
+  expect(history.location.pathname).toBe("/budget");
 });
 
 test("clicking a description in a category's transactions searches the Transactions view for it", async () => {

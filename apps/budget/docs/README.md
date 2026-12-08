@@ -13,7 +13,7 @@ Household budget app. Start it with `moon run budget:dev`. `prototype.html` is t
 
 ## Routing
 
-TanStack Router, code-based, in `src/app/router.tsx`. Each view is a route (`/`, `/budget`, `/transactions`, `/inbox`); the open category dialog is the `category` search param and the budget type filter is `type`, Transactions and To categorize take `q` (search) and `date`, so they survive reload and Back undoes them. Pages stay router-agnostic: route components in `src/app/routes/*.lazy.tsx` read the URL and pass values and callbacks as props. Each route component is its own chunk, and `AppShell` preloads all of them after the first render so navigation never waits on a download.
+TanStack Router, code-based, in `src/app/router.tsx`. Each view is a route (`/budget`, `/transactions`, `/inbox`; `/` redirects to `/budget`); the open category dialog is the `category` search param and the budget type filter is `type`, Transactions and To categorize take `q` (search) and `date`, so they survive reload and Back undoes them. Pages stay router-agnostic: route components in `src/app/routes/*.lazy.tsx` read the URL and pass values and callbacks as props. Each route component is its own chunk, and `AppShell` preloads all of them after the first render so navigation never waits on a download.
 
 ## Transaction table
 
@@ -25,4 +25,4 @@ Every mutation goes through `runUndoable` (`src/shared/lib/undo.ts`): it applies
 
 ## Hotkeys
 
-1–4 switch views, J/K step to the next/previous category in the category dialog, P cycles the scope (Joint (all), the default, then Martin and Vibeke, who each count half of every joint transaction, budget and account), `/` focuses search on Transactions, Z undoes the last change.
+1–3 switch views, J/K step to the next/previous category in the category dialog, P cycles the scope (Joint (all), the default, then Martin and Vibeke, who each count half of every joint transaction, budget and account), `/` focuses search on Transactions, Z undoes the last change.

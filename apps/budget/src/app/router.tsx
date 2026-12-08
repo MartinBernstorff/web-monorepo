@@ -3,6 +3,7 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  redirect,
 } from "@tanstack/react-router";
 import type { RouterHistory } from "@tanstack/react-router";
 import { z } from "zod";
@@ -34,11 +35,13 @@ const transactionSearch = z.object({
 
 const categorySearch = z.object({ category: CategoryIdSchema.optional() });
 
-const dashboardRoute = createRoute({
+const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  validateSearch: categorySearch,
-}).lazy(async () => (await import("./routes/dashboard.lazy.tsx")).Route);
+  beforeLoad: () => {
+    throw redirect({ to: "/budget", replace: true });
+  },
+});
 
 const budgetRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -61,7 +64,7 @@ const inboxRoute = createRoute({
 }).lazy(async () => (await import("./routes/inbox.lazy.tsx")).Route);
 
 const routeTree = rootRoute.addChildren([
-  dashboardRoute,
+  indexRoute,
   budgetRoute,
   transactionsRoute,
   inboxRoute,
