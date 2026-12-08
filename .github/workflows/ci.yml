@@ -33,6 +33,11 @@ jobs:
           auto-install: true
 
       - run: moon ci
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          VITE_GOOGLE_SPREADSHEET_ID: ${{ vars.VITE_GOOGLE_SPREADSHEET_ID }}
+          # Only main deploys; pull requests (including Renovate's) never see the token.
+          CLOUDFLARE_API_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.CLOUDFLARE_API_TOKEN || '' }}
 
       - name: Collect/retrospect on results
         uses: appthrust/moon-ci-retrospect@631a1e667f96e8ca893eab69f03e425f7fbfdc2b # v2.1.0

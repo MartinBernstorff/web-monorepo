@@ -2,6 +2,10 @@
 
 Household budget app. Start it with `moon run budget:dev`. `prototype.html` is the HTML prototype it is built from.
 
+## Deploy
+
+Served as static assets by a Cloudflare Worker (`wrangler.jsonc`); there is no backend. `moon ci` runs `budget:deploy` when the app is affected: pull requests run `wrangler deploy --dry-run`, pushes to `main` deploy for real using the repository secret `CLOUDFLARE_API_TOKEN`. Vite bakes `VITE_GOOGLE_CLIENT_ID` and `VITE_GOOGLE_SPREADSHEET_ID` in at build time, so CI reads them from repository variables, not from the Worker. To deploy by hand, run `pnpm exec wrangler login` in `apps/budget`, then `moon run budget:deploy`.
+
 ## Data
 
 - Domain schemas (zod, branded) live in `src/entities/budget/model/schemas.ts`.

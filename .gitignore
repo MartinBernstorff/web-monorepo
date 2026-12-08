@@ -23,6 +23,9 @@ coverage
 *.sw?
 .claude/
 
+# wrangler
+.wrangler
+
 # moon
 .moon/cache
 .moon/docker
