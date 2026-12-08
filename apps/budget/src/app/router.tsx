@@ -7,9 +7,10 @@ import {
 } from "@tanstack/react-router";
 import type { RouterHistory } from "@tanstack/react-router";
 
-import { BudgetableTypeSchema, CategoryIdSchema } from "../entities/budget/index.ts";
+import { CategoryIdSchema } from "../entities/budget/index.ts";
 import type { SheetSync } from "../entities/budget/index.ts";
 import { TransactionViewSchema } from "../features/transaction-table/index.ts";
+import { BudgetViewSchema } from "../pages/budget/index.ts";
 import { AppShell } from "./app-shell.tsx";
 
 const rootRoute = createRootRouteWithContext<{ sync: SheetSync | undefined }>()({
@@ -25,8 +26,6 @@ const rootRoute = createRootRouteWithContext<{ sync: SheetSync | undefined }>()(
 
 const transactionSearch = TransactionViewSchema;
 
-const categorySearch = TransactionViewSchema.extend({ category: CategoryIdSchema.optional() });
-
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
@@ -38,8 +37,9 @@ const indexRoute = createRoute({
 const budgetRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/budget",
-  validateSearch: categorySearch.extend({
-    type: BudgetableTypeSchema.optional(),
+  validateSearch: BudgetViewSchema.extend({
+    category: CategoryIdSchema.optional(),
+    detail: TransactionViewSchema.optional(),
   }),
 }).lazy(async () => (await import("./routes/budget.lazy.tsx")).Route);
 

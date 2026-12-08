@@ -1,27 +1,8 @@
 import { useFormatForDisplay, useHotkey } from "@tanstack/react-hotkeys";
 import type { HotkeyChord } from "@tanstack/react-hotkeys";
-import {
-  columnFacetingFeature,
-  columnFilteringFeature,
-  createColumnHelper,
-  createFacetedRowModel,
-  createFacetedUniqueValues,
-  createFilteredRowModel,
-  createSortedRowModel,
-  flexRender,
-  functionalUpdate,
-  rowSelectionFeature,
-  rowSortingFeature,
-  tableFeatures,
-  useTable,
-} from "@tanstack/react-table";
-import type { ColumnDef, Header, Row } from "@tanstack/react-table";
-import { useVirtualizer } from "@tanstack/react-virtual";
-import type { Virtualizer } from "@tanstack/react-virtual";
-import { Button, HotkeyButton, Input, Kbd, cn, formatDkk, useIsMobile } from "@web-monorepo/ui-lib";
-import { ArrowDown, ArrowUp, ArrowUpDown, X } from "lucide-react";
-import { createContext, use, useRef, useState } from "react";
-import type { ReactNode, RefObject } from "react";
+import { functionalUpdate, useTable } from "@tanstack/react-table";
+import { Kbd, cn, formatDkk, useIsMobile, Input } from "@web-monorepo/ui-lib";
+import { createContext, use, useRef } from "react";
 
 import {
   CategorySelect,
@@ -38,6 +19,23 @@ import {
 } from "../../../entities/budget/index.ts";
 import type { Account, AccountId, Category, Transaction } from "../../../entities/budget/index.ts";
 import { formatIsoDate } from "../../../shared/lib/date.ts";
+import {
+  DataTable,
+  DataTableToolbar,
+  OptionsFilter,
+  compareText,
+  dataTableColumnHelper,
+  dataTableFeatures,
+  summarizeNames,
+  useSearchText,
+} from "../../../shared/ui/data-table/index.ts";
+import type {
+  ColumnFilter,
+  ColumnLayout,
+  DataTableColumn,
+  DataTableRow,
+  FilterOption,
+} from "../../../shared/ui/data-table/index.ts";
 import {
   AmountFilterSchema,
   CategoryFilterValueSchema,
@@ -57,27 +55,15 @@ import type {
   DateRange,
   TransactionView,
 } from "../model/view.ts";
-import {
-  AmountRangeFilter,
-  ColumnFilterButton,
-  DateRangeFilter,
-  OptionsFilter,
-} from "./column-filters.tsx";
-import type { FilterOption } from "./column-filters.tsx";
+import { AmountRangeFilter, DateRangeFilter } from "./column-filters.tsx";
 
-const ESTIMATED_ROW_HEIGHT = 37;
-const OVERSCAN_ROWS = 10;
-const SEARCH_HOTKEY = "/";
 const BULK_MOVE_HOTKEY = "M";
-const CLEAR_FILTERS_HOTKEY = "X";
-const NEXT_SORT_HOTKEY = "S";
-const REVERSE_SORT_HOTKEY = "Shift+S";
-const FILTER_HOTKEYS: Partial<Record<string, HotkeyChord>> = {
+const FILTER_HOTKEYS = {
   date: "Shift+D",
   account: "Shift+A",
   amount: "Shift+M",
   category: "Shift+C",
-};
+} as const satisfies Record<string, HotkeyChord>;
 
 export type TransactionRow = {
   transaction: Transaction;
@@ -94,136 +80,24 @@ export type TransactionViewChange = (
 
 const ShowTransactionsContext = createContext<(filter: TransactionFilter) => void>(() => {});
 
-function neverDimmed() {
-  return false;
-}
-
 const LINK_CLASS = "cursor-pointer text-left underline-offset-4 hover:underline";
 
-const features = tableFeatures({
-  rowSelectionFeature,
-  rowSortingFeature,
-  sortedRowModel: createSortedRowModel(),
-  columnFilteringFeature,
-  filteredRowModel: createFilteredRowModel(),
-  columnFacetingFeature,
-  facetedRowModel: createFacetedRowModel(),
-  facetedUniqueValues: createFacetedUniqueValues(),
-});
-type Features = typeof features;
-export type TableRow<TRow extends TransactionRow> = Row<Features, TRow>;
+export type TableRow<TRow extends TransactionRow> = DataTableRow<TRow>;
 
 export function transactionColumnHelper<TRow extends TransactionRow>() {
-  return createColumnHelper<Features, TRow>();
+  return dataTableColumnHelper<TRow>();
 }
 
-const COLUMN_CLASSES: Partial<Record<string, string>> = {
-  select: "w-8",
-  date: "w-32 whitespace-nowrap text-muted-foreground",
-  description: "w-64",
-  account: "w-52 truncate whitespace-nowrap text-muted-foreground",
-  amount: "w-32 text-right whitespace-nowrap",
-  suggestion: "w-56",
-  category: "w-56",
-  note: "w-48",
+const COLUMN_LAYOUT: Partial<Record<string, ColumnLayout>> = {
+  select: { className: "w-8" },
+  date: { className: "w-32 whitespace-nowrap text-muted-foreground" },
+  description: { className: "w-64" },
+  account: { className: "w-52 truncate whitespace-nowrap text-muted-foreground" },
+  amount: { className: "w-32 whitespace-nowrap", alignEnd: true },
+  suggestion: { className: "w-56" },
+  category: { className: "w-56" },
+  note: { className: "w-48" },
 };
-
-type BodyVirtualizer = Virtualizer<HTMLTableSectionElement, HTMLTableRowElement>;
-
-function observeViewportRect(
-  _: BodyVirtualizer,
-  onRect: (rect: { width: number; height: number }) => void,
-) {
-  const update = () => {
-    onRect({ width: window.innerWidth, height: window.innerHeight });
-  };
-  update();
-  window.addEventListener("resize", update, { passive: true });
-  return () => {
-    window.removeEventListener("resize", update);
-  };
-}
-
-function observeViewportOffset(
-  instance: BodyVirtualizer,
-  onOffset: (offset: number, isScrolling: boolean) => void,
-) {
-  const update = () => {
-    const top = instance.scrollElement?.getBoundingClientRect().top ?? 0;
-    onOffset(Math.max(0, -top), false);
-  };
-  update();
-  document.addEventListener("scroll", update, { capture: true, passive: true });
-  window.addEventListener("resize", update, { passive: true });
-  return () => {
-    document.removeEventListener("scroll", update, { capture: true });
-    window.removeEventListener("resize", update);
-  };
-}
-
-function noScroll() {}
-
-function VirtualRows<TRow extends TransactionRow>({
-  rows,
-  columnCount,
-  isDimmed,
-}: {
-  rows: readonly TableRow<TRow>[];
-  columnCount: number;
-  isDimmed: (row: TRow) => boolean;
-}) {
-  const bodyRef = useRef<HTMLTableSectionElement>(null);
-  // oxlint-disable-next-line react/incompatible-library
-  const virtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => bodyRef.current,
-    estimateSize: () => ESTIMATED_ROW_HEIGHT,
-    overscan: OVERSCAN_ROWS,
-    getItemKey: (index) => rows[index]?.id ?? index,
-    observeElementRect: observeViewportRect,
-    observeElementOffset: observeViewportOffset,
-    scrollToFn: noScroll,
-  });
-  const items = virtualizer.getVirtualItems();
-  const paddingTop = items[0]?.start ?? 0;
-  const paddingBottom = virtualizer.getTotalSize() - (items.at(-1)?.end ?? 0);
-  return (
-    <tbody ref={bodyRef}>
-      {paddingTop > 0 ? (
-        <tr aria-hidden="true" style={{ height: paddingTop }}>
-          <td colSpan={columnCount} aria-hidden="true" />
-        </tr>
-      ) : undefined}
-      {items.flatMap((item) => {
-        const row = rows[item.index];
-        return row === undefined
-          ? []
-          : [
-              <tr
-                key={row.id}
-                ref={virtualizer.measureElement}
-                data-index={item.index}
-                className={cn(
-                  "border-b border-border/50 last:border-0",
-                  isDimmed(row.original) && "text-muted-foreground",
-                )}
-              >
-                {row.getAllCells().map((cell) => (
-                  <td key={cell.id} className={cn("px-2 py-1", COLUMN_CLASSES[cell.column.id])}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </td>
-                ))}
-              </tr>,
-            ];
-      })}
-      {paddingBottom > 0 ? (
-        <tr aria-hidden="true" style={{ height: paddingBottom }}>
-          <td colSpan={columnCount} aria-hidden="true" />
-        </tr>
-      ) : undefined}
-    </tbody>
-  );
-}
 
 function CategoryCell<TRow extends TransactionRow>({ row }: { row: TableRow<TRow> }) {
   const collections = useBudgetCollections();
@@ -305,10 +179,6 @@ function DescriptionCell<TRow extends TransactionRow>({ row }: { row: TableRow<T
   );
 }
 
-function compareText(a: string, b: string) {
-  return a.localeCompare(b, "da-DK");
-}
-
 function compareNotes(a: string, b: string) {
   if (a === "" || b === "") {
     return Number(a === "") - Number(b === "");
@@ -321,49 +191,6 @@ function compareCategories(a: Category | undefined, b: Category | undefined) {
     return Number(a === undefined) - Number(b === undefined);
   }
   return compareText(a.name, b.name);
-}
-
-function SortButton<TRow extends TransactionRow>({
-  header,
-  sorted,
-}: {
-  header: Header<Features, TRow, unknown>;
-  sorted: false | "asc" | "desc";
-}) {
-  const label = flexRender(header.column.columnDef.header, header.getContext());
-  if (!header.column.getCanSort()) {
-    return label;
-  }
-  const Icon = sorted === "asc" ? ArrowUp : sorted === "desc" ? ArrowDown : ArrowUpDown;
-  return (
-    <button
-      type="button"
-      className={cn(
-        "inline-flex cursor-pointer items-center gap-1 hover:text-foreground",
-        header.column.id === "amount" && "flex-row-reverse",
-        sorted !== false && "text-foreground",
-      )}
-      onClick={header.column.getToggleSortingHandler()}
-    >
-      {label}
-      <Icon aria-hidden="true" className={cn("size-3", sorted === false && "opacity-40")} />
-    </button>
-  );
-}
-
-function ariaSort(sorted: false | "asc" | "desc") {
-  if (sorted === false) {
-    return;
-  }
-  return sorted === "asc" ? "ascending" : "descending";
-}
-
-function cycle<T>(values: readonly T[], current: T) {
-  return values[(values.indexOf(current) + 1) % values.length] ?? current;
-}
-
-function summarizeNames(names: readonly string[]) {
-  return names.length <= 2 ? names.join(", ") : `${names[0] ?? ""} +${names.length - 1}`;
 }
 
 function summarizeDates({ from, to }: DateRange) {
@@ -392,7 +219,7 @@ function summarizeAmount({ dir, min, max }: AmountFilter) {
 }
 
 export function transactionColumns<TRow extends TransactionRow>(
-  beforeCategory: readonly ColumnDef<Features, TRow, unknown>[] = [],
+  beforeCategory: readonly DataTableColumn<TRow>[] = [],
 ) {
   const helper = transactionColumnHelper<TRow>();
   return helper.columns([
@@ -481,10 +308,10 @@ export function TransactionTable<TRow extends TransactionRow>({
   view,
   onViewChange,
   onShowTransactions,
-  isDimmed = neverDimmed,
+  isDimmed,
 }: {
   rows: readonly TRow[];
-  columns: readonly ColumnDef<Features, TRow, unknown>[];
+  columns: readonly DataTableColumn<TRow>[];
   emptyText: string;
   view: TransactionView;
   onViewChange: TransactionViewChange;
@@ -493,30 +320,21 @@ export function TransactionTable<TRow extends TransactionRow>({
 }) {
   const collections = useBudgetCollections();
   const categories = useCategories();
-  const [search, setSearch] = useState(view.q ?? SearchQuerySchema.parse(""));
-  const [syncedSearch, setSyncedSearch] = useState(view.q);
-  if (view.q !== syncedSearch) {
-    setSyncedSearch(view.q);
-    setSearch(view.q ?? SearchQuerySchema.parse(""));
-  }
-  const searchRef = useRef<HTMLInputElement>(null);
+  const [search, setSearch] = useSearchText(view.q);
   const bulkMoveRef = useRef<HTMLInputElement>(null);
   const dateFromRef = useRef<HTMLInputElement>(null);
+  const today = useToday();
   const isMobile = useIsMobile();
   const formatForDisplay = useFormatForDisplay();
 
-  useHotkey(SEARCH_HOTKEY, () => {
-    searchRef.current?.focus();
-  });
-
   const shownRows = rows.filter(({ transaction, account, category }) =>
-    transactionMatchesSearch(transaction, { account, category }, search),
+    transactionMatchesSearch(transaction, { account, category }, SearchQuerySchema.parse(search)),
   );
 
   const columnFilters = viewToColumnFilters(view);
   const sorting = viewToSorting(view);
   const table = useTable({
-    features,
+    features: dataTableFeatures,
     columns,
     data: shownRows,
     getRowId: (row) => row.transaction.id,
@@ -536,16 +354,6 @@ export function TransactionTable<TRow extends TransactionRow>({
   const selectedCategoryIds = new Set(selectedRows.map((transaction) => transaction.categoryId));
   const sharedCategoryId =
     selectedCategoryIds.size === 1 ? (selectedRows[0]?.categoryId ?? null) : null;
-
-  const sortableColumns = table.getAllLeafColumns().filter((column) => column.getCanSort());
-  const sortedColumn = sortableColumns.find((column) => column.getIsSorted() !== false);
-  useHotkey(NEXT_SORT_HOTKEY, () => {
-    const next = cycle(sortableColumns, sortedColumn ?? sortableColumns[0]);
-    next?.toggleSorting(next.getFirstSortDir() === "desc");
-  });
-  useHotkey(REVERSE_SORT_HOTKEY, () => {
-    sortedColumn?.toggleSorting(sortedColumn.getIsSorted() === "asc");
-  });
 
   useHotkey(
     BULK_MOVE_HOTKEY,
@@ -588,7 +396,6 @@ export function TransactionTable<TRow extends TransactionRow>({
   ];
   const categoryName = new Map(categoryOptions.map((option) => [option.value, option.label]));
 
-  const today = useToday();
   const dateRange = DateRangeSchema.parse(view);
   const amountFilter = AmountFilterSchema.parse(view);
   const setView = (patch: TransactionView) => {
@@ -598,7 +405,11 @@ export function TransactionTable<TRow extends TransactionRow>({
   const activeFilters = [
     dateRange.from === undefined && dateRange.to === undefined
       ? undefined
-      : { id: "date", label: summarizeDates(dateRange), clear: { from: undefined, to: undefined } },
+      : {
+          id: "date",
+          label: summarizeDates(dateRange),
+          clear: { from: undefined, to: undefined } as const,
+        },
     view.accounts === undefined
       ? undefined
       : {
@@ -627,18 +438,10 @@ export function TransactionTable<TRow extends TransactionRow>({
   const dates = rows.map(({ transaction }) => transaction.date).toSorted();
   const dateBounds = { from: dates[0], to: dates.at(-1) };
 
-  const filterEditors: Partial<
-    Record<
-      string,
-      {
-        isActive: boolean;
-        editor: ReactNode;
-        initialFocus?: RefObject<HTMLElement | null>;
-        popupClassName?: string;
-      }
-    >
-  > = {
+  const filters: Partial<Record<string, ColumnFilter>> = {
     date: {
+      label: "Date",
+      hotkey: FILTER_HOTKEYS.date,
       isActive: activeFilters.some((filter) => filter.id === "date"),
       editor: (
         <DateRangeFilter
@@ -653,6 +456,8 @@ export function TransactionTable<TRow extends TransactionRow>({
       popupClassName: "w-80",
     },
     account: {
+      label: "Account",
+      hotkey: FILTER_HOTKEYS.account,
       isActive: view.accounts !== undefined,
       editor: (
         <OptionsFilter
@@ -665,10 +470,14 @@ export function TransactionTable<TRow extends TransactionRow>({
       ),
     },
     amount: {
+      label: "Amount",
+      hotkey: FILTER_HOTKEYS.amount,
       isActive: activeFilters.some((filter) => filter.id === "amount"),
       editor: <AmountRangeFilter value={amountFilter} onChange={setView} />,
     },
     category: {
+      label: "Category",
+      hotkey: FILTER_HOTKEYS.category,
       isActive: view.categories !== undefined,
       editor: (
         <OptionsFilter
@@ -684,56 +493,26 @@ export function TransactionTable<TRow extends TransactionRow>({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="relative flex w-72 items-center">
-            <span className="sr-only">Search transactions</span>
-            <Input
-              ref={searchRef}
-              type="search"
-              placeholder="Search description, category or account…"
-              aria-keyshortcuts={SEARCH_HOTKEY}
-              value={search}
-              onChange={(event) => {
-                const next = SearchQuerySchema.parse(event.currentTarget.value);
-                const q = next.trim() === "" ? undefined : next;
-                setSearch(next);
-                onViewChange({ ...view, q }, { replace: true });
-              }}
-            />
-            {isMobile ? undefined : (
-              <Kbd aria-hidden="true" className="pointer-events-none absolute right-2">
-                {SEARCH_HOTKEY}
-              </Kbd>
-            )}
-          </label>
-          {activeFilters.map((filter) => (
-            <Button
-              key={filter.id}
-              size="sm"
-              variant="outline"
-              aria-label={`Clear filter: ${filter.label}`}
-              onClick={() => {
-                setView(filter.clear);
-              }}
-            >
-              {filter.label}
-              <X aria-hidden="true" />
-            </Button>
-          ))}
-          {activeFilters.length === 0 ? undefined : (
-            <HotkeyButton
-              hotkey={CLEAR_FILTERS_HOTKEY}
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                onViewChange(clearFilters(view));
-              }}
-            >
-              Clear filters
-            </HotkeyButton>
-          )}
-        </div>
+      <DataTableToolbar
+        searchLabel="Search transactions"
+        searchPlaceholder="Search description, category or account…"
+        search={search}
+        onSearchChange={(text) => {
+          const q = SearchQuerySchema.parse(text);
+          setSearch(q);
+          onViewChange({ ...view, q: q.trim() === "" ? undefined : q }, { replace: true });
+        }}
+        activeFilters={activeFilters.map((filter) => ({
+          id: filter.id,
+          label: filter.label,
+          onClear: () => {
+            setView(filter.clear);
+          },
+        }))}
+        onClearFilters={() => {
+          onViewChange(clearFilters(view));
+        }}
+      >
         <div
           className={cn(
             "flex items-center gap-2 text-sm",
@@ -759,72 +538,18 @@ export function TransactionTable<TRow extends TransactionRow>({
             <Kbd aria-hidden="true">{formatForDisplay(BULK_MOVE_HOTKEY)}</Kbd>
           )}
         </div>
-      </div>
+      </DataTableToolbar>
 
-      <div className="overflow-x-auto rounded-xl border bg-card p-2">
-        <ShowTransactionsContext value={onShowTransactions}>
-          {shownRows.length === 0 && activeFilters.length === 0 ? (
-            <p className="p-4 text-sm text-muted-foreground">{emptyText}</p>
-          ) : (
-            <table className="w-full table-fixed border-collapse text-sm tabular-nums">
-              <thead>
-                {table.getHeaderGroups().map((headerGroup) => (
-                  <tr
-                    key={headerGroup.id}
-                    className="border-b text-left text-xs text-muted-foreground"
-                  >
-                    {headerGroup.headers.map((header) => {
-                      const filter = filterEditors[header.column.id];
-                      const hotkey = FILTER_HOTKEYS[header.column.id];
-                      return (
-                        <th
-                          key={header.id}
-                          aria-sort={ariaSort(header.column.getIsSorted())}
-                          className={cn(
-                            "px-2 py-1.5 font-medium",
-                            COLUMN_CLASSES[header.column.id],
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              "inline-flex items-center gap-1",
-                              header.column.id === "amount" && "flex-row-reverse",
-                            )}
-                          >
-                            <SortButton header={header} sorted={header.column.getIsSorted()} />
-                            {filter === undefined || hotkey === undefined ? undefined : (
-                              <ColumnFilterButton
-                                label={header.column.id}
-                                hotkey={hotkey}
-                                isActive={filter.isActive}
-                                initialFocus={filter.initialFocus}
-                                popupClassName={filter.popupClassName}
-                              >
-                                {filter.editor}
-                              </ColumnFilterButton>
-                            )}
-                          </span>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </thead>
-              {visibleRows.length === 0 ? (
-                <tbody>
-                  <tr>
-                    <td colSpan={columns.length} className="p-4 text-muted-foreground">
-                      No transactions match the filters.
-                    </td>
-                  </tr>
-                </tbody>
-              ) : (
-                <VirtualRows rows={visibleRows} columnCount={columns.length} isDimmed={isDimmed} />
-              )}
-            </table>
-          )}
-        </ShowTransactionsContext>
-      </div>
+      <ShowTransactionsContext value={onShowTransactions}>
+        <DataTable
+          table={table}
+          columnLayout={COLUMN_LAYOUT}
+          filters={filters}
+          emptyText={emptyText}
+          noMatchText="No transactions match the filters."
+          isDimmed={isDimmed}
+        />
+      </ShowTransactionsContext>
       <p className="text-xs text-muted-foreground">
         {visibleRows.length === shownRows.length
           ? `${shownRows.length} transactions`
