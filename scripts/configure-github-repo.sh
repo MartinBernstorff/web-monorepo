@@ -8,8 +8,6 @@
 # - Delete head branches on merge.
 # - Auto-merge enabled (renovate relies on it).
 # - main requires the CI job "checks" (.github/workflows/ci.yml) to pass, branch up to date.
-#
-# Note: branch protection on a private repo needs a paid GitHub plan.
 set -euo pipefail
 
 repo="${1:-MartinBernstorff/web-monorepo}"
