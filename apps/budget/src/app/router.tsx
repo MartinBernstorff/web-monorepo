@@ -6,15 +6,10 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import type { RouterHistory } from "@tanstack/react-router";
-import { z } from "zod";
 
-import {
-  BudgetableTypeSchema,
-  CategoryIdSchema,
-  IsoDateSchema,
-  SearchQuerySchema,
-} from "../entities/budget/index.ts";
+import { BudgetableTypeSchema, CategoryIdSchema } from "../entities/budget/index.ts";
 import type { SheetSync } from "../entities/budget/index.ts";
+import { TransactionViewSchema } from "../features/transaction-table/index.ts";
 import { AppShell } from "./app-shell.tsx";
 
 const rootRoute = createRootRouteWithContext<{ sync: SheetSync | undefined }>()({
@@ -28,12 +23,9 @@ const rootRoute = createRootRouteWithContext<{ sync: SheetSync | undefined }>()(
   },
 });
 
-const transactionSearch = z.object({
-  q: SearchQuerySchema.optional(),
-  date: IsoDateSchema.optional(),
-});
+const transactionSearch = TransactionViewSchema;
 
-const categorySearch = z.object({ category: CategoryIdSchema.optional() });
+const categorySearch = TransactionViewSchema.extend({ category: CategoryIdSchema.optional() });
 
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,

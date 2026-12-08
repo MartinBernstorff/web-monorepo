@@ -1,32 +1,50 @@
-import { amountInScope, useAccounts, useTransactions } from "../../../entities/budget/index.ts";
-import type { IsoDate, Scope, SearchQuery } from "../../../entities/budget/index.ts";
+import {
+  amountInScope,
+  useAccounts,
+  useCategories,
+  useTransactions,
+} from "../../../entities/budget/index.ts";
+import type { Scope } from "../../../entities/budget/index.ts";
 import { TransactionTable, transactionColumns } from "../../../features/transaction-table/index.ts";
 import type {
-  TransactionFilter,
   TransactionRow,
+  TransactionView,
+  TransactionViewChange,
 } from "../../../features/transaction-table/index.ts";
 
 const columns = transactionColumns<TransactionRow>();
 
 export function TransactionsPage({
   scope,
-  initialSearch,
-  date,
-  onShowTransactions,
+  view,
+  onViewChange,
 }: {
   scope: Scope;
-  initialSearch: SearchQuery | undefined;
-  date: IsoDate | undefined;
-  onShowTransactions: (filter: TransactionFilter) => void;
+  view: TransactionView;
+  onViewChange: TransactionViewChange;
 }) {
   const accounts = useAccounts();
   const transactions = useTransactions();
 
+  const categories = useCategories();
   const accountById = new Map(accounts.map((account) => [account.id, account]));
+  const categoryById = new Map(categories.map((category) => [category.id, category]));
   const rows = transactions.flatMap((transaction) => {
     const account = accountById.get(transaction.accountId);
     const amount = amountInScope(transaction, scope);
-    return account === undefined || amount === undefined ? [] : [{ transaction, account, amount }];
+    return account === undefined || amount === undefined
+      ? []
+      : [
+          {
+            transaction,
+            account,
+            category:
+              transaction.categoryId === null
+                ? undefined
+                : categoryById.get(transaction.categoryId),
+            amount,
+          },
+        ];
   });
 
   return (
@@ -35,9 +53,11 @@ export function TransactionsPage({
         rows={rows}
         columns={columns}
         emptyText="No transactions."
-        initialSearch={initialSearch}
-        date={date}
-        onShowTransactions={onShowTransactions}
+        view={view}
+        onViewChange={onViewChange}
+        onShowTransactions={(patch) => {
+          onViewChange({ ...view, ...patch });
+        }}
       />
     </div>
   );

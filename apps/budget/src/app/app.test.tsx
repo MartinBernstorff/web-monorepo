@@ -129,7 +129,7 @@ test("clicking a date in a category's transactions shows Transactions for that d
   });
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(history.location.search).toContain("2026-12-01");
-  await user.click(screen.getByRole("button", { name: /^Clear filter: on/u }));
+  await user.click(screen.getByRole("button", { name: /^Clear filter: on/iu }));
   await waitFor(() => {
     expect(history.location.search).not.toContain("2026-12-01");
   });

@@ -57,6 +57,8 @@ import type {
 import { TransactionTable, transactionColumns } from "../../../features/transaction-table/index.ts";
 import type {
   TransactionFilter,
+  TransactionView,
+  TransactionViewChange,
   TransactionRow,
 } from "../../../features/transaction-table/index.ts";
 import { formatIsoDate } from "../../../shared/lib/date.ts";
@@ -90,6 +92,8 @@ export function CategoryDetailDialog({
   onOpenCategory,
   onClose,
   onShowTransactions,
+  tableView,
+  onTableViewChange,
 }: {
   categoryId: CategoryId | undefined;
   categoryOrder: readonly CategoryId[];
@@ -97,6 +101,8 @@ export function CategoryDetailDialog({
   onOpenCategory: (categoryId: CategoryId) => void;
   onClose: () => void;
   onShowTransactions: (filter: TransactionFilter) => void;
+  tableView: TransactionView;
+  onTableViewChange: TransactionViewChange;
 }) {
   const category = useCategories().find((candidate) => candidate.id === categoryId);
   const [shownCategory, setShownCategory] = useState(category);
@@ -128,6 +134,8 @@ export function CategoryDetailDialog({
               onOpenCategory={onOpenCategory}
               onClose={onClose}
               onShowTransactions={onShowTransactions}
+              tableView={tableView}
+              onTableViewChange={onTableViewChange}
             />
           </HotkeysProvider>
         )}
@@ -149,6 +157,8 @@ function CategoryDetail({
   onOpenCategory,
   onClose,
   onShowTransactions,
+  tableView,
+  onTableViewChange,
 }: {
   category: Category;
   scope: Scope;
@@ -157,6 +167,8 @@ function CategoryDetail({
   onOpenCategory: (categoryId: CategoryId) => void;
   onClose: () => void;
   onShowTransactions: (filter: TransactionFilter) => void;
+  tableView: TransactionView;
+  onTableViewChange: TransactionViewChange;
 }) {
   const collections = useBudgetCollections();
   const accounts = useAccounts();
@@ -203,7 +215,9 @@ function CategoryDetail({
   const tableRows = visibleRows.flatMap((transaction) => {
     const account = accountById.get(transaction.accountId);
     const amount = amountInScope(transaction, scope);
-    return account === undefined || amount === undefined ? [] : [{ transaction, account, amount }];
+    return account === undefined || amount === undefined
+      ? []
+      : [{ transaction, account, category, amount }];
   });
 
   const totalBudget = budgetFor(category, scope);
@@ -502,6 +516,8 @@ function CategoryDetail({
             rows={tableRows}
             columns={columns}
             emptyText="No transactions."
+            view={tableView}
+            onViewChange={onTableViewChange}
             onShowTransactions={onShowTransactions}
             isDimmed={(row) => range === undefined && row.transaction.date <= horizonFrom}
           />
