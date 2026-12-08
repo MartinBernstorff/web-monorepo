@@ -1,9 +1,4 @@
-import {
-  SCOPE_NOTES,
-  amountInScope,
-  useAccounts,
-  useTransactions,
-} from "../../../entities/budget/index.ts";
+import { amountInScope, useAccounts, useTransactions } from "../../../entities/budget/index.ts";
 import type { IsoDate, Scope, SearchQuery } from "../../../entities/budget/index.ts";
 import { TransactionTable, transactionColumns } from "../../../features/transaction-table/index.ts";
 import type {
@@ -36,12 +31,6 @@ export function TransactionsPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Transactions</h1>
-        <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-          {SCOPE_NOTES[scope]} Change a category inline; ownership comes from the account.
-        </p>
-      </header>
       <TransactionTable
         rows={rows}
         columns={columns}

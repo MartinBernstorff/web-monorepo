@@ -82,8 +82,9 @@ test("the root path opens the budget view", async () => {
   const history = historyAt("/");
   render(<App collections={collections} history={history} />);
 
-  expect(await screen.findByRole("heading", { name: "Budget" })).toBeDefined();
-  expect(history.location.pathname).toBe("/budget");
+  await waitFor(() => {
+    expect(history.location.pathname).toBe("/budget");
+  });
 });
 
 test("clicking a description in a category's transactions searches the Transactions view for it", async () => {
@@ -92,18 +93,19 @@ test("clicking a description in a category's transactions searches the Transacti
     storageKeyPrefix: crypto.randomUUID(),
   });
   await seedSampleDataIfEmpty(collections, sample);
-  render(<App collections={collections} history={historyAt("/budget")} />);
+  const history = historyAt("/budget");
+  render(<App collections={collections} history={history} />);
   const user = userEvent.setup();
 
   await user.click(await screen.findByRole("button", { name: "Dagligvarer" }));
   await user.click(await screen.findByRole("button", { name: "Netto" }));
 
-  expect(await screen.findByRole("heading", { name: "Transactions" })).toBeDefined();
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(screen.getByRole("searchbox", { name: "Search transactions" })).toHaveProperty(
+  expect(await screen.findByRole("searchbox", { name: "Search transactions" })).toHaveProperty(
     "value",
     "Netto",
   );
+  expect(history.location.pathname).toBe("/transactions");
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 test("clicking a date in a category's transactions shows Transactions for that day", async () => {
@@ -119,7 +121,9 @@ test("clicking a date in a category's transactions shows Transactions for that d
   const dialog = await screen.findByRole("dialog", { name: "Dagligvarer" });
   await user.click(within(dialog).getByTitle(/^Show all transactions on/u));
 
-  expect(await screen.findByRole("heading", { name: "Transactions" })).toBeDefined();
+  await waitFor(() => {
+    expect(history.location.pathname).toBe("/transactions");
+  });
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(history.location.search).toContain("2026-12-01");
   await user.click(screen.getByRole("button", { name: /^Clear filter: on/u }));
@@ -157,7 +161,6 @@ test("clicking a description in To categorize filters To categorize to it", asyn
 
   await user.click(await screen.findByRole("button", { name: "Wolt" }));
 
-  expect(await screen.findByRole("heading", { name: "To categorize" })).toBeDefined();
   await waitFor(() => {
     expect(screen.queryByRole("button", { name: "Rema" })).toBeNull();
   });
