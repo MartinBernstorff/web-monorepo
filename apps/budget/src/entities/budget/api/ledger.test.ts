@@ -67,6 +67,7 @@ describe("transactionsFromLedgers", () => {
         counterpartAccountId: null,
         shares: { martin: 90, joint: 90 },
         ledgerRows: [{ tab: "Ledger", row: 2 }],
+        note: "",
       }),
     ]);
   });
@@ -185,15 +186,19 @@ describe("transactionsFromLedgers", () => {
     ).toThrow("Beløb for mig");
   });
 
-  test("a row in both ledgers is one transaction with both people's shares", () => {
+  test("a row in both ledgers is one transaction with both people's shares and the first note", () => {
     const result = transactionsFromLedgers({
-      ledgers: [martinLedger([row(TZATZIKI, "-90")]), vibekeLedger([row(TZATZIKI, "-90")])],
+      ledgers: [
+        martinLedger([row(TZATZIKI, "-90")]),
+        vibekeLedger([[...TZATZIKI, "", "", " Birthday ", "-90"]]),
+      ],
       categories: CATEGORIES,
     });
 
     expect(result.transactions).toHaveLength(1);
     const [transaction] = result.transactions;
     expect(transaction?.shares).toEqual({ martin: 90, vibeke: 90 });
+    expect(transaction?.note).toBe("Birthday");
     expect(transaction?.ledgerRows).toEqual([
       { tab: "Ledger", row: 2 },
       { tab: "vledger", row: 2 },

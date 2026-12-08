@@ -27,8 +27,10 @@ import {
   CategorySelect,
   OwnerTag,
   SearchQuerySchema,
+  TransactionNoteSchema,
   groupByParent,
   recategorizeTransactions,
+  setTransactionNote,
   transactionMatchesSearch,
   useBudgetCollections,
   useCategories,
@@ -117,10 +119,12 @@ export function transactionColumnHelper<TRow extends TransactionRow>() {
 const COLUMN_CLASSES: Partial<Record<string, string>> = {
   select: "w-8",
   date: "w-32 whitespace-nowrap text-muted-foreground",
+  description: "w-64",
   account: "w-52 truncate whitespace-nowrap text-muted-foreground",
   amount: "w-32 text-right whitespace-nowrap",
-  category: "w-56",
   suggestion: "w-56",
+  category: "w-56",
+  note: "w-48",
 };
 
 type BodyVirtualizer = Virtualizer<HTMLTableSectionElement, HTMLTableRowElement>;
@@ -239,6 +243,33 @@ function CategoryCell<TRow extends TransactionRow>({ row }: { row: TableRow<TRow
   );
 }
 
+function NoteCell<TRow extends TransactionRow>({ row }: { row: TableRow<TRow> }) {
+  const collections = useBudgetCollections();
+  const { transaction } = row.original;
+  return (
+    <Input
+      key={transaction.note}
+      size="sm"
+      aria-label={`Note for ${transaction.description}`}
+      placeholder="Add note"
+      title={transaction.note}
+      defaultValue={transaction.note}
+      onBlur={(event) => {
+        setTransactionNote({
+          collections,
+          transaction,
+          note: TransactionNoteSchema.parse(event.currentTarget.value),
+        });
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
+
 function DateCell<TRow extends TransactionRow>({ row }: { row: TableRow<TRow> }) {
   const onShowTransactions = use(ShowTransactionsContext);
   const { date } = row.original.transaction;
@@ -275,6 +306,13 @@ function DescriptionCell<TRow extends TransactionRow>({ row }: { row: TableRow<T
 
 function compareText(a: string, b: string) {
   return a.localeCompare(b, "da-DK");
+}
+
+function compareNotes(a: string, b: string) {
+  if (a === "" || b === "") {
+    return Number(a === "") - Number(b === "");
+  }
+  return compareText(a, b);
 }
 
 function compareCategories(a: Category | undefined, b: Category | undefined) {
@@ -352,7 +390,9 @@ function summarizeAmount({ dir, min, max }: AmountFilter) {
   return [direction, summarizeRange(min, max)].filter((part) => part !== undefined).join(", ");
 }
 
-export function transactionColumns<TRow extends TransactionRow>() {
+export function transactionColumns<TRow extends TransactionRow>(
+  beforeCategory: readonly ColumnDef<Features, TRow, unknown>[] = [],
+) {
   const helper = transactionColumnHelper<TRow>();
   return helper.columns([
     helper.display({
@@ -415,6 +455,7 @@ export function transactionColumns<TRow extends TransactionRow>() {
       filterFn: (row, _columnId, filter: unknown) =>
         matchesAmount(row.original.amount, AmountFilterSchema.parse(filter)),
     }),
+    ...beforeCategory,
     helper.accessor((row) => row.transaction.categoryId ?? UNCATEGORIZED, {
       id: "category",
       header: "Category",
@@ -422,6 +463,12 @@ export function transactionColumns<TRow extends TransactionRow>() {
       sortFn: (a, b) => compareCategories(a.original.category, b.original.category),
       filterFn: (row, columnId, categoryIds: unknown) =>
         Array.isArray(categoryIds) && categoryIds.includes(row.getValue(columnId)),
+    }),
+    helper.accessor((row) => row.transaction.note, {
+      id: "note",
+      header: "Note",
+      cell: NoteCell,
+      sortFn: (a, b) => compareNotes(a.original.transaction.note, b.original.transaction.note),
     }),
   ]);
 }

@@ -49,8 +49,7 @@ function SuggestionCell({ row }: { row: TableRow<InboxRow> }) {
 }
 
 const helper = transactionColumnHelper<InboxRow>();
-const columns = helper.columns([
-  ...transactionColumns<InboxRow>(),
+const columns = transactionColumns<InboxRow>([
   helper.display({
     id: "suggestion",
     header: () => <span className="sr-only">Suggestion</span>,

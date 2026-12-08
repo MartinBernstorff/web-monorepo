@@ -62,4 +62,5 @@ test("the default sort, newest first, is left out of the URL", () => {
   expect(sortingToView([{ id: "date", desc: true }], {}).sort).toBeUndefined();
   expect(sortingToView([{ id: "amount", desc: false }], {}).sort).toBe("amount");
   expect(viewToSorting({ sort: "-category" })).toEqual([{ id: "category", desc: true }]);
+  expect(sortingToView([{ id: "note", desc: false }], {}).sort).toBe("note");
 });
