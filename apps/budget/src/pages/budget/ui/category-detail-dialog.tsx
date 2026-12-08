@@ -118,7 +118,7 @@ export function CategoryDetailDialog({
         }
       }}
     >
-      <DialogPopup showCloseButton={false} className="max-w-4xl">
+      <DialogPopup showCloseButton={false} className="max-w-6xl">
         {shownCategory === undefined ? undefined : (
           <HotkeysProvider
             scope="category-detail"

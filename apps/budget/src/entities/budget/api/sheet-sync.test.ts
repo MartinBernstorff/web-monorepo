@@ -6,7 +6,7 @@ import {
   createFakeSheetsClient,
 } from "../../../shared/api/index.ts";
 import type { SheetRow } from "../../../shared/api/index.ts";
-import { AccountSchema, CategorySchema } from "../model/schemas.ts";
+import { AccountSchema, CategorySchema, NO_NOTE, TransactionNoteSchema } from "../model/schemas.ts";
 import { createBudgetCollections } from "./collections.ts";
 import { LEDGER_HEADERS, SheetChangedError } from "./ledger.ts";
 import type { LedgerTab } from "./ledger.ts";
@@ -317,15 +317,22 @@ async function ledgerSetup() {
   return { ...context, result };
 }
 
-function tzatzikiId(collections: ReturnType<typeof setup>["collections"]) {
+function transactionId(collections: ReturnType<typeof setup>["collections"], description: string) {
   const transaction = [...collections.transactions.values()].find(
-    (candidate) => candidate.description === "Tzatziki Aps",
+    (candidate) => candidate.description === description,
   );
   if (transaction === undefined) {
-    throw new Error("Tzatziki row was not synced");
+    throw new Error(`${description} row was not synced`);
   }
   return transaction.id;
 }
+
+const tzatzikiId = (collections: ReturnType<typeof setup>["collections"]) =>
+  transactionId(collections, "Tzatziki Aps");
+
+const HEADERS_WITHOUT_NOTE = LEDGER_HEADERS.map((header) =>
+  header === "Note" ? "Comment" : header,
+);
 
 const dagligvarerId = CategorySchema.shape.id.parse("dagligvarer");
 
@@ -384,6 +391,47 @@ describe("ledger tabs", () => {
       .when("settled");
 
     expect(sheetRows(fake, "Ledger")[1]?.[4]).toBe("");
+  });
+
+  test("notes are read from and written to the Note cell of each ledger row", async () => {
+    const { fake, collections } = await ledgerSetup();
+    const id = tzatzikiId(collections);
+    expect(collections.transactions.get(id)?.note).toBe("note");
+
+    await collections.transactions
+      .update(id, (draft) => {
+        draft.note = TransactionNoteSchema.parse("Birthday");
+      })
+      .when("settled");
+    expect(sheetRows(fake, "Ledger")[1]).toEqual(TZATZIKI.with(7, "Birthday"));
+    expect(sheetRows(fake, "vledger")[2]).toEqual(TZATZIKI.with(7, "Birthday"));
+
+    await collections.transactions
+      .update(id, (draft) => {
+        draft.note = NO_NOTE;
+      })
+      .when("settled");
+    expect(sheetRows(fake, "Ledger")[1]).toEqual(TZATZIKI.with(7, ""));
+  });
+
+  test("a note on a ledger tab without a Note column rolls back and writes nothing", async () => {
+    const { fake, collections, onWriteError } = setup({
+      tabs: {
+        [MONTHLY_TAB_TITLE]: MONTHLY_ROWS,
+        Ledger: [HEADERS_WITHOUT_NOTE, BOG],
+      },
+    });
+    await syncWithSheet(collections, fake.client, [LEDGER_TABS[0]]);
+    const id = transactionId(collections, "Bog");
+
+    const update = collections.transactions.update(id, (draft) => {
+      draft.note = TransactionNoteSchema.parse("Birthday");
+    });
+
+    await expect(update.when("settled")).rejects.toThrow("no Note column");
+    expect(collections.transactions.get(id)?.note).toBe("");
+    expect(sheetRows(fake, "Ledger")[1]).toEqual(BOG);
+    expect(onWriteError).toHaveBeenCalledOnce();
   });
 
   test("a row that moved in the sheet since the last sync rolls back and writes nothing", async () => {

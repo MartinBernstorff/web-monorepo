@@ -16,6 +16,7 @@ import type {
   Owner,
   Person,
   Transaction,
+  TransactionNote,
 } from "../model/schemas.ts";
 import type { BudgetCollections } from "./collections.ts";
 
@@ -83,6 +84,32 @@ export function recategorizeTransactions({
     collection: collections.transactions,
     changes,
     message: `${rows} moved to ${category?.name ?? "Uncategorized"}`,
+  });
+}
+
+function noteChangeMessage(before: TransactionNote, after: TransactionNote) {
+  if (before === "") {
+    return "Note added";
+  }
+  return after === "" ? "Note removed" : "Note updated";
+}
+
+export function setTransactionNote({
+  collections,
+  transaction,
+  note,
+}: {
+  collections: BudgetCollections;
+  transaction: Transaction;
+  note: TransactionNote;
+}) {
+  runUndoableRowChanges({
+    collection: collections.transactions,
+    changes:
+      transaction.note === note
+        ? []
+        : [{ key: transaction.id, before: { note: transaction.note }, after: { note } }],
+    message: `${transaction.description} · ${noteChangeMessage(transaction.note, note)}`,
   });
 }
 
