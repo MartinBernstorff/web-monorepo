@@ -4,7 +4,6 @@ import {
   budgetFor,
   groupByParent,
   isBudgetable,
-  peopleInScope,
   scopeWeights,
 } from "../../../entities/budget/index.ts";
 import type {
@@ -50,7 +49,6 @@ export function buildBudgetGroups({
   varianceFilter: VarianceFilter;
   sort: BudgetSort;
 }) {
-  const people = peopleInScope(scope);
   const weights = scopeWeights(scope);
   const rows = categories
     .filter((category) => isBudgetable(category))
@@ -72,32 +70,18 @@ export function buildBudgetGroups({
     if (sort === "variance") {
       groupRows.sort((a, b) => b.badness - a.badness);
     }
-    const sum = (value: (row: (typeof groupRows)[number]) => number) =>
-      groupRows.reduce((total, row) => total + value(row), 0);
     return {
       parent,
       rows: groupRows,
       isIncome: groupRows.every((row) => row.category.type === "income"),
-      budgetsByPerson: people.map((person) => ({
-        person,
-        budget: sum((row) => row.category.budgets[person]),
-      })),
-      budget: sum((row) => row.budget),
-      actual: sum((row) => row.actual),
-      badness: sum((row) => row.badness),
+      badness: groupRows.reduce((total, row) => total + row.badness, 0),
     };
   });
   if (sort === "variance") {
     groups.sort((a, b) => Number(b.isIncome) - Number(a.isIncome) || b.badness - a.badness);
   }
-
-  const maxAbsDiff = Math.max(
-    1,
-    ...rows.map((row) => Math.abs(row.actual - row.budget)),
-    ...groups.map((group) => Math.abs(group.actual - group.budget)),
-  );
-  return { groups, maxAbsDiff };
+  return groups;
 }
 
-export type BudgetGroup = ReturnType<typeof buildBudgetGroups>["groups"][number];
+export type BudgetGroup = ReturnType<typeof buildBudgetGroups>[number];
 export type BudgetRow = BudgetGroup["rows"][number];

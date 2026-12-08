@@ -22,7 +22,6 @@ import {
   HorizonSchema,
   OWNER_LABELS,
   OwnerTag,
-  VarianceBar,
   VarianceText,
   budgetFlows,
   jointTransferAmounts,
@@ -125,7 +124,7 @@ export function BudgetPage({
   const people = peopleInScope(scope);
   const jointTransfers = jointTransferAmounts(useJointTransfers());
   const planned = budgetFlows({ categories, scope, jointTransfers });
-  const { groups, maxAbsDiff } = buildBudgetGroups({
+  const groups = buildBudgetGroups({
     categories,
     transactions,
     scope,
@@ -223,7 +222,7 @@ export function BudgetPage({
       </div>
 
       <div className="overflow-x-auto rounded-xl border bg-card p-2">
-        <table className="w-full border-collapse text-sm tabular-nums">
+        <table className="w-full border-collapse text-sm whitespace-nowrap tabular-nums">
           <thead>
             <tr className="border-b text-left text-xs text-muted-foreground">
               <th className="px-1 py-1.5 font-medium">Category</th>
@@ -237,15 +236,13 @@ export function BudgetPage({
               ))}
               <th className="px-1 py-1.5 text-right font-medium">Total / mth</th>
               <th className="px-1 py-1.5 text-right font-medium">Actual / mth</th>
-              <th colSpan={2} className="px-1 py-1.5 font-medium">
-                vs. budget
-              </th>
+              <th className="px-1 py-1.5 font-medium">vs. budget</th>
             </tr>
           </thead>
           <tbody>
             {groups.length === 0 ? (
               <tr>
-                <td colSpan={7 + people.length} className="p-4 text-muted-foreground">
+                <td colSpan={6 + people.length} className="p-4 text-muted-foreground">
                   No categories match.
                 </td>
               </tr>
@@ -254,7 +251,7 @@ export function BudgetPage({
                 <BudgetGroupRows
                   key={group.parent}
                   group={group}
-                  maxAbsDiff={maxAbsDiff}
+                  people={people}
                   isCollapsed={collapsed.has(group.parent)}
                   onToggle={() => {
                     toggleGroup(group.parent);
@@ -322,7 +319,7 @@ function SummaryOperator({ children }: { children: ReactNode }) {
 
 function BudgetGroupRows({
   group,
-  maxAbsDiff,
+  people,
   isCollapsed,
   onToggle,
   onOpenCategory,
@@ -331,7 +328,7 @@ function BudgetGroupRows({
   onHorizonChange,
 }: {
   group: BudgetGroup;
-  maxAbsDiff: number;
+  people: readonly Person[];
   isCollapsed: boolean;
   onToggle: () => void;
   onOpenCategory: (categoryId: CategoryId) => void;
@@ -339,11 +336,10 @@ function BudgetGroupRows({
   onTypeChange: (category: Category, type: BudgetableType) => void;
   onHorizonChange: (category: Category, horizon: Horizon) => void;
 }) {
-  const groupDiff = group.actual - group.budget;
   return (
     <>
       <tr className="border-b bg-muted/40 font-medium">
-        <td className="px-1 py-1.5" colSpan={3}>
+        <td className="px-1 py-1.5" colSpan={6 + people.length}>
           <button
             type="button"
             aria-expanded={!isCollapsed}
@@ -362,19 +358,6 @@ function BudgetGroupRows({
             {group.parent}
             <span className="font-normal text-muted-foreground">· {group.rows.length}</span>
           </button>
-        </td>
-        {group.budgetsByPerson.map(({ person, budget }) => (
-          <td key={person} className="px-1 py-1.5 text-right font-normal text-muted-foreground">
-            {formatDkk(budget)}
-          </td>
-        ))}
-        <td className="px-1 py-1.5 text-right">{formatDkk(group.budget)}</td>
-        <td className="px-1 py-1.5 text-right">{formatDkk(group.actual)}</td>
-        <td className="px-1 py-1.5">
-          <VarianceBar diff={groupDiff} badness={group.badness} maxAbs={maxAbsDiff} />
-        </td>
-        <td className="px-1 py-1.5">
-          <VarianceText diff={groupDiff} badness={group.badness} compact />
         </td>
       </tr>
       {isCollapsed
@@ -424,7 +407,7 @@ function BudgetGroupRows({
                   }}
                 />
               </td>
-              {group.budgetsByPerson.map(({ person }) => (
+              {people.map((person) => (
                 <td key={person} className="px-1 py-1 text-right">
                   <MoneyField
                     size="sm"
@@ -441,9 +424,6 @@ function BudgetGroupRows({
               ))}
               <td className="px-1 py-1 text-right">{formatDkk(budget)}</td>
               <td className="px-1 py-1 text-right">{formatDkk(actual)}</td>
-              <td className="px-1 py-1">
-                <VarianceBar diff={actual - budget} badness={badness} maxAbs={maxAbsDiff} />
-              </td>
               <td className="px-1 py-1">
                 <VarianceText diff={actual - budget} badness={badness} compact />
               </td>
