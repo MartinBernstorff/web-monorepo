@@ -23,6 +23,10 @@ TanStack Router, code-based, in `src/app/router.tsx`. Each view is a route (`/bu
 
 Transactions, To categorize and the category dialog share `src/features/transaction-table`. Clicking a description or date filters by it: in place on Transactions and To categorize, and in the dialog by opening Transactions.
 
+## Tests
+
+`vitest.setup.ts` raises Testing Library's `findBy*`/`waitFor` timeout to 5 s. Routes are lazy, so the first test that renders one waits for Vite to transform the route modules; on CI's shared runners that takes over the 1 s default.
+
 ## Undo
 
 Every mutation goes through `runUndoable` (`src/shared/lib/undo.ts`): it applies the change and shows a toast whose Undo button (hotkey Z) reverts it. Row edits use `runUndoableRowChanges` with `RowChange` before/after patches.
