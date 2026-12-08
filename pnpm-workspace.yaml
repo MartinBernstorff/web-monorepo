@@ -5,5 +5,6 @@ minimumReleaseAgeExclude:
   - "@tanstack/hotkeys@0.45.0"
   - "@tanstack/react-hotkeys@0.33.0"
 allowBuilds:
+  "@astryxdesign/core": false
   esbuild: false
   workerd: false
