@@ -10,7 +10,11 @@ import {
 } from "../model/schemas.ts";
 import type { Account, Category, JointTransfer, Transaction } from "../model/schemas.ts";
 import { createSampleData } from "./sample-data.ts";
-import { ledgerWriteHandlers, sheetWriteHandlers } from "./sheet-writes.ts";
+import {
+  ledgerWriteHandlers,
+  renameCategoriesInLedgers,
+  sheetWriteHandlers,
+} from "./sheet-writes.ts";
 import type { SheetConnection } from "./sheet-writes.ts";
 import { accountsTable, categoriesTable, jointTransfersTable } from "./sheet-tables.ts";
 
@@ -26,11 +30,28 @@ export function createBudgetCollections({
       storage,
       schema: CategorySchema,
       getKey: (category) => category.id,
-      ...sheetWriteHandlers(sheet, categoriesTable),
+      ...sheetWriteHandlers(
+        sheet,
+        categoriesTable,
+        renameCategoriesInLedgers((id): Transaction[] =>
+          [...transactions.values()].filter((transaction) => transaction.categoryId === id),
+        ),
+      ),
+    }),
+  );
+  const transactions = createCollection(
+    localStorageCollectionOptions({
+      id: `${storageKeyPrefix}:ledger-transactions`,
+      storageKey: `${storageKeyPrefix}:ledger-transactions`,
+      storage,
+      schema: TransactionSchema,
+      getKey: (transaction) => transaction.id,
+      ...ledgerWriteHandlers(sheet, (id) => categories.get(id)?.name),
     }),
   );
   return {
     categories,
+    transactions,
     accounts: createCollection(
       localStorageCollectionOptions({
         id: `${storageKeyPrefix}:accounts`,
@@ -39,16 +60,6 @@ export function createBudgetCollections({
         schema: AccountSchema,
         getKey: (account) => account.id,
         ...sheetWriteHandlers(sheet, accountsTable),
-      }),
-    ),
-    transactions: createCollection(
-      localStorageCollectionOptions({
-        id: `${storageKeyPrefix}:ledger-transactions`,
-        storageKey: `${storageKeyPrefix}:ledger-transactions`,
-        storage,
-        schema: TransactionSchema,
-        getKey: (transaction) => transaction.id,
-        ...ledgerWriteHandlers(sheet, (id) => categories.get(id)?.name),
       }),
     ),
     jointTransfers: createCollection(

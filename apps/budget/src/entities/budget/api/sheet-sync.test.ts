@@ -131,6 +131,24 @@ describe("syncWithSheet", () => {
     expect(cachedCategories(storage)).toContain("internet");
     expect(cachedCategories(storage)).not.toContain("dagligvarer");
   });
+  test("a categories tab from before archiving gets the archived header", async () => {
+    const { fake, collections } = setup({
+      tabs: {
+        [categoriesTable.title]: [
+          categoriesTable.headers.slice(0, -1),
+          ["husleje", "Husleje", "Hjemshusleje", "fixed", "1m", 5000, 0, 0, 0],
+        ],
+      },
+    });
+
+    await syncWithSheet(collections, fake.client, []);
+
+    expect(fake.rows(categoriesTable.title)?.[0]).toEqual(categoriesTable.headers);
+    expect(collections.categories.get(CategorySchema.shape.id.parse("husleje"))?.archived).toBe(
+      false,
+    );
+  });
+
   test("a duplicated key keeps the first row and counts the rest as skipped", async () => {
     const { fake, collections } = setup({
       tabs: {
@@ -256,6 +274,26 @@ describe("writes", () => {
     expect(onWriteError).toHaveBeenCalledOnce();
   });
 
+  test("moving several categories to another group is one read and one write", async () => {
+    const { fake, collections } = await syncedSetup();
+    const callsBefore = fake.control.calls;
+
+    await collections.categories
+      .update([...collections.categories.keys()], (drafts) => {
+        drafts.forEach((draft) => {
+          draft.parent = CategorySchema.shape.parent.parse("Hjem");
+        });
+      })
+      .when("settled");
+
+    expect(fake.control.calls - callsBefore).toBe(2);
+    expect(
+      sheetRows(fake, categoriesTable.title)
+        .slice(1)
+        .map((cells) => cells[2]),
+    ).toEqual(["Hjem", "Hjem"]);
+  });
+
   test("inserts append rows and deletes remove them", async () => {
     const { fake, collections } = await syncedSetup();
     const account = AccountSchema.parse({
@@ -379,6 +417,24 @@ describe("ledger tabs", () => {
     expect(sheetRows(fake, "Ledger")[1]).toEqual(TZATZIKI.with(4, "Dagligvarer"));
     expect(sheetRows(fake, "Ledger")[2]).toEqual(untouchedRow);
     expect(sheetRows(fake, "vledger")[2]).toEqual(TZATZIKI.with(4, "Dagligvarer"));
+  });
+
+  test("renaming a category rewrites its name in every ledger row that uses it", async () => {
+    const { fake, collections } = await ledgerSetup();
+    const restaurantId = CategorySchema.shape.id.parse("restaurant/eat-out");
+
+    await collections.categories
+      .update(restaurantId, (draft) => {
+        draft.name = CategorySchema.shape.name.parse("Restaurant");
+      })
+      .when("settled");
+
+    expect(sheetRows(fake, "Ledger")[1]).toEqual(TZATZIKI.with(4, "Restaurant"));
+    expect(sheetRows(fake, "vledger")[2]).toEqual(TZATZIKI.with(4, "Restaurant"));
+    expect(sheetRows(fake, categoriesTable.title)[3]?.[1]).toBe("Restaurant");
+    const resynced = await syncWithSheet(collections, fake.client, LEDGER_TABS);
+    expect(collections.transactions.get(tzatzikiId(collections))?.categoryId).toBe(restaurantId);
+    expect(resynced.unknownCategories).toHaveLength(1);
   });
 
   test("uncategorizing blanks the Category cell", async () => {

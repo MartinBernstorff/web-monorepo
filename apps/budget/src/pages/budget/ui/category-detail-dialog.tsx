@@ -7,6 +7,7 @@ import {
   DialogDescription,
   DialogPopup,
   DialogTitle,
+  DestructiveActionButton,
   HotkeyButton,
   Kbd,
   MoneyField,
@@ -23,6 +24,7 @@ import {
   BUDGETABLE_TYPES,
   BudgetableTypeSchema,
   CATEGORY_TYPE_LABELS,
+  CategoryNameSchema,
   DkkSchema,
   HORIZONS,
   HorizonSchema,
@@ -36,6 +38,14 @@ import {
   badness,
   budgetFor,
   amountInScope,
+  categoryNameProblem,
+  categoryUsage,
+  deleteCategory,
+  groupNames,
+  renameCategory,
+  resolveGroup,
+  setCategoryArchived,
+  setCategoryParent,
   peopleInScope,
   scopeWeights,
   setCategoryBudget,
@@ -66,10 +76,15 @@ import { isInRange, monthlyHistory, roundBudget } from "../model/history.ts";
 import type { MonthRange } from "../model/history.ts";
 import { accountSeries } from "./account-series.ts";
 import { HistoryChart, monthLabel } from "./history-chart.tsx";
+import { InlineTextForm } from "./inline-text-form.tsx";
 
 const CLEAR_FILTERS_HOTKEY = "X";
 const NEXT_CATEGORY_HOTKEY = "J";
 const PREVIOUS_CATEGORY_HOTKEY = "K";
+const RENAME_HOTKEY = "R";
+const CHANGE_GROUP_HOTKEY = "G";
+const ARCHIVE_HOTKEY = "A";
+const DELETE_HOTKEY = "Mod+Backspace";
 
 const USE_AVERAGE_HOTKEYS = {
   martin: "1",
@@ -177,6 +192,12 @@ function CategoryDetail({
   const isMobile = useIsMobile();
   const [range, setRange] = useState<MonthRange>();
   const [accountFilter, setAccountFilter] = useState<ReadonlySet<string>>(new Set());
+  const [editing, setEditing] = useState<"name" | "group">();
+  const categories = useCategories();
+  const usage = categoryUsage(new Set([category.id]), transactions, accounts);
+  const stopEditing = () => {
+    setEditing(undefined);
+  };
 
   const people = peopleInScope(scope);
   const weights = scopeWeights(scope);
@@ -229,10 +250,58 @@ function CategoryDetail({
     <>
       <header className="flex items-start justify-between gap-3 border-b px-6 pt-5 pb-4">
         <div>
-          <DialogDescription>
-            {category.parent} · {SCOPE_LABELS[scope]}
-          </DialogDescription>
-          <DialogTitle className="mt-1 text-2xl">{category.name}</DialogTitle>
+          {editing === "group" ? (
+            <InlineTextForm
+              label="Group"
+              initialValue={category.parent}
+              suggestions={groupNames(categories)}
+              problem={(value) =>
+                resolveGroup(categories, value) === undefined ? "Enter a group." : undefined
+              }
+              submitLabel={(value) => {
+                const group = resolveGroup(categories, value);
+                return group !== undefined && groupNames(categories).includes(group)
+                  ? `Move to ${group}`
+                  : "Move to new group";
+              }}
+              onSubmit={(value) => {
+                const parent = resolveGroup(categories, value);
+                if (parent !== undefined) {
+                  setCategoryParent({ collections, category, parent });
+                }
+                stopEditing();
+              }}
+              onCancel={stopEditing}
+            />
+          ) : (
+            <DialogDescription>
+              {category.parent} · {SCOPE_LABELS[scope]}
+            </DialogDescription>
+          )}
+          {editing === "name" ? (
+            <InlineTextForm
+              label="Name"
+              initialValue={category.name}
+              problem={(value) => categoryNameProblem(categories, value, category.id)}
+              submitLabel={() => "Save name"}
+              onSubmit={(value) => {
+                renameCategory({
+                  collections,
+                  category,
+                  name: CategoryNameSchema.parse(value.trim()),
+                });
+                stopEditing();
+              }}
+              onCancel={stopEditing}
+            />
+          ) : (
+            <DialogTitle className="mt-1 text-2xl">
+              {category.name}
+              {category.archived ? (
+                <span className="text-base font-normal text-muted-foreground">{" · Archived"}</span>
+              ) : undefined}
+            </DialogTitle>
+          )}
           <div className="mt-2 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
             <div className="flex items-center gap-1.5">
               Type
@@ -271,6 +340,62 @@ function CategoryDetail({
               />
             </div>
             <span>Actual is the {horizon.label.toLowerCase()} average per month</span>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <HotkeyButton
+              hotkey={RENAME_HOTKEY}
+              size="xs"
+              variant="outline"
+              disabled={editing !== undefined}
+              onClick={() => {
+                setEditing("name");
+              }}
+            >
+              Rename
+            </HotkeyButton>
+            <HotkeyButton
+              hotkey={CHANGE_GROUP_HOTKEY}
+              size="xs"
+              variant="outline"
+              disabled={editing !== undefined}
+              onClick={() => {
+                setEditing("group");
+              }}
+            >
+              Change group
+            </HotkeyButton>
+            <HotkeyButton
+              hotkey={ARCHIVE_HOTKEY}
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                setCategoryArchived({ collections, category, archived: !category.archived });
+              }}
+            >
+              {category.archived ? "Restore" : "Archive"}
+            </HotkeyButton>
+            <DestructiveActionButton
+              hotkey={DELETE_HOTKEY}
+              size="xs"
+              disabled={usage > 0}
+              confirmTitle={`Delete ${category.name}?`}
+              confirmDescription="Its budgets are removed. No transactions use it."
+              confirmLabel="Delete"
+              onConfirm={() => {
+                onClose();
+                deleteCategory({ collections, category });
+              }}
+            >
+              Delete
+            </DestructiveActionButton>
+            {usage > 0 ? (
+              <span>
+                {usage === 1
+                  ? "1 transaction or account uses"
+                  : `${usage} transactions and accounts use`}{" "}
+                it, so it can only be archived.
+              </span>
+            ) : undefined}
           </div>
         </div>
         <div className="flex items-center gap-2">

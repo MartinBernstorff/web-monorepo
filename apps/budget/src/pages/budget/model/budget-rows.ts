@@ -40,6 +40,7 @@ export function buildBudgetGroups({
   typeFilter,
   varianceFilter,
   sort,
+  showArchived,
 }: {
   categories: readonly Category[];
   transactions: readonly Transaction[];
@@ -48,10 +49,11 @@ export function buildBudgetGroups({
   typeFilter: BudgetableType | undefined;
   varianceFilter: VarianceFilter;
   sort: BudgetSort;
+  showArchived: boolean;
 }) {
   const weights = scopeWeights(scope);
   const rows = categories
-    .filter((category) => isBudgetable(category))
+    .filter((category) => isBudgetable(category) && (showArchived || !category.archived))
     .filter((category) => typeFilter === undefined || category.type === typeFilter)
     .map((category) => {
       const actual = actualFor({ category, transactions, weights, today });
@@ -59,7 +61,11 @@ export function buildBudgetGroups({
       return { category, actual, budget, badness: badness(category.type, actual, budget) };
     })
     .filter(
-      (row) => sort === "sheet" || row.budget !== 0 || Math.abs(row.actual) > VISIBLE_TOLERANCE,
+      (row) =>
+        sort === "sheet" ||
+        row.category.archived ||
+        row.budget !== 0 ||
+        Math.abs(row.actual) > VISIBLE_TOLERANCE,
     )
     .filter((row) => matchesVarianceFilter(row.badness, varianceFilter));
 

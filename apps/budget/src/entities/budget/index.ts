@@ -60,7 +60,16 @@ export {
   scopeWeights,
 } from "./model/scope.ts";
 export type { OwnerWeights } from "./model/scope.ts";
-export { CATEGORY_TYPE_LABELS, HORIZONS, bySheetOrder, groupByParent } from "./model/category.ts";
+export {
+  CATEGORY_TYPE_LABELS,
+  HORIZONS,
+  bySheetOrder,
+  categoryNameProblem,
+  categoryUsage,
+  groupByParent,
+  groupNames,
+  resolveGroup,
+} from "./model/category.ts";
 export {
   BUDGETABLE_TYPES,
   BudgetableTypeSchema,
@@ -95,12 +104,19 @@ export {
 } from "./api/collections.ts";
 export type { BudgetCollections } from "./api/collections.ts";
 export {
+  addCategory,
   commitRowChanges,
+  deleteCategory,
+  deleteGroup,
+  renameCategory,
+  renameGroup,
+  setCategoryArchived,
   recategorizeTransactions,
   runUndoableRowChanges,
   setAccountOwner,
   setCategoryBudget,
   setCategoryHorizon,
+  setCategoryParent,
   setCategoryType,
   setJointTransfers,
   setTransactionNote,

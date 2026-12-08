@@ -19,7 +19,9 @@ export function CategorySelect({
 }) {
   const options: SelectComboboxOption<CategoryValue>[] = [
     { value: UNCATEGORIZED, label: "Uncategorized" },
-    ...groupByParent(categories).flatMap((group) =>
+    ...groupByParent(
+      categories.filter((category) => !category.archived || category.id === value),
+    ).flatMap((group) =>
       group.categories.map((category) => ({
         value: category.id,
         label: category.name,

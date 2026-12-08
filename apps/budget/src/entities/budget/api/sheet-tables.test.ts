@@ -126,8 +126,12 @@ describe("app tables", () => {
       rows: sample.accounts,
       skipped: [],
     });
-    expect(roundTrip(categoriesTable, sample.categories)).toMatchObject({
-      rows: sample.categories,
+    const categories = sample.categories.map((category, index) => ({
+      ...category,
+      archived: index === 0,
+    }));
+    expect(roundTrip(categoriesTable, categories)).toMatchObject({
+      rows: categories,
       skipped: [],
     });
     expect(roundTrip(jointTransfersTable, sample.jointTransfers)).toMatchObject({
@@ -143,6 +147,7 @@ describe("app tables", () => {
     ]);
 
     expect(rows.map((category) => category.budgets)).toEqual([{ martin: 251, vibeke: 350 }]);
+    expect(rows.map((category) => category.archived)).toEqual([false]);
     expect(rows.map((category) => categoriesTable.toCells(category)[7])).toEqual([""]);
   });
 

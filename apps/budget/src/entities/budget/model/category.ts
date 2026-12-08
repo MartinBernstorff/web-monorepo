@@ -1,4 +1,13 @@
-import type { Category, CategoryType, Horizon, ParentGroup } from "./schemas.ts";
+import { ParentGroupSchema } from "./schemas.ts";
+import type {
+  Account,
+  Category,
+  CategoryId,
+  CategoryType,
+  Horizon,
+  ParentGroup,
+  Transaction,
+} from "./schemas.ts";
 
 export const HORIZONS = {
   "1w": { label: "Weekly", months: 12 / 52, days: 7 },
@@ -33,4 +42,51 @@ export function groupByParent(categories: readonly Category[]) {
     }
   }
   return [...groups].map(([parent, members]) => ({ parent, categories: members }));
+}
+
+const comparableName = (name: string) => name.trim().toLowerCase();
+
+export function categoryNameProblem(
+  categories: readonly Pick<Category, "id" | "name">[],
+  name: string,
+  renamingId?: CategoryId,
+) {
+  if (name.trim() === "") {
+    return "Enter a name.";
+  }
+  const taken = categories.find(
+    (category) =>
+      category.id !== renamingId && comparableName(category.name) === comparableName(name),
+  );
+  return taken === undefined ? undefined : `${taken.name} already exists.`;
+}
+
+export function nextSheetOrder(categories: readonly Pick<Category, "sheetOrder">[]) {
+  return Math.max(-1, ...categories.map((category) => category.sheetOrder)) + 1;
+}
+
+export function groupNames(categories: readonly Category[]) {
+  return groupByParent(categories).map((group) => group.parent);
+}
+
+export function resolveGroup(categories: readonly Pick<Category, "parent">[], input: string) {
+  const existing = categories.find(
+    (category) => comparableName(category.parent) === comparableName(input),
+  );
+  return existing?.parent ?? ParentGroupSchema.safeParse(input.trim()).data;
+}
+
+export function categoryUsage(
+  categoryIds: ReadonlySet<CategoryId>,
+  transactions: readonly Pick<Transaction, "categoryId">[],
+  accounts: readonly Pick<Account, "paydownCategoryId">[],
+) {
+  return (
+    transactions.filter(
+      (transaction) => transaction.categoryId !== null && categoryIds.has(transaction.categoryId),
+    ).length +
+    accounts.filter(
+      (account) => account.paydownCategoryId !== null && categoryIds.has(account.paydownCategoryId),
+    ).length
+  );
 }

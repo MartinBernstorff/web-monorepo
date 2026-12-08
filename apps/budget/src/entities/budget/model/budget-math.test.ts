@@ -132,7 +132,7 @@ test.each([
   },
 );
 
-test("budget flows sum the scope's people's budgets per type and skip transfers", () => {
+test("budget flows sum the scope's people's budgets per type and skip transfers and archived categories", () => {
   const categories = [
     category("income", "1m", { martin: 30_000, vibeke: 25_000 }),
     category("fixed", "1m", { martin: 4_500, vibeke: 4_500 }),
@@ -140,6 +140,7 @@ test("budget flows sum the scope's people's budgets per type and skip transfers"
     category("saving", "1m", { martin: 3_000, vibeke: 0 }),
     category("debt", "1m", { martin: 3_500, vibeke: 3_500 }),
     category("transfer", "1m", { martin: 99_999, vibeke: 99_999 }),
+    { ...category("fixed", "1y", { martin: 99_999, vibeke: 99_999 }), archived: true },
   ];
 
   expect(budgetFlows({ categories, scope: "martin" })).toEqual({

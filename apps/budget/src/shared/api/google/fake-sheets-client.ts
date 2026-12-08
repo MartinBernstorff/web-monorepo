@@ -83,6 +83,9 @@ export function createFakeSheetsClient(initialTabs: Record<string, readonly Shee
       }),
     updateRows: (updates) =>
       settle(() => {
+        if (updates.length === 0) {
+          return;
+        }
         beginWrite();
         for (const update of updates) {
           const { tab, startIndex, startColumn } = resolve(update.range);
@@ -98,11 +101,17 @@ export function createFakeSheetsClient(initialTabs: Record<string, readonly Shee
       }),
     appendRows: (range, rows) =>
       settle(() => {
+        if (rows.length === 0) {
+          return;
+        }
         beginWrite();
         resolve(range).tab.rows.push(...rows.map((row) => [...row]));
       }),
     deleteRows: (sheetId, rowIndexes) =>
       settle(() => {
+        if (rowIndexes.length === 0) {
+          return;
+        }
         beginWrite();
         const tab = [...tabs.values()].find((candidate) => candidate.sheetId === sheetId);
         if (tab === undefined) {

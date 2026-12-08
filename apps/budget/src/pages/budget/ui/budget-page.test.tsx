@@ -160,3 +160,50 @@ test("unbudgeted categories without spending are hidden by variance but listed i
 
   expect(screen.getByRole("textbox", { name: "Martin budget for Gaver" })).toBeDefined();
 });
+
+async function openEditGroups(user: ReturnType<typeof userEvent.setup>, group: string) {
+  await user.click(screen.getByRole("button", { name: /^Edit groups/u }));
+  const dialog = await screen.findByRole("dialog", { name: "Edit groups" });
+  await user.click(within(dialog).getByRole("combobox", { name: "Group" }));
+  await user.click(await screen.findByRole("option", { name: group }));
+  return dialog;
+}
+
+test("renaming a group to another group's name merges them, and Undo splits them again", async () => {
+  const { user } = await renderBudgetPage();
+  await user.click(screen.getByRole("button", { name: "Sheet order" }));
+  const dialog = await openEditGroups(user, "Andet");
+
+  const name = within(dialog).getByRole("combobox", { name: "New group name" });
+  await user.clear(name);
+  await user.type(name, "mad");
+  await user.click(within(dialog).getByRole("button", { name: /^Merge into Mad/u }));
+
+  await screen.findByText("Andet merged into Mad");
+  expect(screen.getByRole("button", { name: /^Mad.*3$/u, hidden: true })).toBeDefined();
+  expect(screen.queryByRole("button", { name: /^Andet/u, hidden: true })).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Undo" }));
+  await screen.findByRole("button", { name: /^Andet.*1$/u, hidden: true });
+});
+
+test("only a group whose categories are unused can be deleted", async () => {
+  const { user } = await renderBudgetPage();
+  await user.click(screen.getByRole("button", { name: "Sheet order" }));
+  const dialog = await openEditGroups(user, "Mad");
+  expect(within(dialog).getByRole("button", { name: /^Delete group/u })).toHaveProperty(
+    "disabled",
+    true,
+  );
+
+  await user.click(within(dialog).getByRole("combobox", { name: "Group" }));
+  await user.click(await screen.findByRole("option", { name: "Andet" }));
+  await user.click(within(dialog).getByRole("button", { name: /^Delete group/u }));
+  const confirm = await screen.findByRole("alertdialog");
+  await user.click(within(confirm).getByRole("button", { name: /^Delete/u }));
+
+  await screen.findByText("Deleted Andet");
+  expect(
+    screen.queryByRole("textbox", { name: "Martin budget for Gaver", hidden: true }),
+  ).toBeNull();
+});

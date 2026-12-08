@@ -166,3 +166,110 @@ test("k and j step through the categories in the page's order", async () => {
   await user.keyboard("j");
   await screen.findByRole("dialog", { name: "Dagligvarer" });
 });
+
+async function waitForDetailToClose() {
+  await waitFor(() => {
+    expect(screen.queryByRole("button", { name: "Next category" })).toBeNull();
+  });
+}
+
+async function openTakeawayDetail() {
+  const context = await openGroceriesDetail();
+  await context.user.click(within(context.dialog).getByRole("heading", { name: "Dagligvarer" }));
+  await context.user.keyboard("k");
+  return { ...context, dialog: await screen.findByRole("dialog", { name: "Take-away" }) };
+}
+
+test("renaming checks the name is free, and Undo restores the old name", async () => {
+  const { user, dialog } = await openGroceriesDetail();
+
+  await user.click(within(dialog).getByRole("button", { name: /^Rename/u }));
+  const name = within(dialog).getByRole("textbox", { name: "Name" });
+  await user.clear(name);
+  await user.type(name, "take-AWAY");
+  expect(within(dialog).getByRole("alert").textContent).toBe("Take-away already exists.");
+
+  await user.clear(name);
+  await user.type(name, "Mad{Enter}");
+  await screen.findByText("Dagligvarer renamed to Mad");
+  await screen.findByRole("dialog", { name: "Mad" });
+
+  await user.click(screen.getByRole("button", { name: "Undo" }));
+  await screen.findByRole("dialog", { name: "Dagligvarer" });
+});
+
+test("archiving hides a category from the budget until archived ones are shown, and Restore brings it back", async () => {
+  const { user, dialog } = await openTakeawayDetail();
+
+  await user.click(within(dialog).getByRole("button", { name: /^Archive/u }));
+  await screen.findByText("Take-away archived");
+  await user.click(within(dialog).getByRole("heading", { name: /^Take-away/u }));
+  await user.keyboard("{Escape}");
+  await waitForDetailToClose();
+  expect(screen.queryByRole("button", { name: "Take-away" })).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: /Show archived/u }));
+  await user.click(screen.getByRole("button", { name: "Take-away" }));
+  const archived = await screen.findByRole("dialog", { name: /· Archived/u });
+  await user.click(within(archived).getByRole("button", { name: /^Restore/u }));
+  await screen.findByText("Take-away restored");
+  await user.click(within(archived).getByRole("heading", { name: /^Take-away/u }));
+  await user.keyboard("{Escape}");
+  await waitForDetailToClose();
+  await user.click(screen.getByRole("button", { name: /Hide archived/u }));
+  expect(screen.getByRole("button", { name: "Take-away" })).toBeDefined();
+});
+
+test("only a category no transaction uses can be deleted, and Undo brings it back", async () => {
+  const { user, dialog } = await openGroceriesDetail();
+  expect(within(dialog).getByRole("button", { name: /^Delete/u })).toHaveProperty("disabled", true);
+  expect(within(dialog).getByText(/can only be archived/u)).toBeDefined();
+
+  await user.click(within(dialog).getByRole("heading", { name: "Dagligvarer" }));
+  await user.keyboard("k");
+  const takeaway = await screen.findByRole("dialog", { name: "Take-away" });
+  await user.click(within(takeaway).getByRole("button", { name: /^Delete/u }));
+  const confirm = await screen.findByRole("alertdialog");
+  await user.click(within(confirm).getByRole("button", { name: /^Delete/u }));
+  await screen.findByText("Deleted Take-away");
+  await waitFor(() => {
+    expect(screen.queryByRole("button", { name: "Take-away" })).toBeNull();
+  });
+
+  await user.click(screen.getByRole("button", { name: "Undo" }));
+  await screen.findByRole("button", { name: "Take-away" });
+});
+
+test("an added category opens its details, ready for a budget", async () => {
+  const { user } = await openGroceriesDetail();
+  await user.keyboard("{Escape}");
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  await user.click(screen.getByRole("button", { name: /^Add category/u }));
+  const form = await screen.findByRole("dialog", { name: "Add category" });
+  await user.type(within(form).getByRole("textbox", { name: "Name" }), "Kaffe");
+  await user.type(within(form).getByRole("combobox", { name: "Group" }), "Mad");
+  await user.click(within(form).getByRole("button", { name: /^Add category/u }));
+
+  await screen.findByText("Added Kaffe to Mad");
+  await screen.findByRole("dialog", { name: "Kaffe" });
+});
+
+test("moving a category to another group, and Undo moves it back", async () => {
+  const { user, dialog } = await openGroceriesDetail();
+
+  await user.click(within(dialog).getByRole("button", { name: /^Change group/u }));
+  await user.type(
+    within(dialog).getByRole("combobox", { name: "Group" }),
+    "{Control>}a{/Control}Hverdag",
+  );
+  await user.click(within(dialog).getByRole("button", { name: /^Move to new group/u }));
+
+  await screen.findByText("Dagligvarer moved to Hverdag");
+  expect(within(dialog).getByText(/^Hverdag ·/u)).toBeDefined();
+
+  await user.click(screen.getByRole("button", { name: "Undo" }));
+  await within(dialog).findByText(/^Mad ·/u);
+});

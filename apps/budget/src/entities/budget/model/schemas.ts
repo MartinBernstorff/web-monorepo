@@ -57,6 +57,7 @@ export const CategorySchema = z.object({
   horizon: HorizonSchema,
   budgets: BudgetsByPersonSchema,
   sheetOrder: SheetOrderSchema,
+  archived: z.boolean().default(false),
 });
 export type Category = z.infer<typeof CategorySchema>;
 
