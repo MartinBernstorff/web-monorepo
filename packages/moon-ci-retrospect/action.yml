@@ -1,0 +1,11 @@
+name: Moon CI retrospect
+description: Print each moon task's output in its own log group, failures last, and fail when moon CI failed so GitHub expands this step
+
+inputs:
+  moon-ci-outcome:
+    description: "Outcome of the moon CI step (steps.<id>.outcome)"
+    required: true
+
+runs:
+  using: node24
+  main: main.mjs

@@ -1,0 +1,11 @@
+{
+  "name": "@web-monorepo/moon-ci-retrospect",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {},
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "vitest": "^5.1.2"
+  }
+}
