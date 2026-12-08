@@ -1,7 +1,8 @@
 import { a1Range } from "../../../shared/api/index.ts";
 import type { SheetsClient, SheetTitle } from "../../../shared/api/index.ts";
 import type { CategoryId, Transaction } from "../model/schemas.ts";
-import { ledgerCategoryUpdates } from "./ledger.ts";
+import { ledgerCellUpdates } from "./ledger.ts";
+import type { LedgerCellValues } from "./ledger.ts";
 import type { SheetTable } from "./sheet-tables.ts";
 
 export type SheetConnection = {
@@ -106,17 +107,24 @@ export function ledgerWriteHandlers(
     }) =>
       write(async () => {
         const updates = await Promise.all(
-          transaction.mutations
-            .filter(({ original, modified }) => original.categoryId !== modified.categoryId)
-            .map(({ original, modified }) => {
+          transaction.mutations.map(({ original, modified }) => {
+            const values: LedgerCellValues = {};
+            if (original.categoryId !== modified.categoryId) {
               const name = modified.categoryId === null ? "" : categoryName(modified.categoryId);
               if (name === undefined) {
                 throw new Error("That category no longer exists. Sync first.");
               }
-              return ledgerCategoryUpdates(connection.client, original, name);
-            }),
+              values.category = name;
+            }
+            if (original.note !== modified.note) {
+              values.note = modified.note;
+            }
+            return Object.keys(values).length === 0
+              ? []
+              : ledgerCellUpdates(connection.client, original, values);
+          }),
         );
-        await connection.client.updateRows(updates.flat());
+        await connection.client.updateRows(updates.flat(2));
       }),
   };
 }

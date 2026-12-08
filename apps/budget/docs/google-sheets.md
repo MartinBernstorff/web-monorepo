@@ -47,13 +47,14 @@ The access token lasts about an hour and is kept in `sessionStorage`. After it e
 
 ## Ledger tabs
 
-Each ledger tab has a header row with at least `Konto`, `Date`, `Description`, `Amount`, `Category` and `Beløb for mig`, in any order. A joint ledger may leave out `Beløb for mig`; it is ignored there. Other columns (`Projekt`, `Concat-kat`, `Note`, …) are never read or written.
+Each ledger tab has a header row with at least `Konto`, `Date`, `Description`, `Amount`, `Category` and `Beløb for mig`, in any order. A joint ledger may leave out `Beløb for mig`; it is ignored there. `Note` is optional. Other columns (`Projekt`, `Concat-kat`, …) are never read or written.
 
 - **Konto** is the account. Every Konto value gets a row in `App: Accounts` the first time it is seen, owned by Martin or Vibeke if only their ledger uses it, and by Joint otherwise. Change the owner, kind and balance in the app or in that tab.
 - **Date** may be `dd/mm/yyyy` text or a real date cell. **Amount** and **Beløb for mig** are negative for money spent, as in the bank.
 - **Category** is matched to the app's categories by name, ignoring case. A blank or unknown name shows as uncategorized; the sync status counts the unknown ones, and **Show sync issues** lists each unknown name with its row count, so you can fix their spelling (or add the category).
 - A row that appears in several ledgers with the same Konto, date, description and amount is one transaction. Identical rows within one ledger stay separate.
-- Recategorizing writes only the `Category` cell, in every ledger row the transaction came from. Rows have no ID: the app remembers each row's tab and row number from the last sync and checks that its Konto, date, description and amount are unchanged before writing. If a row moved or changed, nothing is written, the edit is undone and the app asks you to sync first.
+- **Note** is the transaction's note. When the transaction is in several ledgers, the first non-blank note wins.
+- Recategorizing or editing a note writes only the `Category` or `Note` cell, in every ledger row the transaction came from. Editing a note fails if one of those tabs has no `Note` column. Rows have no ID: the app remembers each row's tab and row number from the last sync and checks that its Konto, date, description and amount are unchanged before writing. If a row moved or changed, nothing is written, the edit is undone and the app asks you to sync first.
 
 ### Whose money a view shows
 

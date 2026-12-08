@@ -21,7 +21,7 @@ TanStack Router, code-based, in `src/app/router.tsx`. Each view is a route (`/bu
 
 ## Transaction table
 
-Transactions, To categorize and the category dialog share `src/features/transaction-table`. Each column header sorts on click; the funnel next to Date, Account, Amount and Category opens that column's filter. The table's own column filters (TanStack Table) do the filtering, so each filter's option counts reflect the other active filters. Amount filters on the absolute amount plus a money in/out direction. Description has no column filter; search covers it. Clicking a description or date filters by it: in place on Transactions and To categorize, and in the dialog by opening Transactions.
+Transactions, To categorize and the category dialog share `src/features/transaction-table`. Each column header sorts on click; the funnel next to Date, Account, Amount and Category opens that column's filter. The table's own column filters (TanStack Table) do the filtering, so each filter's option counts reflect the other active filters. Amount filters on the absolute amount plus a money in/out direction. Description has no column filter; search covers it. Clicking a description or date filters by it: in place on Transactions and To categorize, and in the dialog by opening Transactions. Each row's note is edited in place and saved on Enter or blur; clearing it removes the note. Search also matches notes.
 
 ## Tests
 

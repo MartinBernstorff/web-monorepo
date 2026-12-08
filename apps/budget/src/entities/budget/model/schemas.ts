@@ -86,6 +86,10 @@ export type TransactionId = z.infer<typeof TransactionIdSchema>;
 export const TransactionDescriptionSchema = z.string().brand<"TransactionDescription">();
 export type TransactionDescription = z.infer<typeof TransactionDescriptionSchema>;
 
+export const TransactionNoteSchema = z.string().trim().brand<"TransactionNote">();
+export type TransactionNote = z.infer<typeof TransactionNoteSchema>;
+export const NO_NOTE = TransactionNoteSchema.parse("");
+
 export const OwnerSharesSchema = z.partialRecord(OwnerSchema, DkkSchema);
 export type OwnerShares = z.infer<typeof OwnerSharesSchema>;
 
@@ -105,6 +109,7 @@ export const TransactionSchema = z.object({
   counterpartAccountId: AccountIdSchema.nullable(),
   shares: OwnerSharesSchema,
   ledgerRows: z.array(LedgerRowRefSchema).default([]),
+  note: TransactionNoteSchema.default(NO_NOTE),
 });
 export type Transaction = z.infer<typeof TransactionSchema>;
 

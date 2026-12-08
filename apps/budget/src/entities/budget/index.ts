@@ -19,8 +19,10 @@ export {
   SheetOrderSchema,
   TransactionDescriptionSchema,
   TransactionIdSchema,
+  TransactionNoteSchema,
   TransactionSchema,
   PersonSchema,
+  NO_NOTE,
 } from "./model/schemas.ts";
 export type {
   Account,
@@ -42,6 +44,7 @@ export type {
   SheetOrder,
   Transaction,
   TransactionId,
+  TransactionNote,
   Person,
 } from "./model/schemas.ts";
 export {
@@ -100,6 +103,7 @@ export {
   setCategoryHorizon,
   setCategoryType,
   setJointTransfers,
+  setTransactionNote,
 } from "./api/mutations.ts";
 export { TodayProvider, toIsoDate, useToday } from "./api/today.ts";
 export { SAMPLE_TODAY, createSampleData } from "./api/sample-data.ts";

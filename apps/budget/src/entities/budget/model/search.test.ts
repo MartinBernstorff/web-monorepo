@@ -6,13 +6,17 @@ import {
   CategoryNameSchema,
   SearchQuerySchema,
   TransactionDescriptionSchema,
+  TransactionNoteSchema,
 } from "./schemas.ts";
 
 const context = {
   category: { name: CategoryNameSchema.parse("Dagligvarer") },
   account: { name: AccountNameSchema.parse("Fælleskonto") },
 };
-const transaction = { description: TransactionDescriptionSchema.parse("Rema 1000") };
+const transaction = {
+  description: TransactionDescriptionSchema.parse("Rema 1000"),
+  note: TransactionNoteSchema.parse("Birthday cake"),
+};
 
 test.each([
   ["", true],
@@ -22,8 +26,9 @@ test.each([
   ["dagligvarer", true],
   ["fælles", true],
   ["FÆLLES", true],
+  ["birthday", true],
   ["netto", false],
-])("query %j matches description, category or account: %s", (query, matches) => {
+])("query %j matches description, note, category or account: %s", (query, matches) => {
   expect(transactionMatchesSearch(transaction, context, SearchQuerySchema.parse(query))).toBe(
     matches,
   );

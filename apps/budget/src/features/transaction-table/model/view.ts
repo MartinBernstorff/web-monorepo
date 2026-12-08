@@ -9,7 +9,14 @@ import {
 } from "../../../entities/budget/index.ts";
 import type { IsoDate } from "../../../entities/budget/index.ts";
 
-export const SORTABLE_COLUMNS = ["date", "description", "account", "amount", "category"] as const;
+export const SORTABLE_COLUMNS = [
+  "date",
+  "description",
+  "account",
+  "amount",
+  "category",
+  "note",
+] as const;
 const SortableColumnSchema = z.enum(SORTABLE_COLUMNS);
 
 const SortSchema = z.templateLiteral([z.enum(["", "-"]), SortableColumnSchema]);

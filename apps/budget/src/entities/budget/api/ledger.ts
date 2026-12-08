@@ -10,6 +10,7 @@ import {
   SheetRowNumberSchema,
   TransactionDescriptionSchema,
   TransactionIdSchema,
+  TransactionNoteSchema,
   OwnerSchema,
   TransactionSchema,
 } from "../model/schemas.ts";
@@ -73,10 +74,12 @@ const REQUIRED_LEDGER_FIELDS = {
   category: "Category",
 } as const satisfies Record<string, (typeof LEDGER_HEADERS)[number]>;
 const MY_AMOUNT_HEADER = "Beløb for mig";
+const NOTE_HEADER = "Note";
 const HEADER_OF_ROW_FIELD = {
   ...REQUIRED_LEDGER_FIELDS,
   categoryName: REQUIRED_LEDGER_FIELDS.category,
   myAmount: MY_AMOUNT_HEADER,
+  note: NOTE_HEADER,
 } as const;
 const LEDGER_ROW_FIELDS = [
   "konto",
@@ -85,10 +88,12 @@ const LEDGER_ROW_FIELDS = [
   "amount",
   "myAmount",
   "categoryName",
+  "note",
 ] as const satisfies readonly (keyof typeof HEADER_OF_ROW_FIELD)[];
 
 export type LedgerColumns = Record<keyof typeof REQUIRED_LEDGER_FIELDS, number> & {
   myAmount: number | undefined;
+  note: number | undefined;
 };
 
 export class SheetChangedError extends Error {
@@ -105,14 +110,18 @@ export function ledgerColumns(header: readonly string[]): LedgerColumns {
     throw new Error(`A ledger tab is missing the column ${missing.join(", ")}.`);
   }
   const indexOf = (name: string) => trimmed.indexOf(name);
-  const myAmount = indexOf(MY_AMOUNT_HEADER);
+  const optionalIndexOf = (name: string) => {
+    const index = indexOf(name);
+    return index === -1 ? undefined : index;
+  };
   return {
     konto: indexOf(REQUIRED_LEDGER_FIELDS.konto),
     date: indexOf(REQUIRED_LEDGER_FIELDS.date),
     description: indexOf(REQUIRED_LEDGER_FIELDS.description),
     amount: indexOf(REQUIRED_LEDGER_FIELDS.amount),
     category: indexOf(REQUIRED_LEDGER_FIELDS.category),
-    myAmount: myAmount === -1 ? undefined : myAmount,
+    myAmount: optionalIndexOf(MY_AMOUNT_HEADER),
+    note: optionalIndexOf(NOTE_HEADER),
   };
 }
 
@@ -131,6 +140,7 @@ const LedgerRowSchema = z.object({
   amount: SheetAmountSchema,
   myAmount: SheetAmountSchema.nullable(),
   categoryName: z.string().trim(),
+  note: TransactionNoteSchema,
 });
 export type LedgerRow = z.infer<typeof LedgerRowSchema>;
 
@@ -144,6 +154,7 @@ function readLedgerRow(cells: readonly string[], columns: LedgerColumns) {
     amount: cell(columns.amount),
     myAmount: cell(columns.myAmount),
     categoryName: cell(columns.category),
+    note: cell(columns.note),
   };
   const result = LedgerRowSchema.safeParse({
     ...raw,
@@ -256,6 +267,7 @@ export function transactionsFromLedgers({
         rows: (known?.rows ?? 0) + 1,
       });
     }
+    const note = sources.map((source) => source.row.note).find((text) => text !== "");
     return [
       TransactionSchema.parse({
         id: TransactionIdSchema.parse(key),
@@ -267,6 +279,7 @@ export function transactionsFromLedgers({
         counterpartAccountId: null,
         shares,
         ledgerRows: sources.map((source) => source.ref),
+        note,
       }),
     ];
   });
@@ -292,10 +305,12 @@ export function readLedgers(client: SheetsClient, tabs: readonly LedgerTab[]) {
   );
 }
 
-export function ledgerCategoryUpdates(
+export type LedgerCellValues = { category?: string; note?: string };
+
+export function ledgerCellUpdates(
   client: SheetsClient,
   transaction: Transaction,
-  categoryName: string,
+  values: LedgerCellValues,
 ) {
   return Promise.all(
     transaction.ledgerRows.map(async (ref) => {
@@ -308,10 +323,14 @@ export function ledgerCategoryUpdates(
       if (current === undefined || !sameLedgerRow(current, transaction)) {
         throw new SheetChangedError();
       }
-      return {
-        range: a1Range(ref.tab, `${columnLetter(columns.category)}${ref.row}`),
-        rows: [[categoryName]],
-      };
+      if (values.note !== undefined && columns.note === undefined) {
+        throw new Error(`The ledger tab ${ref.tab} has no ${NOTE_HEADER} column. Add one first.`);
+      }
+      const cell = (column: number | undefined, value: string | undefined) =>
+        column === undefined || value === undefined
+          ? []
+          : [{ range: a1Range(ref.tab, `${columnLetter(column)}${ref.row}`), rows: [[value]] }];
+      return [...cell(columns.category, values.category), ...cell(columns.note, values.note)];
     }),
   );
 }
