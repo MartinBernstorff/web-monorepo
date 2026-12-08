@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ActionToastProvider } from "@web-monorepo/ui-lib";
+import { useState } from "react";
 import { expect, test } from "vitest";
 
 import {
@@ -12,6 +13,7 @@ import {
   seedSampleDataIfEmpty,
 } from "../../../entities/budget/index.ts";
 import type { Owner } from "../../../entities/budget/index.ts";
+import type { TransactionView } from "../../../features/transaction-table/index.ts";
 import { TransactionsPage } from "./transactions-page.tsx";
 
 function memoryStorage() {
@@ -58,6 +60,11 @@ const sample = {
   ),
 };
 
+function TransactionsPageWithView() {
+  const [view, setView] = useState<TransactionView>({});
+  return <TransactionsPage scope="martin" view={view} onViewChange={setView} />;
+}
+
 async function renderTransactionsPage() {
   const collections = createBudgetCollections({
     storage: memoryStorage(),
@@ -67,12 +74,7 @@ async function renderTransactionsPage() {
   render(
     <BudgetCollectionsProvider value={collections}>
       <ActionToastProvider>
-        <TransactionsPage
-          scope="martin"
-          initialSearch={undefined}
-          date={undefined}
-          onShowTransactions={() => {}}
-        />
+        <TransactionsPageWithView />
       </ActionToastProvider>
     </BudgetCollectionsProvider>,
   );
@@ -130,4 +132,20 @@ test("moves every selected row to the category picked with M", async () => {
     "Dagligvarer",
   );
   expect(screen.getByText("0 selected · Move to")).toBeDefined();
+});
+
+test("a column filter hides rows, and bulk move skips selected rows it hid", async () => {
+  const { user } = await renderTransactionsPage();
+
+  await user.click(screen.getByRole("checkbox", { name: "Select all matching transactions" }));
+  await user.click(screen.getByRole("button", { name: "Filter by category" }));
+  await user.click(await screen.findByRole("checkbox", { name: /Uncategorized/u }));
+  await user.keyboard("{Escape}");
+
+  expect(screen.queryByRole("combobox", { name: "Category for Wolt" })).toBeNull();
+  expect(screen.getByText("1 of 2 transactions")).toBeDefined();
+
+  await user.keyboard("M");
+  await user.keyboard("daglig{Enter}");
+  await screen.findByText("1 row moved to Dagligvarer");
 });

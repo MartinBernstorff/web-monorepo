@@ -72,3 +72,12 @@ export { Status, StatusIndicator, StatusLabel } from "./components/kibo-ui/statu
 
 export { cn } from "./lib/utils.ts";
 export { formatDkk, formatDkkInput, formatDkkSigned, parseDkkInput } from "./lib/money.ts";
+export { Checkbox } from "./components/ui/checkbox.tsx";
+export {
+  Popover,
+  PopoverClose,
+  PopoverDescription,
+  PopoverPopup,
+  PopoverTitle,
+  PopoverTrigger,
+} from "./components/ui/popover.tsx";

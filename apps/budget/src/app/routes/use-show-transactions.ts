@@ -5,6 +5,6 @@ import type { TransactionFilter } from "../../features/transaction-table/index.t
 export function useShowTransactions(to: "/transactions" | "/inbox" = "/transactions") {
   const navigate = useNavigate();
   return (filter: TransactionFilter) => {
-    void navigate({ to, search: { q: filter.search, date: filter.date } });
+    void navigate({ to, search: filter });
   };
 }

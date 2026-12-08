@@ -45,7 +45,11 @@ import type {
   Person,
   Scope,
 } from "../../../entities/budget/index.ts";
-import type { TransactionFilter } from "../../../features/transaction-table/index.ts";
+import type {
+  TransactionFilter,
+  TransactionView,
+  TransactionViewChange,
+} from "../../../features/transaction-table/index.ts";
 import { CategoryDetailDialog } from "./category-detail-dialog.tsx";
 import { BUDGET_SORTS, VARIANCE_FILTERS, buildBudgetGroups } from "../model/budget-rows.ts";
 import type { BudgetGroup, BudgetSort, VarianceFilter } from "../model/budget-rows.ts";
@@ -97,6 +101,8 @@ export function BudgetPage({
   onShowTransactions,
   detailCategoryId,
   onDetailCategoryChange,
+  detailTableView,
+  onDetailTableViewChange,
 }: {
   scope: Scope;
   typeFilter: BudgetableType | undefined;
@@ -104,6 +110,8 @@ export function BudgetPage({
   onShowTransactions: (filter: TransactionFilter) => void;
   detailCategoryId: CategoryId | undefined;
   onDetailCategoryChange: (categoryId?: CategoryId) => void;
+  detailTableView: TransactionView;
+  onDetailTableViewChange: TransactionViewChange;
 }) {
   const collections = useBudgetCollections();
   const categories = useCategories();
@@ -286,6 +294,8 @@ export function BudgetPage({
           onDetailCategoryChange();
         }}
         onShowTransactions={onShowTransactions}
+        tableView={detailTableView}
+        onTableViewChange={onDetailTableViewChange}
       />
     </div>
   );

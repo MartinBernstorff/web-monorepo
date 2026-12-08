@@ -17,11 +17,11 @@ Served as static assets by a Cloudflare Worker (`wrangler.jsonc`); there is no b
 
 ## Routing
 
-TanStack Router, code-based, in `src/app/router.tsx`. Each view is a route (`/budget`, `/transactions`, `/inbox`; `/` redirects to `/budget`); the open category dialog is the `category` search param and the budget type filter is `type`, Transactions and To categorize take `q` (search) and `date`, so they survive reload and Back undoes them. Pages stay router-agnostic: route components in `src/app/routes/*.lazy.tsx` read the URL and pass values and callbacks as props. Each route component is its own chunk, and `AppShell` preloads all of them after the first render so navigation never waits on a download.
+TanStack Router, code-based, in `src/app/router.tsx`. Each view is a route (`/budget`, `/transactions`, `/inbox`; `/` redirects to `/budget`); the open category dialog is the `category` search param and the budget type filter is `type`, and every transaction table's search, column filters and sort are search params too (`TransactionViewSchema` in `src/features/transaction-table/model/view.ts`; the category dialog's table shares its route's params and they reset when the dialog closes or changes category). So they survive reload and Back undoes them; typing in search replaces the history entry instead of adding one. Pages stay router-agnostic: route components in `src/app/routes/*.lazy.tsx` read the URL and pass values and callbacks as props. Each route component is its own chunk, and `AppShell` preloads all of them after the first render so navigation never waits on a download.
 
 ## Transaction table
 
-Transactions, To categorize and the category dialog share `src/features/transaction-table`. Clicking a description or date filters by it: in place on Transactions and To categorize, and in the dialog by opening Transactions.
+Transactions, To categorize and the category dialog share `src/features/transaction-table`. Each column header sorts on click; the funnel next to Date, Account, Amount and Category opens that column's filter. The table's own column filters (TanStack Table) do the filtering, so each filter's option counts reflect the other active filters. Amount filters on the absolute amount plus a money in/out direction. Description has no column filter; search covers it. Clicking a description or date filters by it: in place on Transactions and To categorize, and in the dialog by opening Transactions.
 
 ## Tests
 
@@ -33,4 +33,4 @@ Every mutation goes through `runUndoable` (`src/shared/lib/undo.ts`): it applies
 
 ## Hotkeys
 
-1–3 switch views, J/K step to the next/previous category in the category dialog, P cycles the scope (Joint (all), the default, then Martin and Vibeke, who each count half of every joint transaction, budget and account), `/` focuses search on Transactions, Z undoes the last change.
+1–3 switch views, J/K step to the next/previous category in the category dialog, P cycles the scope (Joint (all), the default, then Martin and Vibeke, who each count half of every joint transaction, budget and account), `/` focuses search on Transactions, Z undoes the last change. In a transaction table, S cycles the sort column and Shift+S reverses it; Shift+D, Shift+A, Shift+M and Shift+C open the Date, Account, Amount and Category filters; X clears all column filters.

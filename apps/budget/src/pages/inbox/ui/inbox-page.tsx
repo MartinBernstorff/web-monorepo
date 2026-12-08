@@ -8,7 +8,7 @@ import {
   useCategories,
   useTransactions,
 } from "../../../entities/budget/index.ts";
-import type { Category, IsoDate, SearchQuery } from "../../../entities/budget/index.ts";
+import type { Category } from "../../../entities/budget/index.ts";
 import {
   TransactionTable,
   transactionColumnHelper,
@@ -16,8 +16,9 @@ import {
 } from "../../../features/transaction-table/index.ts";
 import type {
   TableRow,
-  TransactionFilter,
   TransactionRow,
+  TransactionView,
+  TransactionViewChange,
 } from "../../../features/transaction-table/index.ts";
 import { acceptSuggestionChanges, suggestCategoriesByMerchant } from "../model/suggestion.ts";
 
@@ -58,13 +59,11 @@ const columns = helper.columns([
 ]);
 
 export function InboxPage({
-  initialSearch,
-  date,
-  onShowTransactions,
+  view,
+  onViewChange,
 }: {
-  initialSearch: SearchQuery | undefined;
-  date: IsoDate | undefined;
-  onShowTransactions: (filter: TransactionFilter) => void;
+  view: TransactionView;
+  onViewChange: TransactionViewChange;
 }) {
   const collections = useBudgetCollections();
   const categories = useCategories();
@@ -85,6 +84,7 @@ export function InboxPage({
           {
             transaction,
             account,
+            category: undefined,
             amount: transaction.amount,
             suggestion: suggestionId === undefined ? undefined : categoryById.get(suggestionId),
           },
@@ -112,9 +112,11 @@ export function InboxPage({
         rows={rows}
         columns={columns}
         emptyText="Nothing to categorize."
-        initialSearch={initialSearch}
-        date={date}
-        onShowTransactions={onShowTransactions}
+        view={view}
+        onViewChange={onViewChange}
+        onShowTransactions={(patch) => {
+          onViewChange({ ...view, ...patch });
+        }}
       />
     </div>
   );

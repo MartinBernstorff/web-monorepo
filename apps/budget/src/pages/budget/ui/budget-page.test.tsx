@@ -99,6 +99,8 @@ async function renderBudgetPage() {
             detailCategoryId={undefined}
             onDetailCategoryChange={() => {}}
             onShowTransactions={() => {}}
+            detailTableView={{}}
+            onDetailTableViewChange={() => {}}
           />
         </ActionToastProvider>
       </TodayProvider>

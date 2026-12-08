@@ -75,7 +75,7 @@ async function renderInboxPage() {
   render(
     <BudgetCollectionsProvider value={collections}>
       <ActionToastProvider>
-        <InboxPage initialSearch={undefined} date={undefined} onShowTransactions={() => {}} />
+        <InboxPage view={{}} onViewChange={() => {}} />
       </ActionToastProvider>
     </BudgetCollectionsProvider>,
   );

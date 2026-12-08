@@ -77,6 +77,8 @@ function BudgetPageWithDetailState() {
       detailCategoryId={detailCategoryId}
       onDetailCategoryChange={setDetailCategoryId}
       onShowTransactions={() => {}}
+      detailTableView={{}}
+      onDetailTableViewChange={() => {}}
     />
   );
 }
