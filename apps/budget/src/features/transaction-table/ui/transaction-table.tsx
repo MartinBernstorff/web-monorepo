@@ -21,7 +21,7 @@ import type { Virtualizer } from "@tanstack/react-virtual";
 import { Button, HotkeyButton, Input, Kbd, cn, formatDkk, useIsMobile } from "@web-monorepo/ui-lib";
 import { ArrowDown, ArrowUp, ArrowUpDown, X } from "lucide-react";
 import { createContext, use, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import {
   CategorySelect,
@@ -34,6 +34,7 @@ import {
   transactionMatchesSearch,
   useBudgetCollections,
   useCategories,
+  useToday,
 } from "../../../entities/budget/index.ts";
 import type { Account, AccountId, Category, Transaction } from "../../../entities/budget/index.ts";
 import { formatIsoDate } from "../../../shared/lib/date.ts";
@@ -500,6 +501,7 @@ export function TransactionTable<TRow extends TransactionRow>({
   }
   const searchRef = useRef<HTMLInputElement>(null);
   const bulkMoveRef = useRef<HTMLInputElement>(null);
+  const dateFromRef = useRef<HTMLInputElement>(null);
   const isMobile = useIsMobile();
   const formatForDisplay = useFormatForDisplay();
 
@@ -586,6 +588,7 @@ export function TransactionTable<TRow extends TransactionRow>({
   ];
   const categoryName = new Map(categoryOptions.map((option) => [option.value, option.label]));
 
+  const today = useToday();
   const dateRange = DateRangeSchema.parse(view);
   const amountFilter = AmountFilterSchema.parse(view);
   const setView = (patch: TransactionView) => {
@@ -621,10 +624,33 @@ export function TransactionTable<TRow extends TransactionRow>({
         },
   ].filter((filter) => filter !== undefined);
 
-  const filterEditors: Partial<Record<string, { isActive: boolean; editor: ReactNode }>> = {
+  const dates = rows.map(({ transaction }) => transaction.date).toSorted();
+  const dateBounds = { from: dates[0], to: dates.at(-1) };
+
+  const filterEditors: Partial<
+    Record<
+      string,
+      {
+        isActive: boolean;
+        editor: ReactNode;
+        initialFocus?: RefObject<HTMLElement | null>;
+        popupClassName?: string;
+      }
+    >
+  > = {
     date: {
       isActive: activeFilters.some((filter) => filter.id === "date"),
-      editor: <DateRangeFilter value={dateRange} onChange={setView} />,
+      editor: (
+        <DateRangeFilter
+          value={dateRange}
+          bounds={dateBounds}
+          today={today}
+          fromRef={dateFromRef}
+          onChange={setView}
+        />
+      ),
+      initialFocus: dateFromRef,
+      popupClassName: "w-80",
     },
     account: {
       isActive: view.accounts !== undefined,
@@ -771,6 +797,8 @@ export function TransactionTable<TRow extends TransactionRow>({
                                 label={header.column.id}
                                 hotkey={hotkey}
                                 isActive={filter.isActive}
+                                initialFocus={filter.initialFocus}
+                                popupClassName={filter.popupClassName}
                               >
                                 {filter.editor}
                               </ColumnFilterButton>

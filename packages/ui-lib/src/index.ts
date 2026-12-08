@@ -17,6 +17,8 @@ export type { ToastAction } from "./components/action-toast.tsx";
 export { SelectCombobox } from "./components/select-combobox.tsx";
 export type { SelectComboboxOption, SelectComboboxProps } from "./components/select-combobox.tsx";
 export { MoneyField } from "./components/money-field.tsx";
+export { DateField } from "./components/date-field.tsx";
+export type { DateFieldProps } from "./components/date-field.tsx";
 export type { MoneyFieldProps } from "./components/money-field.tsx";
 export { SegmentedControl } from "./components/segmented-control.tsx";
 export type {
@@ -72,6 +74,7 @@ export { Status, StatusIndicator, StatusLabel } from "./components/kibo-ui/statu
 
 export { cn } from "./lib/utils.ts";
 export { formatDkk, formatDkkInput, formatDkkSigned, parseDkkInput } from "./lib/money.ts";
+export { parseDateText } from "./lib/date-text.ts";
 export { Checkbox } from "./components/ui/checkbox.tsx";
 export {
   Popover,

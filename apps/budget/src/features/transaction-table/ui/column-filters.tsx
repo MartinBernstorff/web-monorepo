@@ -3,6 +3,7 @@ import type { HotkeyChord } from "@tanstack/react-hotkeys";
 import {
   Button,
   Checkbox,
+  DateField,
   Input,
   Popover,
   PopoverPopup,
@@ -15,20 +16,25 @@ import {
 } from "@web-monorepo/ui-lib";
 import { ListFilter } from "lucide-react";
 import { useRef } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref, RefObject } from "react";
 
 import { DkkSchema, IsoDateSchema } from "../../../entities/budget/index.ts";
+import type { IsoDate } from "../../../entities/budget/index.ts";
 import type { AmountFilter, DateRange, Direction } from "../model/view.ts";
 
 export function ColumnFilterButton({
   label,
   hotkey,
   isActive,
+  initialFocus,
+  popupClassName = "w-72",
   children,
 }: {
   label: string;
   hotkey: HotkeyChord;
   isActive: boolean;
+  initialFocus?: RefObject<HTMLElement | null> | undefined;
+  popupClassName?: string | undefined;
   children: ReactNode;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -49,7 +55,7 @@ export function ColumnFilterButton({
       >
         <ListFilter aria-hidden="true" className="size-3.5" />
       </PopoverTrigger>
-      <PopoverPopup align="start" className="w-72">
+      <PopoverPopup align="start" className={popupClassName} initialFocus={initialFocus ?? true}>
         <div className="flex flex-col gap-3 text-sm font-normal text-foreground">
           <PopoverTitle className="text-sm">Filter by {label.toLowerCase()}</PopoverTitle>
           {children}
@@ -69,30 +75,34 @@ function ClearButton({ disabled, onClear }: { disabled: boolean; onClear: () => 
 
 export function DateRangeFilter({
   value,
+  bounds,
+  today,
+  fromRef,
   onChange,
 }: {
   value: DateRange;
+  bounds: DateRange;
+  today: IsoDate;
+  fromRef: Ref<HTMLInputElement>;
   onChange: (value: DateRange) => void;
 }) {
-  const field = (key: keyof DateRange, label: string) => (
-    <label className="flex flex-1 flex-col gap-1 text-xs text-muted-foreground">
-      {label}
-      <Input
-        nativeInput
-        type="date"
-        size="sm"
-        value={value[key] ?? ""}
-        onChange={(event) => {
-          const parsed = IsoDateSchema.safeParse(event.currentTarget.value);
-          onChange({ ...value, [key]: parsed.success ? parsed.data : undefined });
-        }}
-      />
-    </label>
+  const field = (key: keyof DateRange, label: string, ref: Ref<HTMLInputElement> = null) => (
+    <DateField
+      ref={ref}
+      label={label}
+      size="sm"
+      today={today}
+      value={value[key] ?? bounds[key]}
+      onValueChange={(next) => {
+        const parsed = IsoDateSchema.safeParse(next);
+        onChange({ ...value, [key]: parsed.success ? parsed.data : undefined });
+      }}
+    />
   );
   return (
     <>
-      <div className="flex gap-2">
-        {field("from", "From")}
+      <div className="grid grid-cols-2 gap-2">
+        {field("from", "From", fromRef)}
         {field("to", "To")}
       </div>
       <ClearButton

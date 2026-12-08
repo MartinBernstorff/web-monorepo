@@ -3,7 +3,10 @@
  * file is the preset: apps import it once (`@web-monorepo/ui-lib/styles.css`) and
  * get the theme tokens, plugins and ui-lib's class names.
  */
+@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
+
 @import "tailwindcss";
+@import "@astryxdesign/core/astryx.css";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/inter";
@@ -146,6 +149,31 @@
   --success-foreground: var(--color-emerald-400);
   --warning: var(--color-amber-500);
   --warning-foreground: var(--color-amber-400);
+}
+
+.astryx-tokens {
+  --font-family-body: var(--font-sans);
+  --font-family-heading: var(--font-sans);
+  --color-accent: var(--primary);
+  --color-accent-muted: var(--accent);
+  --color-on-accent: var(--primary-foreground);
+  --color-text-primary: var(--foreground);
+  --color-text-secondary: var(--muted-foreground);
+  --color-icon-primary: var(--foreground);
+  --color-icon-secondary: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-border-control: var(--input);
+  --color-border-emphasized: var(--input);
+  --color-background-surface: var(--background);
+  --color-background-card: var(--card);
+  --color-background-popover: var(--popover);
+  --color-background-muted: var(--muted);
+  --color-overlay-hover: var(--accent);
+  --color-error: var(--destructive);
+  --color-text-error: var(--destructive-foreground);
+  --focus-outline-color: var(--ring);
+  --radius-element: var(--radius-lg);
+  --radius-container: var(--radius-xl);
 }
 
 @layer base {
