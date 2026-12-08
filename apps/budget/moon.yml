@@ -1,0 +1,70 @@
+language: "typescript"
+stack: "frontend"
+layer: "application"
+tags: ["app"]
+
+# Internal packages are source-only; declaring them here makes moon re-run
+# this project's tasks when their sources change.
+dependsOn:
+  - "ui-lib"
+
+fileGroups:
+  sources:
+    - "src/**/*"
+    - "index.html"
+    # ui-lib is imported as TypeScript source, so its sources are inputs here.
+    - "/packages/ui-lib/src/**/*"
+  configs:
+    - "package.json"
+    - "tsconfig.json"
+    - "vite.config.ts"
+    - "vitest.setup.ts"
+    - "steiger.config.ts"
+    - "/tsconfig.base.json"
+
+tasks:
+  typecheck:
+    command: "tsgo -p tsconfig.json"
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+
+  test:
+    command: "vitest run"
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+
+  build:
+    command: "vite build"
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+    outputs:
+      - "dist"
+
+  # Feature-Sliced Design layer/slice rules (see AGENTS.md).
+  fsd:
+    command: "steiger ./src"
+    inputs:
+      - "src/**/*"
+      - "steiger.config.ts"
+
+  dev:
+    command: "vite"
+    preset: "server"
+
+  # Fast enough for a pre-commit hook.
+  phase-1:
+    deps:
+      - "~:typecheck"
+    options:
+      runInCI: false
+
+  # Everything, check-only.
+  full:
+    deps:
+      - "~:typecheck"
+      - "~:test"
+      - "~:build"
+      - "~:fsd"

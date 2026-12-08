@@ -1,0 +1,216 @@
+import { formatDkk } from "@web-monorepo/ui-lib";
+
+import { runUndoable } from "../../../shared/lib/undo.ts";
+import { CATEGORY_TYPE_LABELS, HORIZONS } from "../model/category.ts";
+import { invertRowChanges, recategorizeChanges } from "../model/row-change.ts";
+import type { RowChange } from "../model/row-change.ts";
+import { OWNER_LABELS } from "../model/scope.ts";
+import type {
+  Account,
+  Category,
+  CategoryId,
+  CategoryType,
+  Dkk,
+  Horizon,
+  JointTransfer,
+  Owner,
+  Person,
+  Transaction,
+} from "../model/schemas.ts";
+import type { BudgetCollections } from "./collections.ts";
+
+type UpdatableCollection<Key extends string, Draft extends object> = {
+  update: (keys: Key[], callback: (drafts: Draft[]) => void) => unknown;
+};
+
+export function commitRowChanges<Key extends string, Row extends object, Draft extends object>(
+  collection: UpdatableCollection<Key, Draft>,
+  changes: readonly RowChange<Key, Row>[],
+) {
+  if (changes.length === 0) {
+    return;
+  }
+  collection.update(
+    changes.map((change) => change.key),
+    (drafts) => {
+      drafts.forEach((draft, index) => {
+        Object.assign(draft, changes[index]?.after);
+      });
+    },
+  );
+}
+
+export function runUndoableRowChanges<
+  Key extends string,
+  Row extends object,
+  Draft extends object,
+>({
+  collection,
+  changes,
+  message,
+}: {
+  collection: UpdatableCollection<Key, Draft>;
+  changes: readonly RowChange<Key, Row>[];
+  message: string;
+}) {
+  if (changes.length === 0) {
+    return;
+  }
+  runUndoable({
+    message,
+    apply: () => {
+      commitRowChanges(collection, changes);
+    },
+    revert: () => {
+      commitRowChanges(collection, invertRowChanges(changes));
+    },
+  });
+}
+
+export function recategorizeTransactions({
+  collections,
+  transactions,
+  category,
+}: {
+  collections: BudgetCollections;
+  transactions: readonly Transaction[];
+  category: Pick<Category, "id" | "name"> | null;
+}) {
+  const categoryId: CategoryId | null = category?.id ?? null;
+  const changes = recategorizeChanges(transactions, categoryId);
+  const rows = changes.length === 1 ? "1 row" : `${changes.length} rows`;
+  runUndoableRowChanges({
+    collection: collections.transactions,
+    changes,
+    message: `${rows} moved to ${category?.name ?? "Uncategorized"}`,
+  });
+}
+
+export function setCategoryBudget({
+  collections,
+  category,
+  owner,
+  budget,
+}: {
+  collections: BudgetCollections;
+  category: Category;
+  owner: Person;
+  budget: Dkk;
+}) {
+  const before = category.budgets;
+  if (before[owner] === budget) {
+    return;
+  }
+  runUndoableRowChanges({
+    collection: collections.categories,
+    changes: [
+      {
+        key: category.id,
+        before: { budgets: before },
+        after: { budgets: { ...before, [owner]: budget } },
+      },
+    ],
+    message: `${category.name} · ${OWNER_LABELS[owner]} budget ${formatDkk(before[owner])} → ${formatDkk(budget)}`,
+  });
+}
+
+export function setCategoryType({
+  collections,
+  category,
+  type,
+}: {
+  collections: BudgetCollections;
+  category: Category;
+  type: CategoryType;
+}) {
+  runUndoableRowChanges({
+    collection: collections.categories,
+    changes:
+      category.type === type
+        ? []
+        : [{ key: category.id, before: { type: category.type }, after: { type } }],
+    message: `${category.name} is now ${CATEGORY_TYPE_LABELS[type].toLowerCase()}`,
+  });
+}
+
+export function setCategoryHorizon({
+  collections,
+  category,
+  horizon,
+}: {
+  collections: BudgetCollections;
+  category: Category;
+  horizon: Horizon;
+}) {
+  runUndoableRowChanges({
+    collection: collections.categories,
+    changes:
+      category.horizon === horizon
+        ? []
+        : [{ key: category.id, before: { horizon: category.horizon }, after: { horizon } }],
+    message: `${category.name} judged ${HORIZONS[horizon].label.toLowerCase()}`,
+  });
+}
+
+export function setAccountOwner({
+  collections,
+  account,
+  owner,
+}: {
+  collections: BudgetCollections;
+  account: Account;
+  owner: Owner;
+}) {
+  runUndoableRowChanges({
+    collection: collections.accounts,
+    changes:
+      account.owner === owner
+        ? []
+        : [{ key: account.id, before: { owner: account.owner }, after: { owner } }],
+    message: `${account.name} is now owned by ${OWNER_LABELS[owner]}`,
+  });
+}
+
+export function setJointTransfers({
+  collections,
+  transfers,
+  message,
+}: {
+  collections: BudgetCollections;
+  transfers: readonly JointTransfer[];
+  message: string;
+}) {
+  const { jointTransfers } = collections;
+  const changed = transfers
+    .map((transfer) => ({ transfer, previous: jointTransfers.get(transfer.owner) }))
+    .filter(({ transfer, previous }) => previous?.monthlyAmount !== transfer.monthlyAmount);
+  if (changed.length === 0) {
+    return;
+  }
+  const write = ({ owner, monthlyAmount }: JointTransfer) => {
+    if (jointTransfers.has(owner)) {
+      jointTransfers.update(owner, (draft) => {
+        draft.monthlyAmount = monthlyAmount;
+      });
+    } else {
+      jointTransfers.insert({ owner, monthlyAmount });
+    }
+  };
+  runUndoable({
+    message,
+    apply: () => {
+      changed.forEach(({ transfer }) => {
+        write(transfer);
+      });
+    },
+    revert: () => {
+      changed.forEach(({ transfer, previous }) => {
+        if (previous === undefined) {
+          jointTransfers.delete(transfer.owner);
+        } else {
+          write(previous);
+        }
+      });
+    },
+  });
+}

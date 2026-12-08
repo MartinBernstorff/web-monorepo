@@ -1,0 +1,519 @@
+import { HotkeysProvider } from "@tanstack/react-hotkeys";
+import type { HotkeyChord } from "@tanstack/react-hotkeys";
+import {
+  ACTION_TOAST_HOTKEY_SCOPE,
+  Button,
+  Dialog,
+  DialogDescription,
+  DialogPopup,
+  DialogTitle,
+  HotkeyButton,
+  Kbd,
+  MoneyField,
+  SelectCombobox,
+  cn,
+  formatDkk,
+  useIsMobile,
+} from "@web-monorepo/ui-lib";
+import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
+import { useState } from "react";
+import type { KeyboardEvent } from "react";
+
+import {
+  BUDGETABLE_TYPES,
+  BudgetableTypeSchema,
+  CATEGORY_TYPE_LABELS,
+  DkkSchema,
+  HORIZONS,
+  HorizonSchema,
+  IsoDateSchema,
+  OWNER_LABELS,
+  OwnerTag,
+  SCOPE_LABELS,
+  VarianceText,
+  actualFor,
+  addDays,
+  badness,
+  budgetFor,
+  amountInScope,
+  peopleInScope,
+  scopeWeights,
+  setCategoryBudget,
+  setCategoryHorizon,
+  setCategoryType,
+  useAccounts,
+  useBudgetCollections,
+  useCategories,
+  useToday,
+  useTransactions,
+} from "../../../entities/budget/index.ts";
+import type {
+  Category,
+  CategoryId,
+  OwnerWeights,
+  Person,
+  Scope,
+} from "../../../entities/budget/index.ts";
+import { TransactionTable, transactionColumns } from "../../../features/transaction-table/index.ts";
+import type {
+  TransactionFilter,
+  TransactionRow,
+} from "../../../features/transaction-table/index.ts";
+import { formatIsoDate } from "../../../shared/lib/date.ts";
+import { isInRange, monthlyHistory, roundBudget } from "../model/history.ts";
+import type { MonthRange } from "../model/history.ts";
+import { accountSeries } from "./account-series.ts";
+import { HistoryChart, monthLabel } from "./history-chart.tsx";
+
+const CLEAR_FILTERS_HOTKEY = "X";
+const NEXT_CATEGORY_HOTKEY = "J";
+const PREVIOUS_CATEGORY_HOTKEY = "K";
+
+const USE_AVERAGE_HOTKEYS = {
+  martin: "1",
+  vibeke: "2",
+} as const satisfies Record<Person, HotkeyChord>;
+const HISTORY_MONTHS = 24;
+const MAX_EARLIER_ROWS = 40;
+const columns = transactionColumns<TransactionRow>();
+
+function keepDialogOpenOnEscape(event: KeyboardEvent<HTMLInputElement>) {
+  if (event.key === "Escape") {
+    event.stopPropagation();
+  }
+}
+
+export function CategoryDetailDialog({
+  categoryId,
+  categoryOrder,
+  scope,
+  onOpenCategory,
+  onClose,
+  onShowTransactions,
+}: {
+  categoryId: CategoryId | undefined;
+  categoryOrder: readonly CategoryId[];
+  scope: Scope;
+  onOpenCategory: (categoryId: CategoryId) => void;
+  onClose: () => void;
+  onShowTransactions: (filter: TransactionFilter) => void;
+}) {
+  const category = useCategories().find((candidate) => candidate.id === categoryId);
+  const [shownCategory, setShownCategory] = useState(category);
+  if (category !== undefined && category !== shownCategory) {
+    setShownCategory(category);
+  }
+  return (
+    <Dialog
+      open={category !== undefined}
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose();
+        }
+      }}
+    >
+      <DialogPopup showCloseButton={false} className="max-w-4xl">
+        {shownCategory === undefined ? undefined : (
+          <HotkeysProvider
+            scope="category-detail"
+            exclusive={{ allow: [ACTION_TOAST_HOTKEY_SCOPE] }}
+            enabled={category !== undefined}
+          >
+            <CategoryDetail
+              key={shownCategory.id}
+              category={shownCategory}
+              scope={scope}
+              previousCategoryId={neighbour(categoryOrder, shownCategory.id, -1)}
+              nextCategoryId={neighbour(categoryOrder, shownCategory.id, 1)}
+              onOpenCategory={onOpenCategory}
+              onClose={onClose}
+              onShowTransactions={onShowTransactions}
+            />
+          </HotkeysProvider>
+        )}
+      </DialogPopup>
+    </Dialog>
+  );
+}
+
+function neighbour(order: readonly CategoryId[], id: CategoryId, step: 1 | -1) {
+  const index = order.indexOf(id);
+  return index === -1 ? undefined : order[index + step];
+}
+
+function CategoryDetail({
+  category,
+  scope,
+  previousCategoryId,
+  nextCategoryId,
+  onOpenCategory,
+  onClose,
+  onShowTransactions,
+}: {
+  category: Category;
+  scope: Scope;
+  previousCategoryId: CategoryId | undefined;
+  nextCategoryId: CategoryId | undefined;
+  onOpenCategory: (categoryId: CategoryId) => void;
+  onClose: () => void;
+  onShowTransactions: (filter: TransactionFilter) => void;
+}) {
+  const collections = useBudgetCollections();
+  const accounts = useAccounts();
+  const transactions = useTransactions();
+  const today = useToday();
+  const isMobile = useIsMobile();
+  const [range, setRange] = useState<MonthRange>();
+  const [accountFilter, setAccountFilter] = useState<ReadonlySet<string>>(new Set());
+
+  const people = peopleInScope(scope);
+  const weights = scopeWeights(scope);
+  const accountById = new Map(accounts.map((account) => [account.id, account]));
+  const horizon = HORIZONS[category.horizon];
+  const horizonFrom = addDays(today, -horizon.days);
+  const actualOf = (forWeights: OwnerWeights, window: { months: number; days: number } = horizon) =>
+    actualFor({ category, transactions, weights: forWeights, today, window });
+
+  const history = monthlyHistory({
+    category,
+    transactions,
+    weights,
+    today,
+    months: HISTORY_MONTHS,
+  });
+  const series = accountSeries(history, accountById);
+  const filteredSeries = series.filter((entry) => accountFilter.has(entry.key));
+  const otherSeries = series.filter((entry) => !accountFilter.has(entry.key));
+  const isAccountFiltered = filteredSeries.length > 0;
+  const inScope = transactions.filter(
+    (transaction) =>
+      transaction.categoryId === category.id &&
+      amountInScope(transaction, scope) !== undefined &&
+      (!isAccountFiltered || filteredSeries.some((entry) => entry.matches(transaction.accountId))),
+  );
+  const hasFilters = range !== undefined || isAccountFiltered;
+  const inHorizon = inScope.filter((transaction) => transaction.date > horizonFrom);
+  const earlier = inScope
+    .filter((transaction) => transaction.date <= horizonFrom)
+    .slice(0, MAX_EARLIER_ROWS);
+  const visibleRows =
+    range === undefined
+      ? [...inHorizon, ...earlier]
+      : inScope.filter((transaction) => isInRange(transaction.date, range));
+  const tableRows = visibleRows.flatMap((transaction) => {
+    const account = accountById.get(transaction.accountId);
+    const amount = amountInScope(transaction, scope);
+    return account === undefined || amount === undefined ? [] : [{ transaction, account, amount }];
+  });
+
+  const totalBudget = budgetFor(category, scope);
+  const totalActual = actualOf(weights);
+
+  const selectionProps = { selection: range, onSelectionChange: setRange };
+
+  return (
+    <>
+      <header className="flex items-start justify-between gap-3 border-b px-6 pt-5 pb-4">
+        <div>
+          <DialogDescription>
+            {category.parent} · {SCOPE_LABELS[scope]}
+          </DialogDescription>
+          <DialogTitle className="mt-1 text-2xl">{category.name}</DialogTitle>
+          <div className="mt-2 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
+            <div className="flex items-center gap-1.5">
+              Type
+              <SelectCombobox
+                aria-label="Type"
+                size="sm"
+                className="w-48"
+                options={BUDGETABLE_TYPES.map((type) => ({
+                  value: type,
+                  label: CATEGORY_TYPE_LABELS[type],
+                }))}
+                value={category.type}
+                onValueChange={(type) => {
+                  setCategoryType({
+                    collections,
+                    category,
+                    type: BudgetableTypeSchema.parse(type),
+                  });
+                }}
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              Horizon
+              <SelectCombobox
+                aria-label="Horizon"
+                size="sm"
+                className="w-36"
+                options={HorizonSchema.options.map((option) => ({
+                  value: option,
+                  label: HORIZONS[option].label,
+                }))}
+                value={category.horizon}
+                onValueChange={(nextHorizon) => {
+                  setCategoryHorizon({ collections, category, horizon: nextHorizon });
+                }}
+              />
+            </div>
+            <span>Actual is the {horizon.label.toLowerCase()} average per month</span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <HotkeyButton
+            hotkey={PREVIOUS_CATEGORY_HOTKEY}
+            size="xs"
+            variant="outline"
+            aria-label="Previous category"
+            disabled={previousCategoryId === undefined}
+            onClick={() => {
+              if (previousCategoryId !== undefined) {
+                onOpenCategory(previousCategoryId);
+              }
+            }}
+          >
+            <ChevronUpIcon />
+          </HotkeyButton>
+          <HotkeyButton
+            hotkey={NEXT_CATEGORY_HOTKEY}
+            size="xs"
+            variant="outline"
+            aria-label="Next category"
+            disabled={nextCategoryId === undefined}
+            onClick={() => {
+              if (nextCategoryId !== undefined) {
+                onOpenCategory(nextCategoryId);
+              }
+            }}
+          >
+            <ChevronDownIcon />
+          </HotkeyButton>
+          <Button variant="outline" aria-keyshortcuts="Escape" onClick={onClose}>
+            Close
+            {isMobile ? undefined : <Kbd aria-hidden="true">Esc</Kbd>}
+          </Button>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-6 pt-4 pb-6">
+        <table className="w-full border-collapse text-sm tabular-nums">
+          <thead>
+            <tr className="border-b text-left text-xs text-muted-foreground">
+              <th className="px-1 py-1.5 font-medium">Whose share</th>
+              <th className="px-1 py-1.5 text-right font-medium">Budget / mth</th>
+              <th className="px-1 py-1.5 text-right font-medium">Actual / mth</th>
+              <th className="px-1 py-1.5 font-medium">Variance</th>
+              <th className="px-1 py-1.5">
+                <span className="sr-only">Suggestion</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {people.map((person) => {
+              const budget = category.budgets[person];
+              const actual = actualOf(scopeWeights(person));
+              const twelveMonthAverage = roundBudget(
+                actualOf(scopeWeights(person), HORIZONS["1y"]),
+              );
+              return (
+                <tr key={person} className="border-b border-border/50">
+                  <td className="px-1 py-1.5">
+                    <OwnerTag owner={person} />{" "}
+                    <span className="text-xs text-muted-foreground">share</span>
+                  </td>
+                  <td className="px-1 py-1.5 text-right">
+                    <MoneyField
+                      size="sm"
+                      className="ml-auto w-24"
+                      aria-label={`${OWNER_LABELS[person]} budget for ${category.name}`}
+                      value={budget}
+                      onKeyDown={keepDialogOpenOnEscape}
+                      onValueChange={(next) => {
+                        setCategoryBudget({
+                          collections,
+                          category,
+                          owner: person,
+                          budget: DkkSchema.parse(next),
+                        });
+                      }}
+                    />
+                  </td>
+                  <td className="px-1 py-1.5 text-right">{formatDkk(actual)}</td>
+                  <td className="px-1 py-1.5">
+                    <VarianceText
+                      diff={actual - budget}
+                      badness={badness(category.type, actual, budget)}
+                      compact
+                    />
+                  </td>
+                  <td className="px-1 py-1.5 text-right">
+                    {twelveMonthAverage === budget ? undefined : (
+                      <HotkeyButton
+                        hotkey={USE_AVERAGE_HOTKEYS[person]}
+                        size="sm"
+                        variant="outline"
+                        aria-label={`Use ${OWNER_LABELS[person]} 12-mth avg · ${formatDkk(twelveMonthAverage)}`}
+                        onClick={() => {
+                          setCategoryBudget({
+                            collections,
+                            category,
+                            owner: person,
+                            budget: twelveMonthAverage,
+                          });
+                        }}
+                      >
+                        Use 12-mth avg · {formatDkk(twelveMonthAverage)}
+                      </HotkeyButton>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+            <tr className="font-medium">
+              <td className="px-1 py-1.5">Total</td>
+              <td className="px-1 py-1.5 text-right">{formatDkk(totalBudget)}</td>
+              <td className="px-1 py-1.5 text-right">{formatDkk(totalActual)}</td>
+              <td className="px-1 py-1.5" colSpan={2}>
+                <VarianceText
+                  diff={totalActual - totalBudget}
+                  badness={badness(category.type, totalActual, totalBudget)}
+                  compact
+                />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <figure>
+          <figcaption className="mb-1 flex items-center justify-between gap-4 text-xs text-muted-foreground">
+            <span>
+              {category.type === "income" ? "Received" : "Spent"} per month from each account
+            </span>
+            <HotkeyButton
+              hotkey={CLEAR_FILTERS_HOTKEY}
+              size="sm"
+              variant="outline"
+              className={cn(!hasFilters && "invisible")}
+              disabled={!hasFilters}
+              onClick={() => {
+                setRange(undefined);
+                setAccountFilter(new Set());
+              }}
+            >
+              Clear filters
+            </HotkeyButton>
+          </figcaption>
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <div>
+              {isAccountFiltered ? (
+                <>
+                  <HistoryChart
+                    label="Selected accounts"
+                    history={history}
+                    series={filteredSeries}
+                    reference={undefined}
+                    {...selectionProps}
+                  />
+                  <p className="mt-3 mb-1 text-xs text-muted-foreground">Other accounts</p>
+                  <HistoryChart
+                    label="Other accounts"
+                    history={history}
+                    series={otherSeries}
+                    reference={undefined}
+                    {...selectionProps}
+                  />
+                </>
+              ) : (
+                <HistoryChart
+                  label="All accounts"
+                  history={history}
+                  series={series}
+                  reference={{
+                    budget: totalBudget,
+                    horizonAverage: totalActual,
+                    horizonMonths: horizon.months,
+                  }}
+                  {...selectionProps}
+                />
+              )}
+            </div>
+            <div className="flex flex-col items-start gap-1 text-xs text-muted-foreground">
+              {series.map((entry) => {
+                const isFiltered = accountFilter.has(entry.key);
+                return (
+                  <HotkeyButton
+                    key={entry.key}
+                    hotkey={entry.hotkey}
+                    size="xs"
+                    variant="ghost"
+                    aria-pressed={isFiltered}
+                    className={cn(
+                      "justify-start font-normal",
+                      accountFilter.size > 0 && !isFiltered && "opacity-50",
+                    )}
+                    onClick={() => {
+                      const next = new Set(accountFilter);
+                      if (isFiltered) {
+                        next.delete(entry.key);
+                      } else {
+                        next.add(entry.key);
+                      }
+                      setAccountFilter(next);
+                    }}
+                  >
+                    <span className={cn("size-2.5 rounded-sm", entry.color.swatch)} />
+                    {entry.label}
+                    {entry.owner === undefined ? undefined : <OwnerTag owner={entry.owner} />}
+                  </HotkeyButton>
+                );
+              })}
+              {isAccountFiltered ? undefined : (
+                <>
+                  <span className="flex items-center gap-1.5 px-2 py-0.5">
+                    <span className="h-0.5 w-3 bg-foreground" />
+                    Budget
+                  </span>
+                  <span className="flex items-center gap-1.5 px-2 py-0.5">
+                    <span className="h-0.75 w-3 bg-chart-2" />
+                    {horizon.label} average
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+        </figure>
+
+        <section aria-label="Transactions" className="flex flex-col gap-2">
+          {range === undefined ? (
+            <h2 className="text-sm font-semibold">
+              In the {horizon.label.toLowerCase()} horizon{" "}
+              <span className="font-normal text-muted-foreground">
+                · since {formatIsoDate(horizonFrom)} · {inHorizon.length} rows
+                {earlier.length === 0 ? "" : ` · ${earlier.length} earlier rows greyed out`}
+              </span>
+            </h2>
+          ) : (
+            <h2 className="text-sm font-semibold">
+              {rangeLabel(range)}{" "}
+              <span className="font-normal text-muted-foreground">· {visibleRows.length} rows</span>
+            </h2>
+          )}
+          <TransactionTable
+            rows={tableRows}
+            columns={columns}
+            emptyText="No transactions."
+            onShowTransactions={onShowTransactions}
+            isDimmed={(row) => range === undefined && row.transaction.date <= horizonFrom}
+          />
+        </section>
+      </div>
+    </>
+  );
+}
+
+function rangeLabel(range: MonthRange) {
+  const lastMonth = addDays(range.to, -1).slice(0, 7);
+  const first = monthLabel(range.from);
+  const last = monthLabel(IsoDateSchema.parse(`${lastMonth}-01`));
+  return first === last ? first : `${first} – ${last}`;
+}

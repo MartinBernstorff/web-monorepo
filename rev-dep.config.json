@@ -3,6 +3,25 @@
   "failOnEmptyWorkspace": true,
   "workspaces": [
     {
+      "path": "apps/budget",
+      "followMonorepoPackages": false,
+      "moduleBoundaries": [
+        {
+          "name": "apps/budget imports only itself and the exports of its workspace dependencies",
+          "pattern": "**/*",
+          "allow": [
+            "**/*",
+            "../../packages/ui-lib/src/index.ts",
+            "../../packages/ui-lib/src/styles.css"
+          ]
+        }
+      ],
+      "circularImportsDetection": {},
+      "unresolvedImportsDetection": {},
+      "missingNodeModulesDetection": {},
+      "devDepsUsageOnProdDetection": {}
+    },
+    {
       "path": "apps/web",
       "followMonorepoPackages": false,
       "moduleBoundaries": [

@@ -1,0 +1,28 @@
+# budget
+
+Household budget app. Start it with `moon run budget:dev`. `prototype.html` is the HTML prototype it is built from.
+
+## Data
+
+- Domain schemas (zod, branded) live in `src/entities/budget/model/schemas.ts`.
+- All TanStack DB collections are created in `src/entities/budget/api/collections.ts` (`createBudgetCollections`). Pages read them through `useCategories` / `useAccounts` / `useTransactions` and never create collections themselves, so the data source can change in one place.
+- Collections are localStorage-backed. There are two data sources, chosen in the sidebar:
+  - **Sample data** (default): on first load `seedSampleDataIfEmpty` fills the collections with deterministic sample data (`api/sample-data.ts`). Clear the `budget:*` localStorage keys to reseed.
+  - **Google Sheet**: the localStorage cache syncs with the user's sheet. See [google-sheets.md](google-sheets.md) for setup and behavior.
+- Amounts are integer DKK. Positive is money out, negative is money in.
+
+## Routing
+
+TanStack Router, code-based, in `src/app/router.tsx`. Each view is a route (`/`, `/budget`, `/transactions`, `/inbox`); the open category dialog is the `category` search param and the budget type filter is `type`, Transactions and To categorize take `q` (search) and `date`, so they survive reload and Back undoes them. Pages stay router-agnostic: route components in `src/app/routes/*.lazy.tsx` read the URL and pass values and callbacks as props. Each route component is its own chunk, and `AppShell` preloads all of them after the first render so navigation never waits on a download.
+
+## Transaction table
+
+Transactions, To categorize and the category dialog share `src/features/transaction-table`. Clicking a description or date filters by it: in place on Transactions and To categorize, and in the dialog by opening Transactions.
+
+## Undo
+
+Every mutation goes through `runUndoable` (`src/shared/lib/undo.ts`): it applies the change and shows a toast whose Undo button (hotkey Z) reverts it. Row edits use `runUndoableRowChanges` with `RowChange` before/after patches.
+
+## Hotkeys
+
+1–4 switch views, J/K step to the next/previous category in the category dialog, P cycles the scope (Joint (all), the default, then Martin and Vibeke, who each count half of every joint transaction, budget and account), `/` focuses search on Transactions, Z undoes the last change.
