@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ActionToastProvider } from "@web-monorepo/ui-lib";
+import { useState } from "react";
 import { expect, test } from "vitest";
 
 import {
@@ -13,7 +14,31 @@ import {
   createBudgetCollections,
   seedSampleDataIfEmpty,
 } from "../../../entities/budget/index.ts";
+import type { BudgetView } from "../model/view.ts";
 import { BudgetPage } from "./budget-page.tsx";
+
+function StatefulBudgetPage() {
+  const [view, setView] = useState<BudgetView>({});
+  return (
+    <BudgetPage
+      scope="all"
+      view={view}
+      onViewChange={setView}
+      detailCategoryId={undefined}
+      onDetailCategoryChange={() => {}}
+      onShowTransactions={() => {}}
+      detailTableView={{}}
+      onDetailTableViewChange={() => {}}
+    />
+  );
+}
+
+function categoryNames() {
+  return screen
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => within(row).getAllByRole("button")[0]?.textContent);
+}
 
 function memoryStorage() {
   const items = new Map<string, string>();
@@ -92,16 +117,7 @@ async function renderBudgetPage() {
     <BudgetCollectionsProvider value={collections}>
       <TodayProvider value={IsoDateSchema.parse("2026-12-07")}>
         <ActionToastProvider>
-          <BudgetPage
-            scope="all"
-            typeFilter={undefined}
-            onTypeFilterChange={() => {}}
-            detailCategoryId={undefined}
-            onDetailCategoryChange={() => {}}
-            onShowTransactions={() => {}}
-            detailTableView={{}}
-            onDetailTableViewChange={() => {}}
-          />
+          <StatefulBudgetPage />
         </ActionToastProvider>
       </TodayProvider>
     </BudgetCollectionsProvider>,
@@ -138,28 +154,33 @@ test("editing a budget updates the totals, and Undo restores the old budget", as
   expect(within(summary).getByText("+kr 26.600")).toBeDefined();
 });
 
-test("variance filters split overspent and behind-on-income rows from underspent ones", async () => {
+test("sorts by variance by default, and by any column on its header", async () => {
   const { user } = await renderBudgetPage();
+  expect(categoryNames()).toStrictEqual(["Løn", "Dagligvarer", "Gaver", "Take-away"]);
 
-  await user.click(screen.getByRole("button", { name: "Over / behind" }));
-  expect(screen.getByText("Dagligvarer")).toBeDefined();
-  expect(screen.getByText("Løn")).toBeDefined();
-  expect(screen.queryByText("Take-away")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Category" }));
 
-  await user.click(screen.getByRole("button", { name: "Under / ahead" }));
-  expect(screen.queryByText("Dagligvarer")).toBeNull();
-  expect(screen.queryByText("Løn")).toBeNull();
-  expect(screen.getByText("Take-away")).toBeDefined();
+  expect(categoryNames()).toStrictEqual(["Dagligvarer", "Gaver", "Løn", "Take-away"]);
 });
 
-test("unbudgeted categories without spending are hidden by variance but listed in sheet order", async () => {
+test("column filters narrow the rows, and clearing them restores every category", async () => {
   const { user } = await renderBudgetPage();
-  expect(screen.queryByText("Gaver")).toBeNull();
 
-  await user.click(screen.getByRole("button", { name: "Sheet order" }));
+  await user.click(screen.getByRole("button", { name: "Filter by type" }));
+  await user.click(await screen.findByRole("checkbox", { name: /Income/u }));
+  await user.keyboard("{Escape}");
 
-  expect(screen.getByRole("textbox", { name: "Martin budget for Gaver" })).toBeDefined();
+  expect(categoryNames()).toStrictEqual(["Løn"]);
+
+  await user.click(screen.getByRole("button", { name: "Clear filters" }));
+
+  expect(categoryNames()).toHaveLength(4);
 });
+
+function groupOf(categoryName: string) {
+  const row = screen.getByRole("button", { name: categoryName, hidden: true }).closest("tr");
+  return row?.querySelectorAll("td")[1]?.textContent;
+}
 
 async function openEditGroups(user: ReturnType<typeof userEvent.setup>, group: string) {
   await user.click(screen.getByRole("button", { name: /^Edit groups/u }));
@@ -171,7 +192,6 @@ async function openEditGroups(user: ReturnType<typeof userEvent.setup>, group: s
 
 test("renaming a group to another group's name merges them, and Undo splits them again", async () => {
   const { user } = await renderBudgetPage();
-  await user.click(screen.getByRole("button", { name: "Sheet order" }));
   const dialog = await openEditGroups(user, "Andet");
 
   const name = within(dialog).getByRole("combobox", { name: "New group name" });
@@ -180,16 +200,16 @@ test("renaming a group to another group's name merges them, and Undo splits them
   await user.click(within(dialog).getByRole("button", { name: /^Merge into Mad/u }));
 
   await screen.findByText("Andet merged into Mad");
-  expect(screen.getByRole("button", { name: /^Mad.*3$/u, hidden: true })).toBeDefined();
-  expect(screen.queryByRole("button", { name: /^Andet/u, hidden: true })).toBeNull();
+  expect(groupOf("Gaver")).toBe("Mad");
 
   await user.click(screen.getByRole("button", { name: "Undo" }));
-  await screen.findByRole("button", { name: /^Andet.*1$/u, hidden: true });
+  await waitFor(() => {
+    expect(groupOf("Gaver")).toBe("Andet");
+  });
 });
 
 test("only a group whose categories are unused can be deleted", async () => {
   const { user } = await renderBudgetPage();
-  await user.click(screen.getByRole("button", { name: "Sheet order" }));
   const dialog = await openEditGroups(user, "Mad");
   expect(within(dialog).getByRole("button", { name: /^Delete group/u })).toHaveProperty(
     "disabled",

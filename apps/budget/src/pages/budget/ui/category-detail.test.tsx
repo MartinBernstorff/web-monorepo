@@ -15,6 +15,7 @@ import {
   seedSampleDataIfEmpty,
 } from "../../../entities/budget/index.ts";
 import type { CategoryId } from "../../../entities/budget/index.ts";
+import type { BudgetView } from "../model/view.ts";
 import { BudgetPage } from "./budget-page.tsx";
 
 function memoryStorage() {
@@ -69,11 +70,12 @@ const sample = {
 
 function BudgetPageWithDetailState() {
   const [detailCategoryId, setDetailCategoryId] = useState<CategoryId>();
+  const [view, setView] = useState<BudgetView>({});
   return (
     <BudgetPage
       scope="all"
-      typeFilter={undefined}
-      onTypeFilterChange={() => {}}
+      view={view}
+      onViewChange={setView}
       detailCategoryId={detailCategoryId}
       onDetailCategoryChange={setDetailCategoryId}
       onShowTransactions={() => {}}
@@ -139,8 +141,12 @@ test("page hotkeys pause while the dialog is open; Escape in a budget field only
   expect(budget).toHaveProperty("value", "2.900");
 
   await user.click(within(dialog).getByRole("heading", { name: "Dagligvarer" }));
-  await user.keyboard("c");
-  expect(screen.getByRole("button", { name: /Collapse all/u, hidden: true })).toBeDefined();
+  await user.keyboard("s");
+  expect(
+    screen
+      .getByRole("columnheader", { name: /vs\. budget/u, hidden: true })
+      .getAttribute("aria-sort"),
+  ).toBe("descending");
 
   await user.keyboard("{Escape}");
   await waitFor(() => {

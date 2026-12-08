@@ -9,24 +9,32 @@ const route = getRouteApi("/budget");
 export const Route = createLazyRoute("/budget")({ component: BudgetRoute });
 
 function BudgetRoute() {
-  const { type, category, ...detailTableView } = route.useSearch();
+  const { category, detail, ...view } = route.useSearch();
   const navigate = useNavigate();
   return (
     <BudgetPage
       scope={useScope()}
-      typeFilter={type}
-      onTypeFilterChange={(next) => {
-        void navigate({ to: "/budget", search: (previous) => ({ ...previous, type: next }) });
+      view={view}
+      onViewChange={(next, options) => {
+        void navigate({
+          to: "/budget",
+          search: { ...next, category, detail },
+          replace: options?.replace === true,
+        });
       }}
       detailCategoryId={category}
       onDetailCategoryChange={(next) => {
-        void navigate({ to: "/budget", search: { type, category: next } });
+        void navigate({ to: "/budget", search: { ...view, category: next } });
       }}
-      detailTableView={detailTableView}
-      onDetailTableViewChange={(view, options) => {
+      detailTableView={detail ?? {}}
+      onDetailTableViewChange={(next, options) => {
         void navigate({
           to: "/budget",
-          search: { type, category, ...view },
+          search: {
+            ...view,
+            category,
+            detail: Object.values(next).some((value) => value !== undefined) ? next : undefined,
+          },
           replace: options?.replace === true,
         });
       }}
