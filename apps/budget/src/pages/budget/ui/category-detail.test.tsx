@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ActionToastProvider } from "@web-monorepo/ui-lib";
+import { useState } from "react";
 import { expect, test } from "vitest";
 
 import {
@@ -13,6 +14,7 @@ import {
   createBudgetCollections,
   seedSampleDataIfEmpty,
 } from "../../../entities/budget/index.ts";
+import type { CategoryId } from "../../../entities/budget/index.ts";
 import { BudgetPage } from "./budget-page.tsx";
 
 function memoryStorage() {
@@ -30,8 +32,8 @@ function memoryStorage() {
 
 const sample = {
   categories: [
-    { id: "groceries", name: "Dagligvarer", budgets: { martin: 0, vibeke: 0, joint: 2900 } },
-    { id: "takeaway", name: "Take-away", budgets: { martin: 500, vibeke: 0, joint: 0 } },
+    { id: "groceries", name: "Dagligvarer", budgets: { martin: 2900, vibeke: 0 } },
+    { id: "takeaway", name: "Take-away", budgets: { martin: 500, vibeke: 0 } },
   ].map((category, sheetOrder) =>
     CategorySchema.parse({
       ...category,
@@ -65,6 +67,20 @@ const sample = {
   ),
 };
 
+function BudgetPageWithDetailState() {
+  const [detailCategoryId, setDetailCategoryId] = useState<CategoryId>();
+  return (
+    <BudgetPage
+      scope="all"
+      typeFilter={undefined}
+      onTypeFilterChange={() => {}}
+      detailCategoryId={detailCategoryId}
+      onDetailCategoryChange={setDetailCategoryId}
+      onShowTransactions={() => {}}
+    />
+  );
+}
+
 async function openGroceriesDetail() {
   const collections = createBudgetCollections({
     storage: memoryStorage(),
@@ -75,7 +91,7 @@ async function openGroceriesDetail() {
     <BudgetCollectionsProvider value={collections}>
       <TodayProvider value={IsoDateSchema.parse("2026-12-07")}>
         <ActionToastProvider>
-          <BudgetPage scope="all" />
+          <BudgetPageWithDetailState />
         </ActionToastProvider>
       </TodayProvider>
     </BudgetCollectionsProvider>,
@@ -87,7 +103,9 @@ async function openGroceriesDetail() {
 
 test("bulk-moving selected rows out of a category updates its actual, and Undo moves them back", async () => {
   const { user, dialog } = await openGroceriesDetail();
-  const inHorizon = within(dialog).getByRole("table", { name: "In horizon" });
+  const inHorizon = within(within(dialog).getByRole("region", { name: "Transactions" })).getByRole(
+    "table",
+  );
   const totalRow = () => within(dialog).getByText("Total").closest("tr");
   expect(within(inHorizon).getAllByRole("row")).toHaveLength(4);
   expect(totalRow()?.textContent).toContain("kr 2.000");
@@ -111,7 +129,7 @@ test("bulk-moving selected rows out of a category updates its actual, and Undo m
 
 test("page hotkeys pause while the dialog is open; Escape in a budget field only discards the edit", async () => {
   const { user, dialog } = await openGroceriesDetail();
-  const budget = within(dialog).getByRole("textbox", { name: "Joint budget for Dagligvarer" });
+  const budget = within(dialog).getByRole("textbox", { name: "Martin budget for Dagligvarer" });
 
   await user.click(budget);
   await user.keyboard("9{Escape}");
@@ -126,4 +144,23 @@ test("page hotkeys pause while the dialog is open; Escape in a budget field only
   await waitFor(() => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+});
+
+test("k and j step through the categories in the page's order", async () => {
+  const { user, dialog } = await openGroceriesDetail();
+  expect(within(dialog).getByRole("button", { name: "Next category" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+
+  await user.click(within(dialog).getByRole("heading", { name: "Dagligvarer" }));
+  await user.keyboard("k");
+  const previous = await screen.findByRole("dialog", { name: "Take-away" });
+  expect(within(previous).getByRole("button", { name: "Previous category" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+
+  await user.keyboard("j");
+  await screen.findByRole("dialog", { name: "Dagligvarer" });
 });

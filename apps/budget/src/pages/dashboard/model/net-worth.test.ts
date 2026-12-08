@@ -74,8 +74,8 @@ describe("balance at a past date", () => {
 
 describe("totals per scope", () => {
   test.each([
-    ["martin", 10_000, 110_000],
-    ["vibeke", 2_000, 2_000],
+    ["martin", 12_500, 612_500],
+    ["vibeke", 4_500, 504_500],
     ["all", 17_000, 1_117_000],
   ] as const)("%s", (scope, liquidity, netWorth) => {
     expect(totalsAt({ accounts, scope, transactions, categoryTypes, date: today, today })).toEqual({

@@ -8,13 +8,17 @@ import {
   useCategories,
   useTransactions,
 } from "../../../entities/budget/index.ts";
-import type { Category } from "../../../entities/budget/index.ts";
+import type { Category, IsoDate, SearchQuery } from "../../../entities/budget/index.ts";
 import {
   TransactionTable,
   transactionColumnHelper,
   transactionColumns,
-} from "../../../widgets/transaction-table/index.ts";
-import type { TableRow, TransactionRow } from "../../../widgets/transaction-table/index.ts";
+} from "../../../features/transaction-table/index.ts";
+import type {
+  TableRow,
+  TransactionFilter,
+  TransactionRow,
+} from "../../../features/transaction-table/index.ts";
 import { acceptSuggestionChanges, suggestCategoriesByMerchant } from "../model/suggestion.ts";
 
 const ACCEPT_ALL_HOTKEY = "A";
@@ -53,7 +57,15 @@ const columns = helper.columns([
   }),
 ]);
 
-export function InboxPage() {
+export function InboxPage({
+  initialSearch,
+  date,
+  onShowTransactions,
+}: {
+  initialSearch: SearchQuery | undefined;
+  date: IsoDate | undefined;
+  onShowTransactions: (filter: TransactionFilter) => void;
+}) {
   const collections = useBudgetCollections();
   const categories = useCategories();
   const accounts = useAccounts();
@@ -103,7 +115,14 @@ export function InboxPage() {
           Accept all {acceptAllChanges.length} suggestions
         </HotkeyButton>
       </header>
-      <TransactionTable rows={rows} columns={columns} emptyText="Nothing to categorize." />
+      <TransactionTable
+        rows={rows}
+        columns={columns}
+        emptyText="Nothing to categorize."
+        initialSearch={initialSearch}
+        date={date}
+        onShowTransactions={onShowTransactions}
+      />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { IsoDateSchema, isAccountInScope } from "../../../entities/budget/index.ts";
+import { IsoDateSchema, accountWeight } from "../../../entities/budget/index.ts";
 import type {
   Account,
   CategoryId,
@@ -80,10 +80,11 @@ export function totalsAt({
   let liquidity = 0;
   let netWorth = 0;
   for (const account of accounts) {
-    if (!isAccountInScope(account, scope)) {
+    const weight = accountWeight(account, scope);
+    if (weight === 0) {
       continue;
     }
-    const balance = balanceAt({ account, ...history });
+    const balance = balanceAt({ account, ...history }) * weight;
     netWorth += balance;
     if (account.kind === "liquid") {
       liquidity += balance;

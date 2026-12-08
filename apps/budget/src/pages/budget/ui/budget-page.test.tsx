@@ -35,28 +35,28 @@ const sample = {
       name: "Dagligvarer",
       parent: "Mad",
       type: "variable",
-      budgets: { martin: 0, vibeke: 0, joint: 2900 },
+      budgets: { martin: 2900, vibeke: 0 },
     },
     {
       id: "takeaway",
       name: "Take-away",
       parent: "Mad",
       type: "variable",
-      budgets: { martin: 500, vibeke: 0, joint: 0 },
+      budgets: { martin: 500, vibeke: 0 },
     },
     {
       id: "salary",
       name: "Løn",
       parent: "Indtægter",
       type: "income",
-      budgets: { martin: 30000, vibeke: 0, joint: 0 },
+      budgets: { martin: 30000, vibeke: 0 },
     },
     {
       id: "gifts",
       name: "Gaver",
       parent: "Andet",
       type: "variable",
-      budgets: { martin: 0, vibeke: 0, joint: 0 },
+      budgets: { martin: 0, vibeke: 0 },
     },
   ].map((category, sheetOrder) => CategorySchema.parse({ ...category, horizon: "1m", sheetOrder })),
   accounts: [
@@ -92,14 +92,21 @@ async function renderBudgetPage() {
     <BudgetCollectionsProvider value={collections}>
       <TodayProvider value={IsoDateSchema.parse("2026-12-07")}>
         <ActionToastProvider>
-          <BudgetPage scope="all" />
+          <BudgetPage
+            scope="all"
+            typeFilter={undefined}
+            onTypeFilterChange={() => {}}
+            detailCategoryId={undefined}
+            onDetailCategoryChange={() => {}}
+            onShowTransactions={() => {}}
+          />
         </ActionToastProvider>
       </TodayProvider>
     </BudgetCollectionsProvider>,
   );
   return {
     user: userEvent.setup(),
-    groceriesBudget: await screen.findByRole("textbox", { name: "Joint budget for Dagligvarer" }),
+    groceriesBudget: await screen.findByRole("textbox", { name: "Martin budget for Dagligvarer" }),
     summary: screen.getByRole("region", { name: "Budgeted month" }),
   };
 }
@@ -118,7 +125,7 @@ test("editing a budget updates the totals, and Undo restores the old budget", as
 
   await user.click(groceriesBudget);
   await user.keyboard("3.500{Enter}");
-  await screen.findByText("Dagligvarer · Joint budget kr 2.900 → kr 3.500");
+  await screen.findByText("Dagligvarer · Martin budget kr 2.900 → kr 3.500");
   expect(groceriesBudget).toHaveProperty("value", "3.500");
   expect(within(summary).getByText("+kr 26.000")).toBeDefined();
 

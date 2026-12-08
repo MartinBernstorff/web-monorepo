@@ -14,13 +14,11 @@ import {
   SCOPE_NOTES,
   VarianceBar,
   VarianceText,
-  accountOwnerMap,
   actualFlows,
   addDays,
   budgetFlows,
   amountInScope,
   jointTransferAmounts,
-  ownersInScope,
   useAccounts,
   useCategories,
   useJointTransfers,
@@ -28,6 +26,7 @@ import {
   useTransactions,
 } from "../../../entities/budget/index.ts";
 import type { BudgetableType, CategoryId, Scope } from "../../../entities/budget/index.ts";
+import type { TransactionFilter } from "../../../features/transaction-table/index.ts";
 import { CategoryDetailDialog } from "../../../widgets/category-detail/index.ts";
 import {
   AVERAGING_WINDOWS,
@@ -61,10 +60,16 @@ export function DashboardPage({
   scope,
   onShowBudget,
   onShowInbox,
+  onShowTransactions,
+  detailCategoryId,
+  onDetailCategoryChange,
 }: {
   scope: Scope;
   onShowBudget: (typeFilter?: BudgetableType) => void;
   onShowInbox: () => void;
+  onShowTransactions: (filter: TransactionFilter) => void;
+  detailCategoryId: CategoryId | undefined;
+  onDetailCategoryChange: (categoryId?: CategoryId) => void;
 }) {
   const categories = useCategories();
   const accounts = useAccounts();
@@ -72,18 +77,15 @@ export function DashboardPage({
   const today = useToday();
   const isMobile = useIsMobile();
   const [windowId, setWindowId] = useState<AveragingWindow>("3m");
-  const [detailCategoryId, setDetailCategoryId] = useState<CategoryId>();
 
   useHotkey(NEXT_WINDOW_HOTKEY, () => {
     setWindowId(nextWindow(windowId));
   });
 
   const averaging = AVERAGING_WINDOWS[windowId];
-  const accountOwners = accountOwnerMap(accounts);
   const actual = actualFlows({
     categories,
     transactions,
-    accountOwners,
     scope,
     today,
     window: averaging,
@@ -99,7 +101,7 @@ export function DashboardPage({
   const variances = biggestVariances({
     categories,
     transactions,
-    owners: ownersInScope(scope),
+    scope,
     today,
   });
   const uncategorized = transactions.flatMap((transaction) => {
@@ -244,7 +246,14 @@ export function DashboardPage({
             Transfers between accounts in the view cancel out. Click a row to review its categories.
           </p>
         </Card>
-        <JointFundingCard categories={categories} jointTransfers={jointTransfers} />
+        <JointFundingCard
+          categories={categories}
+          accounts={accounts}
+          transactions={transactions}
+          jointTransfers={jointTransfers}
+          today={today}
+          window={averaging}
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
@@ -262,7 +271,7 @@ export function DashboardPage({
                     type="button"
                     className="flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-md px-1 py-1.5 text-left text-sm outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={() => {
-                      setDetailCategoryId(category.id);
+                      onDetailCategoryChange(category.id);
                     }}
                   >
                     <span>
@@ -312,10 +321,13 @@ export function DashboardPage({
       )}
       <CategoryDetailDialog
         categoryId={detailCategoryId}
+        categoryOrder={variances.map((variance) => variance.category.id)}
         scope={scope}
+        onOpenCategory={onDetailCategoryChange}
         onClose={() => {
-          setDetailCategoryId(undefined);
+          onDetailCategoryChange();
         }}
+        onShowTransactions={onShowTransactions}
       />
     </div>
   );

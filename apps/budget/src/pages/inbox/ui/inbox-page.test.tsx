@@ -27,7 +27,7 @@ function memoryStorage() {
   };
 }
 
-const budgets = { martin: 0, vibeke: 0, joint: 0 };
+const budgets = { martin: 0, vibeke: 0 };
 const OWNER_OF_ACCOUNT = new Map<string, Owner>([
   ["lon", "martin"],
   ["vlon", "vibeke"],
@@ -75,7 +75,7 @@ async function renderInboxPage() {
   render(
     <BudgetCollectionsProvider value={collections}>
       <ActionToastProvider>
-        <InboxPage />
+        <InboxPage initialSearch={undefined} date={undefined} onShowTransactions={() => {}} />
       </ActionToastProvider>
     </BudgetCollectionsProvider>,
   );

@@ -14,6 +14,7 @@ import type {
   Horizon,
   JointTransfer,
   Owner,
+  Person,
   Transaction,
 } from "../model/schemas.ts";
 import type { BudgetCollections } from "./collections.ts";
@@ -93,7 +94,7 @@ export function setCategoryBudget({
 }: {
   collections: BudgetCollections;
   category: Category;
-  owner: Owner;
+  owner: Person;
   budget: Dkk;
 }) {
   const before = category.budgets;

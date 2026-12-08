@@ -27,7 +27,7 @@ import {
   VarianceText,
   budgetFlows,
   jointTransferAmounts,
-  ownersInScope,
+  peopleInScope,
   setCategoryBudget,
   setCategoryHorizon,
   setCategoryType,
@@ -42,10 +42,11 @@ import type {
   Category,
   CategoryId,
   Horizon,
-  Owner,
   ParentGroup,
+  Person,
   Scope,
 } from "../../../entities/budget/index.ts";
+import type { TransactionFilter } from "../../../features/transaction-table/index.ts";
 import { CategoryDetailDialog } from "../../../widgets/category-detail/index.ts";
 import { BUDGET_SORTS, VARIANCE_FILTERS, buildBudgetGroups } from "../model/budget-rows.ts";
 import type { BudgetGroup, BudgetSort, VarianceFilter } from "../model/budget-rows.ts";
@@ -92,10 +93,18 @@ function focusNextBudgetField(event: KeyboardEvent<HTMLInputElement>) {
 
 export function BudgetPage({
   scope,
-  initialTypeFilter,
+  typeFilter,
+  onTypeFilterChange,
+  onShowTransactions,
+  detailCategoryId,
+  onDetailCategoryChange,
 }: {
   scope: Scope;
-  initialTypeFilter?: BudgetableType | undefined;
+  typeFilter: BudgetableType | undefined;
+  onTypeFilterChange: (typeFilter?: BudgetableType) => void;
+  onShowTransactions: (filter: TransactionFilter) => void;
+  detailCategoryId: CategoryId | undefined;
+  onDetailCategoryChange: (categoryId?: CategoryId) => void;
 }) {
   const collections = useBudgetCollections();
   const categories = useCategories();
@@ -104,11 +113,9 @@ export function BudgetPage({
   const isMobile = useIsMobile();
   const [varianceFilter, setVarianceFilter] = useState<VarianceFilter>("all");
   const [sort, setSort] = useState<BudgetSort>("variance");
-  const [typeFilter, setTypeFilter] = useState(initialTypeFilter);
   const [collapsed, setCollapsed] = useState<ReadonlySet<ParentGroup>>(new Set());
-  const [detailCategoryId, setDetailCategoryId] = useState<CategoryId>();
 
-  const owners = ownersInScope(scope);
+  const people = peopleInScope(scope);
   const jointTransfers = jointTransferAmounts(useJointTransfers());
   const planned = budgetFlows({ categories, scope, jointTransfers });
   const { groups, maxAbsDiff } = buildBudgetGroups({
@@ -145,8 +152,9 @@ export function BudgetPage({
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">Budget</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          {SCOPE_NOTES[scope]} Each category has a budget per account owner. “Actual” is the monthly
-          average over the category’s own horizon.
+          {SCOPE_NOTES[scope]} Each category has a budget per person, covering their own spending
+          and half of the joint spending. “Actual” is the monthly average over the category’s own
+          horizon.
         </p>
       </header>
 
@@ -197,7 +205,7 @@ export function BudgetPage({
             variant="outline"
             aria-label={`Clear filter: ${CATEGORY_TYPE_LABELS[typeFilter]} only`}
             onClick={() => {
-              setTypeFilter(undefined);
+              onTypeFilterChange();
             }}
           >
             {CATEGORY_TYPE_LABELS[typeFilter]} only ✕
@@ -223,9 +231,9 @@ export function BudgetPage({
               <th className="px-1 py-1.5 font-medium">Category</th>
               <th className="px-1 py-1.5 font-medium">Type</th>
               <th className="px-1 py-1.5 font-medium">Horizon</th>
-              {owners.map((owner) => (
-                <th key={owner} className="px-1 py-1.5 text-right font-medium">
-                  <OwnerTag owner={owner} />
+              {people.map((person) => (
+                <th key={person} className="px-1 py-1.5 text-right font-medium">
+                  <OwnerTag owner={person} />
                   <span className="sr-only"> budget / mth</span>
                 </th>
               ))}
@@ -239,7 +247,7 @@ export function BudgetPage({
           <tbody>
             {groups.length === 0 ? (
               <tr>
-                <td colSpan={7 + owners.length} className="p-4 text-muted-foreground">
+                <td colSpan={7 + people.length} className="p-4 text-muted-foreground">
                   No categories match.
                 </td>
               </tr>
@@ -253,7 +261,7 @@ export function BudgetPage({
                   onToggle={() => {
                     toggleGroup(group.parent);
                   }}
-                  onOpenCategory={setDetailCategoryId}
+                  onOpenCategory={onDetailCategoryChange}
                   onBudgetChange={(category, owner, budget) => {
                     setCategoryBudget({
                       collections,
@@ -281,10 +289,13 @@ export function BudgetPage({
       </p>
       <CategoryDetailDialog
         categoryId={detailCategoryId}
+        categoryOrder={groups.flatMap((group) => group.rows.map((row) => row.category.id))}
         scope={scope}
+        onOpenCategory={onDetailCategoryChange}
         onClose={() => {
-          setDetailCategoryId(undefined);
+          onDetailCategoryChange();
         }}
+        onShowTransactions={onShowTransactions}
       />
     </div>
   );
@@ -324,7 +335,7 @@ function BudgetGroupRows({
   isCollapsed: boolean;
   onToggle: () => void;
   onOpenCategory: (categoryId: CategoryId) => void;
-  onBudgetChange: (category: Category, owner: Owner, budget: number) => void;
+  onBudgetChange: (category: Category, person: Person, budget: number) => void;
   onTypeChange: (category: Category, type: BudgetableType) => void;
   onHorizonChange: (category: Category, horizon: Horizon) => void;
 }) {
@@ -352,8 +363,8 @@ function BudgetGroupRows({
             <span className="font-normal text-muted-foreground">· {group.rows.length}</span>
           </button>
         </td>
-        {group.budgetsByOwner.map(({ owner, budget }) => (
-          <td key={owner} className="px-1 py-1.5 text-right font-normal text-muted-foreground">
+        {group.budgetsByPerson.map(({ person, budget }) => (
+          <td key={person} className="px-1 py-1.5 text-right font-normal text-muted-foreground">
             {formatDkk(budget)}
           </td>
         ))}
@@ -413,16 +424,16 @@ function BudgetGroupRows({
                   }}
                 />
               </td>
-              {group.budgetsByOwner.map(({ owner }) => (
-                <td key={owner} className="px-1 py-1 text-right">
+              {group.budgetsByPerson.map(({ person }) => (
+                <td key={person} className="px-1 py-1 text-right">
                   <MoneyField
                     size="sm"
                     className="w-20"
                     data-budget-field=""
-                    aria-label={`${OWNER_LABELS[owner]} budget for ${category.name}`}
-                    value={category.budgets[owner]}
+                    aria-label={`${OWNER_LABELS[person]} budget for ${category.name}`}
+                    value={category.budgets[person]}
                     onValueChange={(next) => {
-                      onBudgetChange(category, owner, next);
+                      onBudgetChange(category, person, next);
                     }}
                     onKeyDown={focusNextBudgetField}
                   />

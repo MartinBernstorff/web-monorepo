@@ -1,7 +1,11 @@
 import { formatDkk } from "@web-monorepo/ui-lib";
+import { useState } from "react";
+import type { PointerEvent } from "react";
 
 import type { IsoDate } from "../../../entities/budget/index.ts";
-import type { monthlyHistory } from "../model/history.ts";
+import { isInRange, monthRangeBetween } from "../model/history.ts";
+import type { MonthRange, monthlyHistory } from "../model/history.ts";
+import type { AccountSeries } from "./account-series.ts";
 
 const WIDTH = 900;
 const HEIGHT = 180;
@@ -11,10 +15,11 @@ const PAD_TOP = 8;
 const BAR_GAP = 6;
 const HEADROOM = 1.1;
 const AXIS_LABEL_EVERY = 3;
+const UNSELECTED_OPACITY = 0.35;
 
 const monthFormat = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" });
 
-function monthLabel(start: IsoDate) {
+export function monthLabel(start: IsoDate) {
   return `${monthFormat.format(new Date(start))} ’${start.slice(2, 4)}`;
 }
 
@@ -34,34 +39,113 @@ function formatShort(value: number) {
   return `${value < 0 ? "−" : ""}${text}`;
 }
 
+type History = ReturnType<typeof monthlyHistory>;
+
+function stacksOf(history: History, series: readonly AccountSeries[]) {
+  return history.map((month) => {
+    let base = 0;
+    return series.map((entry) => {
+      const amount = entry.amountIn(month);
+      const segment = { entry, amount, from: base, to: base + amount };
+      base += amount;
+      return segment;
+    });
+  });
+}
+
 export function HistoryChart({
+  label,
   history,
-  budget,
-  horizonAverage,
-  horizonMonths,
+  series,
+  reference,
+  selection,
+  onSelectionChange,
 }: {
-  history: ReturnType<typeof monthlyHistory>;
-  budget: number;
-  horizonAverage: number;
-  horizonMonths: number;
+  label: string;
+  history: History;
+  series: readonly AccountSeries[];
+  reference: { budget: number; horizonAverage: number; horizonMonths: number } | undefined;
+  selection: MonthRange | undefined;
+  onSelectionChange: (selection: MonthRange | undefined) => void;
 }) {
+  const [drag, setDrag] = useState<{ anchor: number; current: number }>();
+  const stacks = stacksOf(history, series);
+  const tallest = Math.max(0, ...stacks.map((stack) => stack.at(-1)?.to ?? 0));
   const top =
-    Math.max(...history.map((month) => month.amount), budget, horizonAverage, 1) * HEADROOM;
+    Math.max(tallest, reference?.budget ?? 0, reference?.horizonAverage ?? 0, 1) * HEADROOM;
   const y = (value: number) =>
     PAD_TOP + (HEIGHT - PAD_TOP - PAD_BOTTOM) * (1 - Math.max(value, 0) / top);
   const band = (WIDTH - PAD_LEFT) / Math.max(history.length, 1);
   const barWidth = Math.max(4, band - BAR_GAP);
   const step = niceStep(top / 3);
   const gridValues = Array.from({ length: Math.floor(top / step) + 1 }, (_, index) => index * step);
-  const averageMonths = Math.max(1, Math.min(history.length, Math.ceil(horizonMonths)));
+
+  const highlighted = history.map((month, index) =>
+    drag === undefined
+      ? selection !== undefined && isInRange(month.start, selection)
+      : index >= Math.min(drag.anchor, drag.current) &&
+        index <= Math.max(drag.anchor, drag.current),
+  );
+  const highlightStart = highlighted.indexOf(true);
+  const highlightEnd = highlighted.lastIndexOf(true);
+  const hasHighlight = highlightStart !== -1;
+
+  const monthIndexAt = (event: PointerEvent<SVGSVGElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) * WIDTH) / rect.width;
+    return Math.min(history.length - 1, Math.max(0, Math.floor((x - PAD_LEFT) / band)));
+  };
 
   return (
     <svg
       viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-      className="w-full"
+      className="w-full cursor-crosshair touch-pan-y select-none"
       role="img"
-      aria-label={`Per month, last ${history.length} months`}
+      aria-label={`${label}, per month by account, last ${history.length} months. Drag across months to filter the transactions.`}
+      onPointerDown={(event) => {
+        if (event.button !== 0) {
+          return;
+        }
+        event.currentTarget.setPointerCapture(event.pointerId);
+        const index = monthIndexAt(event);
+        setDrag({ anchor: index, current: index });
+      }}
+      onPointerMove={(event) => {
+        if (drag === undefined) {
+          return;
+        }
+        const index = monthIndexAt(event);
+        if (index !== drag.current) {
+          setDrag({ ...drag, current: index });
+        }
+      }}
+      onPointerUp={() => {
+        if (drag === undefined) {
+          return;
+        }
+        setDrag(undefined);
+        const next = monthRangeBetween(history, drag.anchor, drag.current);
+        const isSameAsSelection =
+          next !== undefined &&
+          selection !== undefined &&
+          next.from === selection.from &&
+          next.to === selection.to;
+        onSelectionChange(isSameAsSelection ? undefined : next);
+      }}
+      onPointerCancel={() => {
+        setDrag(undefined);
+      }}
     >
+      {hasHighlight ? (
+        <rect
+          x={PAD_LEFT + band * highlightStart}
+          y={PAD_TOP}
+          width={band * (highlightEnd - highlightStart + 1)}
+          height={HEIGHT - PAD_TOP - PAD_BOTTOM}
+          className="fill-foreground"
+          opacity={0.06}
+        />
+      ) : undefined}
       {gridValues.map((value) => (
         <g key={value}>
           <line x1={PAD_LEFT} x2={WIDTH} y1={y(value)} y2={y(value)} className="stroke-border" />
@@ -78,23 +162,38 @@ export function HistoryChart({
       ))}
       {history.map((month, index) => {
         const x = PAD_LEFT + band * index + BAR_GAP / 2;
-        const barTop = y(month.amount);
-        const barHeight = y(0) - barTop;
+        const isDimmed = hasHighlight && highlighted[index] !== true;
+        const segments = (stacks[index] ?? []).filter((segment) => segment.amount > 0);
         return (
-          <g key={month.start}>
-            {barHeight > 0 ? (
-              <rect
-                x={x}
-                y={barTop}
-                width={barWidth}
-                height={barHeight}
-                rx={Math.min(4, barHeight)}
-                className="fill-blue-300"
-                opacity={month.isPartial ? 0.5 : 1}
-              >
-                <title>{`${monthLabel(month.start)}: ${formatDkk(month.amount)}`}</title>
-              </rect>
-            ) : undefined}
+          <g key={month.start} opacity={isDimmed ? UNSELECTED_OPACITY : 1}>
+            <g opacity={month.isPartial ? 0.5 : 1}>
+              {segments.map((segment) => (
+                <rect
+                  key={segment.entry.key}
+                  x={x}
+                  y={y(segment.to)}
+                  width={barWidth}
+                  height={y(segment.from) - y(segment.to)}
+                  className={segment.entry.color.fill}
+                />
+              ))}
+            </g>
+            <rect
+              x={PAD_LEFT + band * index}
+              y={PAD_TOP}
+              width={band}
+              height={HEIGHT - PAD_TOP - PAD_BOTTOM}
+              fill="transparent"
+            >
+              <title>
+                {[
+                  `${monthLabel(month.start)}: ${formatDkk(month.amount)}`,
+                  ...segments.map(
+                    (segment) => `${segment.entry.label}: ${formatDkk(segment.amount)}`,
+                  ),
+                ].join("\n")}
+              </title>
+            </rect>
             {index % AXIS_LABEL_EVERY === 0 ? (
               <text
                 x={x + barWidth / 2}
@@ -109,23 +208,44 @@ export function HistoryChart({
           </g>
         );
       })}
+      {reference === undefined ? undefined : (
+        <ReferenceLines reference={reference} y={y} band={band} months={history.length} />
+      )}
+    </svg>
+  );
+}
+
+function ReferenceLines({
+  reference,
+  y,
+  band,
+  months,
+}: {
+  reference: { budget: number; horizonAverage: number; horizonMonths: number };
+  y: (value: number) => number;
+  band: number;
+  months: number;
+}) {
+  const averageMonths = Math.max(1, Math.min(months, Math.ceil(reference.horizonMonths)));
+  return (
+    <>
       <line
         x1={PAD_LEFT}
         x2={WIDTH}
-        y1={y(budget)}
-        y2={y(budget)}
-        className="stroke-foreground"
+        y1={y(reference.budget)}
+        y2={y(reference.budget)}
+        className="pointer-events-none stroke-foreground"
         strokeWidth={1.5}
         strokeDasharray="5 4"
       />
       <line
-        x1={PAD_LEFT + band * (history.length - averageMonths)}
+        x1={PAD_LEFT + band * (months - averageMonths)}
         x2={WIDTH}
-        y1={y(horizonAverage)}
-        y2={y(horizonAverage)}
-        className="stroke-chart-2"
+        y1={y(reference.horizonAverage)}
+        y2={y(reference.horizonAverage)}
+        className="pointer-events-none stroke-chart-2"
         strokeWidth={2.5}
       />
-    </svg>
+    </>
   );
 }

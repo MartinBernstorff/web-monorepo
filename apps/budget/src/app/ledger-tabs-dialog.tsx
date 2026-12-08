@@ -14,13 +14,13 @@ import {
 import { Suspense, use, useState } from "react";
 import { z } from "zod";
 
-import { OWNER_LABELS, TransferringOwnerSchema } from "../entities/budget/index.ts";
+import { OWNER_LABELS, OwnerSchema } from "../entities/budget/index.ts";
 import type { LedgerTab, SheetSync } from "../entities/budget/index.ts";
 import type { SheetTitle } from "../shared/api/index.ts";
 
 const SAVE_HOTKEY = "Mod+Enter";
 const NOT_A_LEDGER = "none";
-const LedgerChoiceSchema = z.union([TransferringOwnerSchema, z.literal(NOT_A_LEDGER)]);
+const LedgerChoiceSchema = z.union([OwnerSchema, z.literal(NOT_A_LEDGER)]);
 type LedgerChoice = z.infer<typeof LedgerChoiceSchema>;
 
 type CandidateTabs =
@@ -61,7 +61,8 @@ export function LedgerTabsDialog({
             <DialogHeader>
               <DialogTitle>Ledger tabs</DialogTitle>
               <DialogDescription>
-                Pick the tabs that hold your transactions, and whose ledger each one is.
+                Pick the tabs that hold your transactions, and whose ledger each one is. A joint
+                ledger doesn’t need a Beløb for mig column.
               </DialogDescription>
             </DialogHeader>
             <Suspense
@@ -130,9 +131,9 @@ function LedgerTabsForm({
                 aria-label={`Whose ledger is ${title}`}
                 options={[
                   { value: NOT_A_LEDGER, label: "Not a ledger" },
-                  ...TransferringOwnerSchema.options.map((owner) => ({
+                  ...OwnerSchema.options.map((owner) => ({
                     value: owner,
-                    label: `${OWNER_LABELS[owner]}’s ledger`,
+                    label: owner === "joint" ? "Joint ledger" : `${OWNER_LABELS[owner]}’s ledger`,
                   })),
                 ]}
                 value={choices.get(title) ?? NOT_A_LEDGER}

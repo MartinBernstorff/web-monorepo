@@ -6,7 +6,7 @@ import {
   TransactionSchema,
 } from "../../../entities/budget/index.ts";
 import type { Owner } from "../../../entities/budget/index.ts";
-import { monthlyHistory, roundBudget } from "./history.ts";
+import { accountsByTotal, monthRangeBetween, monthlyHistory, roundBudget } from "./history.ts";
 
 test.each([
   [0, 0],
@@ -27,6 +27,7 @@ function transaction(
   amount: number,
   categoryId: string,
   shares?: Partial<Record<Owner, number>>,
+  accountId = "lon",
 ) {
   return TransactionSchema.parse({
     shares: shares ?? { martin: amount },
@@ -35,7 +36,7 @@ function transaction(
     description: "x",
     amount,
     categoryId,
-    accountId: "lon",
+    accountId,
     counterpartAccountId: null,
   });
 }
@@ -57,7 +58,7 @@ test("monthlyHistory buckets by calendar month, oldest first, ending in the part
       transaction("2026-11-10", 1000, "groceries", { joint: 1000 }),
       transaction("2026-11-11", 180, "groceries", { martin: 90, vibeke: 90 }),
     ],
-    owners: ["martin"],
+    weights: { martin: 1 },
     today,
     months: 12,
   });
@@ -82,10 +83,44 @@ test("monthlyHistory reports income as positive amounts received", () => {
   const history = monthlyHistory({
     category: { id: CategoryIdSchema.parse("salary"), type: "income" },
     transactions: [transaction("2026-11-25", -30_000, "salary")],
-    owners: ["martin"],
+    weights: { martin: 1 },
     today,
     months: 2,
   });
 
   expect(history.map((month) => month.amount)).toEqual([30_000, 0]);
+});
+
+test("monthlyHistory splits each month by account, and accounts rank by their positive total", () => {
+  const history = monthlyHistory({
+    category: groceries,
+    transactions: [
+      transaction("2026-11-03", 300, "groceries", undefined, "visa"),
+      transaction("2026-11-04", 100, "groceries"),
+      transaction("2026-12-02", 50, "groceries"),
+      transaction("2026-12-03", -20, "groceries", undefined, "refunds"),
+    ],
+    weights: { martin: 1 },
+    today,
+    months: 2,
+  });
+
+  expect(history.map((month) => Object.fromEntries(month.byAccount))).toEqual([
+    { visa: 300, lon: 100 },
+    { lon: 50, refunds: -20 },
+  ]);
+  expect(accountsByTotal(history)).toEqual(["visa", "lon"]);
+});
+
+test("monthRangeBetween spans whole months in either drag direction", () => {
+  const history = monthlyHistory({
+    category: groceries,
+    transactions: [],
+    weights: { martin: 1 },
+    today,
+    months: 12,
+  });
+
+  expect(monthRangeBetween(history, 10, 8)).toEqual({ from: "2026-09-01", to: "2026-12-01" });
+  expect(monthRangeBetween(history, 11, 11)).toEqual({ from: "2026-12-01", to: "2027-01-01" });
 });

@@ -11,7 +11,8 @@ import { createBudgetCollections } from "./collections.ts";
 import { LEDGER_HEADERS, SheetChangedError } from "./ledger.ts";
 import type { LedgerTab } from "./ledger.ts";
 import { MONTHLY_TAB_TITLE } from "./monthly-tab.ts";
-import { createSheetConnection, createSheetSync, syncWithSheet } from "./sheet-sync.ts";
+import { createSheetSync, syncWithSheet } from "./sheet-sync.ts";
+import { createSheetConnection } from "./sheet-writes.ts";
 import { APP_TABLES, accountsTable, categoriesTable } from "./sheet-tables.ts";
 
 function memoryStorage() {
@@ -143,7 +144,14 @@ describe("syncWithSheet", () => {
 
     const result = await syncWithSheet(collections, fake.client, []);
 
-    expect(result.skippedRows).toBe(1);
+    expect(result.skippedRows).toEqual([
+      {
+        tab: categoriesTable.title,
+        row: 3,
+        reason: "duplicate-key",
+        cells: [{ column: "id", value: "husleje" }],
+      },
+    ]);
     expect(
       collections.categories.get(CategorySchema.shape.id.parse("husleje"))?.budgets.martin,
     ).toBe(5000);
@@ -163,7 +171,14 @@ describe("syncWithSheet", () => {
     const result = await syncWithSheet(collections, fake.client, []);
 
     expect(fake.rows(categoriesTable.title)).toHaveLength(2);
-    expect(result.skippedRows).toBe(1);
+    expect(result.skippedRows).toEqual([
+      {
+        tab: categoriesTable.title,
+        row: 2,
+        reason: "unreadable",
+        cells: [{ column: "type", value: "not-a-type" }],
+      },
+    ]);
   });
 
   test("a sheet row that stops parsing keeps its cached copy", async () => {
@@ -173,7 +188,14 @@ describe("syncWithSheet", () => {
 
     const result = await syncWithSheet(collections, fake.client, []);
 
-    expect(result.skippedRows).toBe(1);
+    expect(result.skippedRows).toEqual([
+      {
+        tab: categoriesTable.title,
+        row: 2,
+        reason: "unreadable",
+        cells: [{ column: "budgets.martin" }],
+      },
+    ]);
     expect(
       collections.categories.get(CategorySchema.shape.id.parse("husleje"))?.budgets.martin,
     ).toBe(5000);
@@ -316,7 +338,7 @@ describe("ledger tabs", () => {
     expect(collections.transactions.get(tzatzikiId(collections))).toEqual(
       expect.objectContaining({ amount: 180, shares: { martin: 90, vibeke: 90 } }),
     );
-    expect(result.unknownCategoryRows).toBe(1);
+    expect(result.unknownCategories).toEqual([{ name: expect.any(String), rows: 1 }]);
   });
 
   test("accounts are added for new Konto values, owned by whoever's ledgers use them", async () => {
@@ -399,6 +421,9 @@ describe("ledger tabs", () => {
 
     expect(ledgerTabs.read()).toEqual([LEDGER_TABS[0]]);
     expect(collections.transactions.size).toBe(1);
-    expect(sync.getStatus()).toEqual({ kind: "synced", skippedRows: 0, unknownCategoryRows: 0 });
+    expect(sync.getStatus()).toEqual({
+      kind: "synced",
+      issues: { skippedRows: [], unknownCategories: [] },
+    });
   });
 });

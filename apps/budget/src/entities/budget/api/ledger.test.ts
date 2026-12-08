@@ -56,7 +56,7 @@ describe("transactionsFromLedgers", () => {
       categories: CATEGORIES,
     });
 
-    expect(result.skippedRows).toBe(0);
+    expect(result.skippedRows).toEqual([]);
     expect(result.transactions).toEqual([
       expect.objectContaining({
         date: "2025-08-22",
@@ -92,12 +92,14 @@ describe("transactionsFromLedgers", () => {
     expect(result.transactions[0]?.shares).toEqual({ martin: 50 });
   });
 
-  test("a blank or unknown category is uncategorized, and unknown names are counted", () => {
+  test("a blank or unknown category is uncategorized, and unknown names are counted per name", () => {
     const result = transactionsFromLedgers({
       ledgers: [
         martinLedger([
           row(["Lønkonto", "01/09/2025", "Netto", "-50", ""], ""),
           row(["Lønkonto", "02/09/2025", "Bilka", "-60", "Groceries?"], ""),
+          row(["Lønkonto", "04/09/2025", "Rema", "-80", "groceries? "], ""),
+          row(["Lønkonto", "05/09/2025", "DSB", "-90", "Tog"], ""),
           row(["Lønkonto", "03/09/2025", "Café", "-70", " restaurant/EAT OUT "], ""),
         ]),
       ],
@@ -106,25 +108,81 @@ describe("transactionsFromLedgers", () => {
     expect(result.transactions.map((transaction) => transaction.categoryId)).toEqual([
       null,
       null,
+      null,
+      null,
       "restaurant",
     ]);
-    expect(result.unknownCategoryRows).toBe(1);
+    expect(result.unknownCategories).toEqual([
+      { name: "Groceries?", rows: 2 },
+      { name: "Tog", rows: 1 },
+    ]);
   });
 
-  test("rows that don't parse are skipped and counted", () => {
+  test("rows that don't parse are skipped with the row number and the cells that failed", () => {
     const result = transactionsFromLedgers({
       ledgers: [
         martinLedger([
           row(["", "01/09/2025", "Netto", "-50", ""], ""),
-          row(["Lønkonto", "someday", "Netto", "-50", ""], ""),
-          row(["Lønkonto", "01/09/2025", "Netto", "lots", ""], ""),
+          row(["Lønkonto", "05.09.2025", "Netto", "-50", ""], ""),
           ["", "", "", "", ""],
+          row(["Lønkonto", "01/09/2025", "Netto", "1.234,50", ""], "#N/A"),
         ]),
       ],
       categories: CATEGORIES,
     });
     expect(result.transactions).toEqual([]);
-    expect(result.skippedRows).toBe(3);
+    expect(result.skippedRows).toEqual([
+      { tab: "Ledger", row: 2, reason: "unreadable", cells: [{ column: "Konto", value: "" }] },
+      {
+        tab: "Ledger",
+        row: 3,
+        reason: "unreadable",
+        cells: [{ column: "Date", value: "05.09.2025" }],
+      },
+      {
+        tab: "Ledger",
+        row: 5,
+        reason: "unreadable",
+        cells: [
+          { column: "Amount", value: "1.234,50" },
+          { column: "Beløb for mig", value: "#N/A" },
+        ],
+      },
+    ]);
+  });
+
+  test("a joint ledger's rows are joint, minus the shares in personal ledgers", () => {
+    const jointHeader = HEADER.filter((header) => header !== "Beløb for mig");
+    const result = transactionsFromLedgers({
+      ledgers: [
+        {
+          tab: { title: SheetTitleSchema.parse("Fælles"), owner: "joint" as const },
+          rows: [jointHeader, TZATZIKI, ["Fælleskonto", "01/09/2025", "Husleje", "-9000", ""]],
+        },
+        martinLedger([row(TZATZIKI, "-90")]),
+      ],
+      categories: CATEGORIES,
+    });
+
+    expect(result.transactions.map((transaction) => transaction.shares)).toEqual([
+      { martin: 90, joint: 90 },
+      { joint: 9000 },
+    ]);
+    expect(result.accountOwners).toEqual(new Map([["Fælleskonto", new Set(["joint", "martin"])]]));
+  });
+
+  test("a personal ledger without Beløb for mig is rejected", () => {
+    expect(() =>
+      transactionsFromLedgers({
+        ledgers: [
+          {
+            tab: { title: SheetTitleSchema.parse("Ledger"), owner: "martin" as const },
+            rows: [HEADER.filter((header) => header !== "Beløb for mig")],
+          },
+        ],
+        categories: CATEGORIES,
+      }),
+    ).toThrow("Beløb for mig");
   });
 
   test("a row in both ledgers is one transaction with both people's shares", () => {
@@ -158,7 +216,7 @@ describe("transactionsFromLedgers", () => {
     expect(new Set(result.transactions.map((transaction) => transaction.id)).size).toBe(2);
   });
 
-  test("each scope sees its own share, and the all scope counts a joint row once", () => {
+  test("each person sees their own share plus half the unclaimed rest, and the all scope counts a joint row once", () => {
     const result = transactionsFromLedgers({
       ledgers: [
         martinLedger([
@@ -172,8 +230,8 @@ describe("transactionsFromLedgers", () => {
     const amounts = (scope: "martin" | "vibeke" | "all") =>
       result.transactions.map((transaction) => amountInScope(transaction, scope));
 
-    expect(amounts("martin")).toEqual([90, 200]);
-    expect(amounts("vibeke")).toEqual([60, undefined]);
+    expect(amounts("martin")).toEqual([105, 200]);
+    expect(amounts("vibeke")).toEqual([75, undefined]);
     expect(amounts("all")).toEqual([180, 200]);
   });
 

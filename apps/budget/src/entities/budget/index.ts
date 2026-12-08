@@ -3,7 +3,6 @@ export {
   AccountKindSchema,
   AccountNameSchema,
   AccountSchema,
-  BudgetsByOwnerSchema,
   CategoryIdSchema,
   CategoryNameSchema,
   CategorySchema,
@@ -21,13 +20,12 @@ export {
   TransactionDescriptionSchema,
   TransactionIdSchema,
   TransactionSchema,
-  TransferringOwnerSchema,
+  PersonSchema,
 } from "./model/schemas.ts";
 export type {
   Account,
   AccountId,
   AccountKind,
-  BudgetsByOwner,
   Category,
   CategoryId,
   CategoryName,
@@ -44,27 +42,27 @@ export type {
   SheetOrder,
   Transaction,
   TransactionId,
-  TransferringOwner,
+  Person,
 } from "./model/schemas.ts";
 export {
   OWNER_LABELS,
   SCOPE_LABELS,
   SCOPE_NOTES,
   SCOPES,
-  amountForOwners,
+  accountWeight,
+  amountForWeights,
   amountInScope,
-  isAccountInScope,
-  isOwnerInScope,
   nextScope,
-  ownersInScope,
+  ownerWeight,
+  peopleInScope,
+  scopeWeights,
 } from "./model/scope.ts";
+export type { OwnerWeights } from "./model/scope.ts";
 export { CATEGORY_TYPE_LABELS, HORIZONS, bySheetOrder, groupByParent } from "./model/category.ts";
 export {
   BUDGETABLE_TYPES,
   BudgetableTypeSchema,
   NO_JOINT_TRANSFERS,
-  PERSONAL_OWNERS,
-  accountOwnerMap,
   actualFlows,
   actualFor,
   addDays,
@@ -106,10 +104,12 @@ export {
 } from "./api/mutations.ts";
 export { TodayProvider, toIsoDate, useToday } from "./api/today.ts";
 export { SAMPLE_TODAY, createSampleData } from "./api/sample-data.ts";
-export { createSheetConnection, createSheetSync, useSheetSyncStatus } from "./api/sheet-sync.ts";
+export { createSheetSync, useSheetSyncStatus } from "./api/sheet-sync.ts";
+export { createSheetConnection } from "./api/sheet-writes.ts";
 export { SheetChangedError, createLedgerTabsStore } from "./api/ledger.ts";
 export type { LedgerTab } from "./api/ledger.ts";
-export type { SheetConnection, SheetSync, SheetSyncStatus } from "./api/sheet-sync.ts";
+export type { SheetSync, SheetSyncStatus, SyncIssues } from "./api/sheet-sync.ts";
+export type { SheetConnection } from "./api/sheet-writes.ts";
 
 export { CategorySelect } from "./ui/category-select.tsx";
 export { OwnerTag } from "./ui/owner-tag.tsx";

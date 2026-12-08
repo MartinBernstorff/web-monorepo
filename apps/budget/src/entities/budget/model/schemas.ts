@@ -38,12 +38,13 @@ export type CategoryType = z.infer<typeof CategoryTypeSchema>;
 export const HorizonSchema = z.enum(["1w", "1m", "3m", "6m", "1y", "2y"]);
 export type Horizon = z.infer<typeof HorizonSchema>;
 
-export const BudgetsByOwnerSchema = z.object({
+export const PersonSchema = OwnerSchema.exclude(["joint"]);
+export type Person = z.infer<typeof PersonSchema>;
+
+export const BudgetsByPersonSchema = z.object({
   martin: DkkSchema,
   vibeke: DkkSchema,
-  joint: DkkSchema,
 });
-export type BudgetsByOwner = z.infer<typeof BudgetsByOwnerSchema>;
 
 export const SheetOrderSchema = z.number().int().nonnegative().brand<"SheetOrder">();
 export type SheetOrder = z.infer<typeof SheetOrderSchema>;
@@ -54,7 +55,7 @@ export const CategorySchema = z.object({
   parent: ParentGroupSchema,
   type: CategoryTypeSchema,
   horizon: HorizonSchema,
-  budgets: BudgetsByOwnerSchema,
+  budgets: BudgetsByPersonSchema,
   sheetOrder: SheetOrderSchema,
 });
 export type Category = z.infer<typeof CategorySchema>;
@@ -110,11 +111,8 @@ export type Transaction = z.infer<typeof TransactionSchema>;
 export const SearchQuerySchema = z.string().brand<"SearchQuery">();
 export type SearchQuery = z.infer<typeof SearchQuerySchema>;
 
-export const TransferringOwnerSchema = OwnerSchema.exclude(["joint"]);
-export type TransferringOwner = z.infer<typeof TransferringOwnerSchema>;
-
 export const JointTransferSchema = z.object({
-  owner: TransferringOwnerSchema,
+  owner: PersonSchema,
   monthlyAmount: DkkSchema,
 });
 export type JointTransfer = z.infer<typeof JointTransferSchema>;

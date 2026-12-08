@@ -34,7 +34,7 @@ For a production build, set the same variables in the build environment.
 
 In the sidebar's data source section, paste the sheet URL or ID and press **Connect sheet** (G). The app reloads in sheet mode. **Sign in with Google** (R) opens the Google popup and syncs; once signed in, the same button is **Sync now** (R). **Use sample data** (Shift+G) switches back; the sheet cache is kept.
 
-Then press **Ledger tabs** (L), mark each tab that holds transactions as Martin's or Vibeke's ledger, and press **Save and sync** (Mod+Enter). The choice is stored in this browser, per spreadsheet. Until you pick at least one ledger tab, there are no transactions.
+Then press **Ledger tabs** (L), mark each tab that holds transactions as Martin's, Vibeke's or the joint ledger, and press **Save and sync** (Mod+Enter). The choice is stored in this browser, per spreadsheet. Until you pick at least one ledger tab, there are no transactions.
 
 The access token lasts about an hour and is kept in `sessionStorage`. After it expires, the app shows "Signed out" and keeps showing the cached data. Edits made while signed out are undone right away (the browser blocks a sign-in popup that isn't triggered by a click), so sign in again first.
 
@@ -44,26 +44,26 @@ The access token lasts about an hour and is kept in `sessionStorage`. After it e
 - Transactions come from your own ledger tabs (see below). The app never adds, deletes or reorders ledger rows.
 - Net worth history is derived from the current `balance`. A liquid account adds back its own transactions. An asset with `savingsFromAccountId` subtracts saving-type transactions on that account. A debt with `paydownCategoryId` subtracts transactions in that category. Any other account stays flat.
 - When `App: Categories` has no data rows, it is seeded from the `Monthly` tab: category name (column A), budget (column D, written to Martin's budget) and parent group (column E). Type is guessed from the parent group and sign, and horizon defaults to 1 month; fix both in the budget view. The app never writes the `Monthly` tab.
-- Rows that don't parse (e.g. an unknown owner) are skipped and counted in the sync status; they are left untouched in the sheet, and their last good copy stays in the cache. A repeated key counts as skipped too: the first row with that key wins, and it is also the row edits are written to.
+- Rows that don't parse (e.g. an unknown owner) are skipped and counted in the sync status; **Show sync issues** (I) lists them by tab, row and the cell that failed; they are left untouched in the sheet, and their last good copy stays in the cache. A repeated key counts as skipped too: the first row with that key wins, and it is also the row edits are written to.
 
 ## Ledger tabs
 
-Each ledger tab has a header row with at least `Konto`, `Date`, `Description`, `Amount`, `Category` and `Beløb for mig`, in any order. Other columns (`Projekt`, `Concat-kat`, `Note`, …) are never read or written.
+Each ledger tab has a header row with at least `Konto`, `Date`, `Description`, `Amount`, `Category` and `Beløb for mig`, in any order. A joint ledger may leave out `Beløb for mig`; it is ignored there. Other columns (`Projekt`, `Concat-kat`, `Note`, …) are never read or written.
 
-- **Konto** is the account. Every Konto value gets a row in `App: Accounts` the first time it is seen, owned by Martin or Vibeke if only their ledger uses it, and by Joint if both do. Change the owner, kind and balance in the app or in that tab.
+- **Konto** is the account. Every Konto value gets a row in `App: Accounts` the first time it is seen, owned by Martin or Vibeke if only their ledger uses it, and by Joint otherwise. Change the owner, kind and balance in the app or in that tab.
 - **Date** may be `dd/mm/yyyy` text or a real date cell. **Amount** and **Beløb for mig** are negative for money spent, as in the bank.
-- **Category** is matched to the app's categories by name, ignoring case. A blank or unknown name shows as uncategorized; the sync status counts the unknown ones so you can fix their spelling (or add the category).
-- A row that appears in both ledgers with the same Konto, date, description and amount is one transaction. Identical rows within one ledger stay separate.
+- **Category** is matched to the app's categories by name, ignoring case. A blank or unknown name shows as uncategorized; the sync status counts the unknown ones, and **Show sync issues** lists each unknown name with its row count, so you can fix their spelling (or add the category).
+- A row that appears in several ledgers with the same Konto, date, description and amount is one transaction. Identical rows within one ledger stay separate.
 - Recategorizing writes only the `Category` cell, in every ledger row the transaction came from. Rows have no ID: the app remembers each row's tab and row number from the last sync and checks that its Konto, date, description and amount are unchanged before writing. If a row moved or changed, nothing is written, the edit is undone and the app asks you to sync first.
 
 ### Whose money a view shows
 
-Every transaction is split into shares: Martin's share is his `Beløb for mig` (or the full `Amount` when blank), Vibeke's is hers, and whatever is left of `Amount` is the joint share.
+Every transaction is split into shares: Martin's share is his `Beløb for mig` (or the full `Amount` when blank), Vibeke's is hers, and whatever is left of `Amount` is the joint share. A row that is only in the joint ledger is entirely joint.
 
-- **Martin** and **Vibeke** show only their own share of each transaction, their own budgets and the accounts they own.
-- **Joint (all)** shows the full `Amount` of every transaction once, and the sum of Martin's, Vibeke's and the joint budgets.
+- **Martin** and **Vibeke** show their own share of each transaction plus half of the joint share, their own budgets, the accounts they own and half of each joint account.
+- **Joint (all)**, the default, shows the full `Amount` of every transaction once, and the sum of Martin's and Vibeke's budgets.
 
-So budget a category per person for the part you pay, and use the joint budget only for spending that's in neither ledger's `Beløb for mig`. Joint transfers count as money leaving each person's view; since ledger rows already split joint spending, you can usually leave them at 0. Sample data uses the same model, with each transaction's whole amount as its account owner's share.
+Budgets are per person only: budget a category for your own part plus half of what's left for joint. The `budgetJoint` column in `App: Categories` is no longer used. A value there is split evenly into Martin's and Vibeke's budgets when read, and the cell is cleared the next time that row is saved. Half of each joint transfer counts as moving money to the other person, so equal transfers cancel out. The Joint accounts card compares the transfers with actual spending from joint-owned accounts. Sample data uses the same model, with each transaction's whole amount as its account owner's share.
 
 ## How syncing works
 

@@ -45,7 +45,14 @@ test("reassigning an account's owner moves its balance into or out of the scope'
     <BudgetCollectionsProvider value={collections}>
       <TodayProvider value={IsoDateSchema.parse("2026-12-07")}>
         <ActionToastProvider>
-          <DashboardPage scope="martin" onShowBudget={() => {}} onShowInbox={() => {}} />
+          <DashboardPage
+            scope="martin"
+            detailCategoryId={undefined}
+            onDetailCategoryChange={() => {}}
+            onShowBudget={() => {}}
+            onShowInbox={() => {}}
+            onShowTransactions={() => {}}
+          />
         </ActionToastProvider>
       </TodayProvider>
     </BudgetCollectionsProvider>,
@@ -54,7 +61,7 @@ test("reassigning an account's owner moves its balance into or out of the scope'
   const accountsCard = await screen.findByRole("region", { name: "Accounts" });
   const netWorthRow = () => within(accountsCard).getByText("Net worth").closest("tr");
 
-  expect(netWorthRow()?.textContent).toContain("kr 40.000");
+  expect(netWorthRow()?.textContent).toContain("kr 50.000");
 
   await user.type(
     within(accountsCard).getByRole("combobox", { name: "Owner of Fælleskonto" }),

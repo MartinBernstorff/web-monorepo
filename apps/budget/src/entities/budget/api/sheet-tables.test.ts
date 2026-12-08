@@ -124,16 +124,26 @@ describe("app tables", () => {
   test("rows survive a round trip through sheet cells", () => {
     expect(roundTrip(accountsTable, sample.accounts)).toMatchObject({
       rows: sample.accounts,
-      skipped: 0,
+      skipped: [],
     });
     expect(roundTrip(categoriesTable, sample.categories)).toMatchObject({
       rows: sample.categories,
-      skipped: 0,
+      skipped: [],
     });
     expect(roundTrip(jointTransfersTable, sample.jointTransfers)).toMatchObject({
       rows: sample.jointTransfers,
-      skipped: 0,
+      skipped: [],
     });
+  });
+
+  test("a legacy joint budget is split between Martin and Vibeke, and written back blank", () => {
+    const { rows } = parseTableRows(categoriesTable, [
+      categoriesTable.headers,
+      ["c1", "Strøm", "Hjemudgift", "variable", "1m", "100", "200", "301", "0"],
+    ]);
+
+    expect(rows.map((category) => category.budgets)).toEqual([{ martin: 251, vibeke: 350 }]);
+    expect(rows.map((category) => categoriesTable.toCells(category)[7])).toEqual([""]);
   });
 
   test("empty optional cells read back as null", () => {
@@ -145,7 +155,7 @@ describe("app tables", () => {
     expect(account).toMatchObject({ savingsFromAccountId: null, paydownCategoryId: null });
   });
 
-  test("blank rows are ignored and invalid rows are counted, not imported", () => {
+  test("blank rows are ignored and invalid rows are reported by row and column, not imported", () => {
     const result = parseTableRows(accountsTable, [
       accountsTable.headers,
       ["lon", "Lønkonto", "martin", "liquid", "48300"],
@@ -155,6 +165,19 @@ describe("app tables", () => {
     ]);
 
     expect(result.rows.map((account) => account.id)).toEqual(["lon"]);
-    expect(result.skipped).toBe(2);
+    expect(result.skipped).toEqual([
+      {
+        tab: accountsTable.title,
+        row: 4,
+        reason: "unreadable",
+        cells: [{ column: "owner", value: "somebody" }],
+      },
+      {
+        tab: accountsTable.title,
+        row: 5,
+        reason: "unreadable",
+        cells: [{ column: "balance", value: "" }],
+      },
+    ]);
   });
 });

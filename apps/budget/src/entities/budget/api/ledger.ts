@@ -4,28 +4,31 @@ import { SheetTitleSchema, a1Range } from "../../../shared/api/index.ts";
 import type { SheetsClient } from "../../../shared/api/index.ts";
 import {
   AccountIdSchema,
+  CategoryNameSchema,
   DkkSchema,
   IsoDateSchema,
   SheetRowNumberSchema,
   TransactionDescriptionSchema,
   TransactionIdSchema,
+  OwnerSchema,
   TransactionSchema,
-  TransferringOwnerSchema,
 } from "../model/schemas.ts";
 import type {
   AccountId,
   Category,
+  CategoryName,
   LedgerRowRef,
+  Owner,
   OwnerShares,
   Transaction,
-  TransferringOwner,
 } from "../model/schemas.ts";
 import { parseJson } from "../../../shared/lib/json.ts";
 import { dateFromSheetCell } from "./sheet-tables.ts";
+import type { SkippedRow } from "./sheet-tables.ts";
 
 export const LedgerTabSchema = z.object({
   title: SheetTitleSchema,
-  owner: TransferringOwnerSchema,
+  owner: OwnerSchema,
 });
 export type LedgerTab = z.infer<typeof LedgerTabSchema>;
 const LedgerTabsSchema = z.array(LedgerTabSchema);
@@ -62,16 +65,31 @@ export const LEDGER_HEADERS = [
   "Beløb for mig",
 ] as const;
 
-const LEDGER_FIELDS = {
+const REQUIRED_LEDGER_FIELDS = {
   konto: "Konto",
   date: "Date",
   description: "Description",
   amount: "Amount",
   category: "Category",
-  myAmount: "Beløb for mig",
 } as const satisfies Record<string, (typeof LEDGER_HEADERS)[number]>;
+const MY_AMOUNT_HEADER = "Beløb for mig";
+const HEADER_OF_ROW_FIELD = {
+  ...REQUIRED_LEDGER_FIELDS,
+  categoryName: REQUIRED_LEDGER_FIELDS.category,
+  myAmount: MY_AMOUNT_HEADER,
+} as const;
+const LEDGER_ROW_FIELDS = [
+  "konto",
+  "date",
+  "description",
+  "amount",
+  "myAmount",
+  "categoryName",
+] as const satisfies readonly (keyof typeof HEADER_OF_ROW_FIELD)[];
 
-export type LedgerColumns = Record<keyof typeof LEDGER_FIELDS, number>;
+export type LedgerColumns = Record<keyof typeof REQUIRED_LEDGER_FIELDS, number> & {
+  myAmount: number | undefined;
+};
 
 export class SheetChangedError extends Error {
   constructor() {
@@ -82,19 +100,19 @@ export class SheetChangedError extends Error {
 
 export function ledgerColumns(header: readonly string[]): LedgerColumns {
   const trimmed = header.map((cell) => cell.trim());
-  const missing = Object.values(LEDGER_FIELDS).filter((name) => !trimmed.includes(name));
+  const missing = Object.values(REQUIRED_LEDGER_FIELDS).filter((name) => !trimmed.includes(name));
   if (missing.length > 0) {
     throw new Error(`A ledger tab is missing the column ${missing.join(", ")}.`);
   }
-  const indexOf = (name: (typeof LEDGER_FIELDS)[keyof typeof LEDGER_FIELDS]) =>
-    trimmed.indexOf(name);
+  const indexOf = (name: string) => trimmed.indexOf(name);
+  const myAmount = indexOf(MY_AMOUNT_HEADER);
   return {
-    konto: indexOf(LEDGER_FIELDS.konto),
-    date: indexOf(LEDGER_FIELDS.date),
-    description: indexOf(LEDGER_FIELDS.description),
-    amount: indexOf(LEDGER_FIELDS.amount),
-    category: indexOf(LEDGER_FIELDS.category),
-    myAmount: indexOf(LEDGER_FIELDS.myAmount),
+    konto: indexOf(REQUIRED_LEDGER_FIELDS.konto),
+    date: indexOf(REQUIRED_LEDGER_FIELDS.date),
+    description: indexOf(REQUIRED_LEDGER_FIELDS.description),
+    amount: indexOf(REQUIRED_LEDGER_FIELDS.amount),
+    category: indexOf(REQUIRED_LEDGER_FIELDS.category),
+    myAmount: myAmount === -1 ? undefined : myAmount,
   };
 }
 
@@ -116,21 +134,37 @@ const LedgerRowSchema = z.object({
 });
 export type LedgerRow = z.infer<typeof LedgerRowSchema>;
 
-export function parseLedgerRow(
-  cells: readonly string[],
-  columns: LedgerColumns,
-): LedgerRow | undefined {
-  const cell = (index: number) => cells[index]?.trim() ?? "";
-  const myAmount = cell(columns.myAmount);
-  const result = LedgerRowSchema.safeParse({
+function readLedgerRow(cells: readonly string[], columns: LedgerColumns) {
+  const cell = (index: number | undefined) =>
+    index === undefined ? "" : (cells[index]?.trim() ?? "");
+  const raw = {
     konto: cell(columns.konto),
     date: cell(columns.date),
     description: cell(columns.description),
     amount: cell(columns.amount),
-    myAmount: myAmount === "" ? null : myAmount,
+    myAmount: cell(columns.myAmount),
     categoryName: cell(columns.category),
+  };
+  const result = LedgerRowSchema.safeParse({
+    ...raw,
+    myAmount: raw.myAmount === "" ? null : raw.myAmount,
   });
-  return result.success ? result.data : undefined;
+  if (result.success) {
+    return { row: result.data, unreadable: [] };
+  }
+  const fields = new Set(result.error.issues.map(({ path: [field] }) => field));
+  const unreadable = LEDGER_ROW_FIELDS.filter((field) => fields.has(field)).map((field) => ({
+    column: HEADER_OF_ROW_FIELD[field],
+    value: raw[field],
+  }));
+  return { row: undefined, unreadable };
+}
+
+export function parseLedgerRow(
+  cells: readonly string[],
+  columns: LedgerColumns,
+): LedgerRow | undefined {
+  return readLedgerRow(cells, columns).row;
 }
 
 const isBlankRow = (cells: readonly string[]) => cells.every((cell) => cell.trim() === "");
@@ -143,7 +177,7 @@ const sameLedgerRow = (row: LedgerRow, transaction: Transaction) =>
   row.description === transaction.description &&
   row.amount === transaction.amount;
 
-type Source = { owner: TransferringOwner; ref: LedgerRowRef; row: LedgerRow };
+type Source = { owner: Owner; ref: LedgerRowRef; row: LedgerRow };
 
 export function transactionsFromLedgers({
   ledgers,
@@ -156,18 +190,27 @@ export function transactionsFromLedgers({
     categories.map((category) => [normalizedName(category.name), category.id]),
   );
   const groups = new Map<string, Source[]>();
-  let skippedRows = 0;
+  const skippedRows: SkippedRow[] = [];
   for (const { tab, rows } of ledgers) {
     const [header = [], ...body] = rows;
     const columns = ledgerColumns(header);
+    if (tab.owner !== "joint" && columns.myAmount === undefined) {
+      throw new Error(`The ledger tab ${tab.title} is missing the column ${MY_AMOUNT_HEADER}.`);
+    }
     const occurrences = new Map<string, number>();
     for (const [index, cells] of body.entries()) {
       if (isBlankRow(cells)) {
         continue;
       }
-      const row = parseLedgerRow(cells, columns);
+      const sheetRow = SheetRowNumberSchema.parse(index + 2);
+      const { row, unreadable } = readLedgerRow(cells, columns);
       if (row === undefined) {
-        skippedRows += 1;
+        skippedRows.push({
+          tab: tab.title,
+          row: sheetRow,
+          reason: "unreadable",
+          cells: unreadable,
+        });
         continue;
       }
       const content = [row.konto, row.date, row.description, row.amount].join("|");
@@ -176,15 +219,15 @@ export function transactionsFromLedgers({
       const key = `${content}#${occurrence}`;
       const source = {
         owner: tab.owner,
-        ref: { tab: tab.title, row: SheetRowNumberSchema.parse(index + 2) },
+        ref: { tab: tab.title, row: sheetRow },
         row,
       };
       groups.set(key, [...(groups.get(key) ?? []), source]);
     }
   }
 
-  let unknownCategoryRows = 0;
-  const accountOwners = new Map<AccountId, Set<TransferringOwner>>();
+  const unknownCategories = new Map<string, { name: CategoryName; rows: number }>();
+  const accountOwners = new Map<AccountId, Set<Owner>>();
   const transactions = [...groups].flatMap(([key, sources]) => {
     const [first] = sources;
     if (first === undefined) {
@@ -192,7 +235,9 @@ export function transactionsFromLedgers({
     }
     const shares: OwnerShares = {};
     for (const { owner, row } of sources) {
-      shares[owner] = DkkSchema.parse((shares[owner] ?? 0) + (row.myAmount ?? row.amount));
+      if (owner !== "joint") {
+        shares[owner] = DkkSchema.parse((shares[owner] ?? 0) + (row.myAmount ?? row.amount));
+      }
       accountOwners.set(row.konto, (accountOwners.get(row.konto) ?? new Set()).add(owner));
     }
     const unshared = first.row.amount - (shares.martin ?? 0) - (shares.vibeke ?? 0);
@@ -205,7 +250,11 @@ export function transactionsFromLedgers({
     const categoryId =
       categoryName === undefined ? undefined : categoryIdByName.get(normalizedName(categoryName));
     if (categoryName !== undefined && categoryId === undefined) {
-      unknownCategoryRows += 1;
+      const known = unknownCategories.get(normalizedName(categoryName));
+      unknownCategories.set(normalizedName(categoryName), {
+        name: known?.name ?? CategoryNameSchema.parse(categoryName),
+        rows: (known?.rows ?? 0) + 1,
+      });
     }
     return [
       TransactionSchema.parse({
@@ -221,7 +270,12 @@ export function transactionsFromLedgers({
       }),
     ];
   });
-  return { transactions, accountOwners, skippedRows, unknownCategoryRows };
+  return {
+    transactions,
+    accountOwners,
+    skippedRows,
+    unknownCategories: [...unknownCategories.values()].toSorted((a, b) => b.rows - a.rows),
+  };
 }
 
 export function columnLetter(index: number): string {

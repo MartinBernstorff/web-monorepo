@@ -59,7 +59,7 @@ export function categoriesFromMonthlyRows(rows: readonly (readonly string[])[]):
         parent,
         type: inferType(parent, budget),
         horizon: "1m",
-        budgets: { martin: Math.abs(budget), vibeke: 0, joint: 0 },
+        budgets: { martin: Math.abs(budget), vibeke: 0 },
         sheetOrder: categories.length,
       }),
     );

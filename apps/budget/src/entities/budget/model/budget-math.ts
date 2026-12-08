@@ -1,16 +1,16 @@
 import { HORIZONS } from "./category.ts";
-import { amountForOwners, ownersInScope } from "./scope.ts";
+import { amountForWeights, ownerWeight, peopleInScope, scopeWeights } from "./scope.ts";
+import type { OwnerWeights } from "./scope.ts";
 import type { z } from "zod";
 
-import { CategoryTypeSchema, DkkSchema, IsoDateSchema } from "./schemas.ts";
+import { CategoryTypeSchema, DkkSchema, IsoDateSchema, PersonSchema } from "./schemas.ts";
 import type {
   Account,
-  AccountId,
   Category,
   CategoryType,
   IsoDate,
   JointTransfer,
-  Owner,
+  Person,
   Scope,
   Transaction,
 } from "./schemas.ts";
@@ -19,8 +19,7 @@ export const BudgetableTypeSchema = CategoryTypeSchema.exclude(["transfer"]);
 export type BudgetableType = z.infer<typeof BudgetableTypeSchema>;
 export const BUDGETABLE_TYPES = BudgetableTypeSchema.options;
 
-export const PERSONAL_OWNERS = ["martin", "vibeke"] as const satisfies readonly Owner[];
-export type JointTransfers = Record<(typeof PERSONAL_OWNERS)[number], number>;
+export type JointTransfers = Record<Person, number>;
 export const NO_JOINT_TRANSFERS: JointTransfers = { martin: 0, vibeke: 0 };
 
 export function jointTransferAmounts(rows: readonly JointTransfer[]): JointTransfers {
@@ -43,8 +42,8 @@ export function addDays(date: IsoDate, days: number): IsoDate {
   return IsoDateSchema.parse(shifted.toISOString().slice(0, 10));
 }
 
-export function budgetFor(category: Pick<Category, "budgets">, owners: readonly Owner[]) {
-  return owners.reduce((total, owner) => total + category.budgets[owner], 0);
+export function budgetFor(category: Pick<Category, "budgets">, scope: Scope) {
+  return peopleInScope(scope).reduce((total, person) => total + category.budgets[person], 0);
 }
 
 export function flowSign(type: CategoryType) {
@@ -54,13 +53,13 @@ export function flowSign(type: CategoryType) {
 export function actualFor({
   category,
   transactions,
-  owners,
+  weights,
   today,
   window = HORIZONS[category.horizon],
 }: {
   category: Pick<Category, "id" | "type" | "horizon">;
   transactions: readonly Pick<Transaction, "date" | "shares" | "categoryId">[];
-  owners: readonly Owner[];
+  weights: OwnerWeights;
   today: IsoDate;
   window?: { months: number; days: number };
 }) {
@@ -72,14 +71,10 @@ export function actualFor({
       transaction.date > from &&
       transaction.date <= today
     ) {
-      total += amountForOwners(transaction, owners) ?? 0;
+      total += amountForWeights(transaction, weights) ?? 0;
     }
   }
   return (total * flowSign(category.type)) / window.months;
-}
-
-export function accountOwnerMap(accounts: readonly Pick<Account, "id" | "owner">[]) {
-  return new Map(accounts.map((account) => [account.id, account.owner]));
 }
 
 export function badness(type: CategoryType, actual: number, budget: number) {
@@ -113,18 +108,15 @@ export function budgetFlows({
   scope: Scope;
   jointTransfers?: JointTransfers;
 }) {
-  const owners = ownersInScope(scope);
   const raw = emptyFlows();
   for (const category of categories) {
     if (isBudgetable(category)) {
-      raw[category.type] += budgetFor(category, owners);
+      raw[category.type] += budgetFor(category, scope);
     }
   }
-  const jointInScope = owners.includes("joint");
-  for (const person of PERSONAL_OWNERS) {
-    if (owners.includes(person) !== jointInScope) {
-      raw.transfersIn += jointInScope ? jointTransfers[person] : -jointTransfers[person];
-    }
+  for (const person of PersonSchema.options) {
+    raw.transfersIn +=
+      (ownerWeight("joint", scope) - ownerWeight(person, scope)) * jointTransfers[person];
   }
   return finishFlows(raw);
 }
@@ -132,32 +124,23 @@ export function budgetFlows({
 export function actualFlows({
   categories,
   transactions,
-  accountOwners,
   scope,
   today,
   window,
 }: {
   categories: readonly Pick<Category, "id" | "type">[];
-  transactions: readonly Pick<
-    Transaction,
-    "date" | "shares" | "categoryId" | "counterpartAccountId"
-  >[];
-  accountOwners: ReadonlyMap<AccountId, Owner>;
+  transactions: readonly Pick<Transaction, "date" | "shares" | "categoryId">[];
   scope: Scope;
   today: IsoDate;
   window: { months: number; days: number };
 }) {
-  const owners = ownersInScope(scope);
-  const isInScope = (accountId: AccountId | null) => {
-    const owner = accountId === null ? undefined : accountOwners.get(accountId);
-    return owner !== undefined && owners.includes(owner);
-  };
+  const weights = scopeWeights(scope);
   const typeById = new Map(categories.map((category) => [category.id, category.type]));
   const from = addDays(today, -window.days);
   const raw = emptyFlows();
   for (const transaction of transactions) {
     const type = transaction.categoryId === null ? undefined : typeById.get(transaction.categoryId);
-    const amount = amountForOwners(transaction, owners);
+    const amount = amountForWeights(transaction, weights);
     if (
       type === undefined ||
       amount === undefined ||
@@ -167,9 +150,7 @@ export function actualFlows({
       continue;
     }
     if (type === "transfer") {
-      if (!isInScope(transaction.counterpartAccountId)) {
-        raw.transfersIn -= amount;
-      }
+      raw.transfersIn -= amount;
     } else {
       raw[type] += amount * flowSign(type);
     }
@@ -190,14 +171,39 @@ const SPLIT_ROUNDING = 100;
 
 export function jointFunding({
   categories,
+  accounts,
+  transactions,
   jointTransfers,
+  today,
+  window,
 }: {
-  categories: readonly Pick<Category, "type" | "budgets">[];
+  categories: readonly Pick<Category, "id" | "type">[];
+  accounts: readonly Pick<Account, "id" | "owner">[];
+  transactions: readonly Pick<Transaction, "date" | "amount" | "categoryId" | "accountId">[];
   jointTransfers: JointTransfers;
+  today: IsoDate;
+  window: { months: number; days: number };
 }) {
-  const need = categories
-    .filter((category) => JOINT_OUTFLOW_TYPES.some((type) => type === category.type))
-    .reduce((total, category) => total + category.budgets.joint, 0);
+  const outflowCategories = new Set(
+    categories
+      .filter((category) => JOINT_OUTFLOW_TYPES.some((type) => type === category.type))
+      .map((category) => category.id),
+  );
+  const jointAccounts = new Set(
+    accounts.filter((account) => account.owner === "joint").map((account) => account.id),
+  );
+  const from = addDays(today, -window.days);
+  const spent = transactions
+    .filter(
+      (transaction) =>
+        transaction.categoryId !== null &&
+        outflowCategories.has(transaction.categoryId) &&
+        jointAccounts.has(transaction.accountId) &&
+        transaction.date > from &&
+        transaction.date <= today,
+    )
+    .reduce((total, transaction) => total + transaction.amount, 0);
+  const need = spent / window.months;
   const total = jointTransfers.martin + jointTransfers.vibeke;
   return {
     need,

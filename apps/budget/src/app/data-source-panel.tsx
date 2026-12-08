@@ -11,11 +11,13 @@ import {
 } from "../shared/config/index.ts";
 import type { DataSource } from "../shared/config/index.ts";
 import { LedgerTabsDialog, requestCandidateTabs } from "./ledger-tabs-dialog.tsx";
+import { SyncIssuesDialog, issueCount } from "./sync-issues-dialog.tsx";
 
 const CONNECT_HOTKEY = "G";
 const SYNC_HOTKEY = "R";
 const USE_SAMPLE_HOTKEY = "Shift+G";
 const LEDGER_TABS_HOTKEY = "L";
+const SYNC_ISSUES_HOTKEY = "I";
 
 function switchDataSource(source: DataSource) {
   writeDataSource(source);
@@ -92,13 +94,18 @@ function statusText(status: SheetSyncStatus) {
       return "Syncing with the sheet…";
     }
     case "synced": {
+      const { skippedRows, unknownCategories } = status.issues;
+      const unknownCategoryRows = unknownCategories.reduce(
+        (sum, category) => sum + category.rows,
+        0,
+      );
       const problems = [
-        status.skippedRows === 0
+        skippedRows.length === 0
           ? undefined
-          : `${plural(status.skippedRows, "sheet row", "sheet rows")} couldn’t be read and were skipped.`,
-        status.unknownCategoryRows === 0
+          : `${plural(skippedRows.length, "sheet row", "sheet rows")} couldn’t be read and were skipped.`,
+        unknownCategoryRows === 0
           ? undefined
-          : `${plural(status.unknownCategoryRows, "ledger row has", "ledger rows have")} a category the app doesn’t know, shown as uncategorized.`,
+          : `${plural(unknownCategoryRows, "ledger row has", "ledger rows have")} a category the app doesn’t know, shown as uncategorized.`,
       ].filter((problem) => problem !== undefined);
       return problems.length === 0 ? "Synced with the sheet." : `Synced. ${problems.join(" ")}`;
     }
@@ -111,6 +118,8 @@ function statusText(status: SheetSyncStatus) {
 function SheetDataSource({ sync }: { sync: SheetSync }) {
   const status = useSheetSyncStatus(sync);
   const [candidateTabs, setCandidateTabs] = useState<ReturnType<typeof requestCandidateTabs>>();
+  const [showIssues, setShowIssues] = useState(false);
+  const issues = status.kind === "synced" ? status.issues : undefined;
   const hasLedgerTabs = sync.getLedgerTabs().length > 0;
   return (
     <>
@@ -141,6 +150,27 @@ function SheetDataSource({ sync }: { sync: SheetSync }) {
         >
           Sync now
         </HotkeyButton>
+      )}
+      {issues === undefined || issueCount(issues) === 0 ? undefined : (
+        <>
+          <HotkeyButton
+            size="sm"
+            variant="outline"
+            hotkey={SYNC_ISSUES_HOTKEY}
+            onClick={() => {
+              setShowIssues(true);
+            }}
+          >
+            Show sync issues
+          </HotkeyButton>
+          <SyncIssuesDialog
+            issues={issues}
+            open={showIssues}
+            onClose={() => {
+              setShowIssues(false);
+            }}
+          />
+        </>
       )}
       <HotkeyButton
         size="sm"

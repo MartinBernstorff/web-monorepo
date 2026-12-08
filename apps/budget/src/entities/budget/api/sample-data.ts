@@ -1,11 +1,10 @@
-import { NO_JOINT_TRANSFERS, jointFunding } from "../model/budget-math.ts";
 import {
   AccountSchema,
   CategorySchema,
   JointTransferSchema,
   OwnerSchema,
   TransactionSchema,
-  TransferringOwnerSchema,
+  PersonSchema,
 } from "../model/schemas.ts";
 import type { AccountKind, CategoryType, Horizon, Owner } from "../model/schemas.ts";
 
@@ -14,6 +13,8 @@ type Generator =
   | { kind: "salary" }
   | { kind: "frequent"; perMonth: number }
   | { kind: "lumpy"; perYear: number };
+
+const TRANSFER_ROUNDING = 100;
 
 type SampleBucket = readonly [budget: number, average: number, generator: Generator];
 
@@ -407,9 +408,8 @@ export function createSampleData(today: Date = SAMPLE_TODAY) {
       type,
       horizon,
       budgets: {
-        martin: buckets.martin?.[0] ?? 0,
-        vibeke: buckets.vibeke?.[0] ?? 0,
-        joint: buckets.joint?.[0] ?? 0,
+        martin: (buckets.martin?.[0] ?? 0) + Math.ceil((buckets.joint?.[0] ?? 0) / 2),
+        vibeke: (buckets.vibeke?.[0] ?? 0) + Math.floor((buckets.joint?.[0] ?? 0) / 2),
       },
       sheetOrder: index,
     }),
@@ -507,10 +507,13 @@ export function createSampleData(today: Date = SAMPLE_TODAY) {
   });
 
   const jointBudget = (types: readonly CategoryType[]) =>
-    categories
-      .filter((category) => types.includes(category.type))
-      .reduce((sum, category) => sum + category.budgets.joint, 0);
-  const eachTransfer = jointFunding({ categories, jointTransfers: NO_JOINT_TRANSFERS }).evenSplit;
+    SAMPLE_CATEGORIES.filter(([, , type]) => types.includes(type)).reduce(
+      (sum, [, , , , , buckets]) => sum + (buckets.joint?.[0] ?? 0),
+      0,
+    );
+  const eachTransfer =
+    Math.ceil(jointBudget(["fixed", "variable", "saving", "debt"]) / 2 / TRANSFER_ROUNDING) *
+    TRANSFER_ROUNDING;
   const toBudgetAccount = jointBudget(["fixed", "debt"]);
   const transferId = `c${SAMPLE_CATEGORIES.length - 1}`;
   for (let monthsBack = 0; monthsBack < 25; monthsBack += 1) {
@@ -553,7 +556,7 @@ export function createSampleData(today: Date = SAMPLE_TODAY) {
       }),
     ),
     transactions,
-    jointTransfers: TransferringOwnerSchema.options.map((owner) =>
+    jointTransfers: PersonSchema.options.map((owner) =>
       JointTransferSchema.parse({ owner, monthlyAmount: eachTransfer }),
     ),
   };

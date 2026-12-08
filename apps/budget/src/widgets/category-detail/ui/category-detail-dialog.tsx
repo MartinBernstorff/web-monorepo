@@ -1,4 +1,4 @@
-import { HotkeysProvider, useHotkey } from "@tanstack/react-hotkeys";
+import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import type { HotkeyChord } from "@tanstack/react-hotkeys";
 import {
   ACTION_TOAST_HOTKEY_SCOPE,
@@ -15,17 +15,18 @@ import {
   formatDkk,
   useIsMobile,
 } from "@web-monorepo/ui-lib";
-import { useRef, useState } from "react";
+import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
+import { useState } from "react";
 import type { KeyboardEvent } from "react";
 
 import {
   BUDGETABLE_TYPES,
   BudgetableTypeSchema,
   CATEGORY_TYPE_LABELS,
-  CategorySelect,
   DkkSchema,
   HORIZONS,
   HorizonSchema,
+  IsoDateSchema,
   OWNER_LABELS,
   OwnerTag,
   SCOPE_LABELS,
@@ -35,8 +36,8 @@ import {
   badness,
   budgetFor,
   amountInScope,
-  ownersInScope,
-  recategorizeTransactions,
+  peopleInScope,
+  scopeWeights,
   setCategoryBudget,
   setCategoryHorizon,
   setCategoryType,
@@ -47,27 +48,34 @@ import {
   useTransactions,
 } from "../../../entities/budget/index.ts";
 import type {
-  Account,
-  AccountId,
   Category,
   CategoryId,
-  Owner,
+  OwnerWeights,
+  Person,
   Scope,
-  Transaction,
-  TransactionId,
 } from "../../../entities/budget/index.ts";
+import { TransactionTable, transactionColumns } from "../../../features/transaction-table/index.ts";
+import type {
+  TransactionFilter,
+  TransactionRow,
+} from "../../../features/transaction-table/index.ts";
 import { formatIsoDate } from "../../../shared/lib/date.ts";
-import { monthlyHistory, roundBudget } from "../model/history.ts";
-import { HistoryChart } from "./history-chart.tsx";
+import { isInRange, monthlyHistory, roundBudget } from "../model/history.ts";
+import type { MonthRange } from "../model/history.ts";
+import { accountSeries } from "./account-series.ts";
+import { HistoryChart, monthLabel } from "./history-chart.tsx";
 
-const BULK_MOVE_HOTKEY = "M";
+const CLEAR_FILTERS_HOTKEY = "X";
+const NEXT_CATEGORY_HOTKEY = "J";
+const PREVIOUS_CATEGORY_HOTKEY = "K";
+
 const USE_AVERAGE_HOTKEYS = {
   martin: "1",
   vibeke: "2",
-  joint: "3",
-} as const satisfies Record<Owner, HotkeyChord>;
+} as const satisfies Record<Person, HotkeyChord>;
 const HISTORY_MONTHS = 24;
 const MAX_EARLIER_ROWS = 40;
+const columns = transactionColumns<TransactionRow>();
 
 function keepDialogOpenOnEscape(event: KeyboardEvent<HTMLInputElement>) {
   if (event.key === "Escape") {
@@ -77,12 +85,18 @@ function keepDialogOpenOnEscape(event: KeyboardEvent<HTMLInputElement>) {
 
 export function CategoryDetailDialog({
   categoryId,
+  categoryOrder,
   scope,
+  onOpenCategory,
   onClose,
+  onShowTransactions,
 }: {
   categoryId: CategoryId | undefined;
+  categoryOrder: readonly CategoryId[];
   scope: Scope;
+  onOpenCategory: (categoryId: CategoryId) => void;
   onClose: () => void;
+  onShowTransactions: (filter: TransactionFilter) => void;
 }) {
   const category = useCategories().find((candidate) => candidate.id === categoryId);
   const [shownCategory, setShownCategory] = useState(category);
@@ -109,7 +123,11 @@ export function CategoryDetailDialog({
               key={shownCategory.id}
               category={shownCategory}
               scope={scope}
+              previousCategoryId={neighbour(categoryOrder, shownCategory.id, -1)}
+              nextCategoryId={neighbour(categoryOrder, shownCategory.id, 1)}
+              onOpenCategory={onOpenCategory}
               onClose={onClose}
+              onShowTransactions={onShowTransactions}
             />
           </HotkeysProvider>
         )}
@@ -118,82 +136,80 @@ export function CategoryDetailDialog({
   );
 }
 
+function neighbour(order: readonly CategoryId[], id: CategoryId, step: 1 | -1) {
+  const index = order.indexOf(id);
+  return index === -1 ? undefined : order[index + step];
+}
+
 function CategoryDetail({
   category,
   scope,
+  previousCategoryId,
+  nextCategoryId,
+  onOpenCategory,
   onClose,
+  onShowTransactions,
 }: {
   category: Category;
   scope: Scope;
+  previousCategoryId: CategoryId | undefined;
+  nextCategoryId: CategoryId | undefined;
+  onOpenCategory: (categoryId: CategoryId) => void;
   onClose: () => void;
+  onShowTransactions: (filter: TransactionFilter) => void;
 }) {
   const collections = useBudgetCollections();
-  const categories = useCategories();
   const accounts = useAccounts();
   const transactions = useTransactions();
   const today = useToday();
   const isMobile = useIsMobile();
-  const [selected, setSelected] = useState<ReadonlySet<TransactionId>>(new Set());
-  const bulkMoveRef = useRef<HTMLInputElement>(null);
+  const [range, setRange] = useState<MonthRange>();
+  const [accountFilter, setAccountFilter] = useState<ReadonlySet<string>>(new Set());
 
-  const owners = ownersInScope(scope);
+  const people = peopleInScope(scope);
+  const weights = scopeWeights(scope);
   const accountById = new Map(accounts.map((account) => [account.id, account]));
   const horizon = HORIZONS[category.horizon];
   const horizonFrom = addDays(today, -horizon.days);
-  const actualOf = (forOwners: typeof owners, window: { months: number; days: number } = horizon) =>
-    actualFor({ category, transactions, owners: forOwners, today, window });
+  const actualOf = (forWeights: OwnerWeights, window: { months: number; days: number } = horizon) =>
+    actualFor({ category, transactions, weights: forWeights, today, window });
 
+  const history = monthlyHistory({
+    category,
+    transactions,
+    weights,
+    today,
+    months: HISTORY_MONTHS,
+  });
+  const series = accountSeries(history, accountById);
+  const filteredSeries = series.filter((entry) => accountFilter.has(entry.key));
+  const otherSeries = series.filter((entry) => !accountFilter.has(entry.key));
+  const isAccountFiltered = filteredSeries.length > 0;
   const inScope = transactions.filter(
     (transaction) =>
-      transaction.categoryId === category.id && amountInScope(transaction, scope) !== undefined,
+      transaction.categoryId === category.id &&
+      amountInScope(transaction, scope) !== undefined &&
+      (!isAccountFiltered || filteredSeries.some((entry) => entry.matches(transaction.accountId))),
   );
+  const hasFilters = range !== undefined || isAccountFiltered;
   const inHorizon = inScope.filter((transaction) => transaction.date > horizonFrom);
   const earlier = inScope
     .filter((transaction) => transaction.date <= horizonFrom)
     .slice(0, MAX_EARLIER_ROWS);
-  const selectedRows = inScope.filter((transaction) => selected.has(transaction.id));
-
-  const totalBudget = budgetFor(category, owners);
-  const totalActual = actualOf(owners);
-  const history = monthlyHistory({
-    category,
-    transactions,
-    owners,
-    today,
-    months: HISTORY_MONTHS,
+  const visibleRows =
+    range === undefined
+      ? [...inHorizon, ...earlier]
+      : inScope.filter((transaction) => isInRange(transaction.date, range));
+  const tableRows = visibleRows.flatMap((transaction) => {
+    const account = accountById.get(transaction.accountId);
+    const amount = amountInScope(transaction, scope);
+    return account === undefined || amount === undefined ? [] : [{ transaction, account, amount }];
   });
 
-  useHotkey(
-    BULK_MOVE_HOTKEY,
-    () => {
-      bulkMoveRef.current?.focus();
-    },
-    { enabled: selectedRows.length > 0 },
-  );
+  const totalBudget = budgetFor(category, scope);
+  const totalActual = actualOf(weights);
 
-  const toggleRows = (rows: readonly Transaction[], isSelected: boolean) => {
-    const next = new Set(selected);
-    for (const row of rows) {
-      if (isSelected) {
-        next.add(row.id);
-      } else {
-        next.delete(row.id);
-      }
-    }
-    setSelected(next);
-  };
-
-  const tableProps = {
-    scope,
-    categories,
-    accountById,
-    selected,
-    onToggle: toggleRows,
-    onRecategorize: (transaction: Transaction, target: Category | null) => {
-      toggleRows([transaction], false);
-      recategorizeTransactions({ collections, transactions: [transaction], category: target });
-    },
-  };
+  const selectionProps = { selection: range, onSelectionChange: setRange };
 
   return (
     <>
@@ -243,10 +259,40 @@ function CategoryDetail({
             <span>Actual is the {horizon.label.toLowerCase()} average per month</span>
           </div>
         </div>
-        <Button variant="outline" aria-keyshortcuts="Escape" onClick={onClose}>
-          Close
-          {isMobile ? undefined : <Kbd aria-hidden="true">Esc</Kbd>}
-        </Button>
+        <div className="flex items-center gap-2">
+          <HotkeyButton
+            hotkey={PREVIOUS_CATEGORY_HOTKEY}
+            size="xs"
+            variant="outline"
+            aria-label="Previous category"
+            disabled={previousCategoryId === undefined}
+            onClick={() => {
+              if (previousCategoryId !== undefined) {
+                onOpenCategory(previousCategoryId);
+              }
+            }}
+          >
+            <ChevronUpIcon />
+          </HotkeyButton>
+          <HotkeyButton
+            hotkey={NEXT_CATEGORY_HOTKEY}
+            size="xs"
+            variant="outline"
+            aria-label="Next category"
+            disabled={nextCategoryId === undefined}
+            onClick={() => {
+              if (nextCategoryId !== undefined) {
+                onOpenCategory(nextCategoryId);
+              }
+            }}
+          >
+            <ChevronDownIcon />
+          </HotkeyButton>
+          <Button variant="outline" aria-keyshortcuts="Escape" onClick={onClose}>
+            Close
+            {isMobile ? undefined : <Kbd aria-hidden="true">Esc</Kbd>}
+          </Button>
+        </div>
       </header>
 
       <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-6 pt-4 pb-6">
@@ -263,28 +309,30 @@ function CategoryDetail({
             </tr>
           </thead>
           <tbody>
-            {owners.map((owner) => {
-              const budget = category.budgets[owner];
-              const actual = actualOf([owner]);
-              const twelveMonthAverage = roundBudget(actualOf([owner], HORIZONS["1y"]));
+            {people.map((person) => {
+              const budget = category.budgets[person];
+              const actual = actualOf(scopeWeights(person));
+              const twelveMonthAverage = roundBudget(
+                actualOf(scopeWeights(person), HORIZONS["1y"]),
+              );
               return (
-                <tr key={owner} className="border-b border-border/50">
+                <tr key={person} className="border-b border-border/50">
                   <td className="px-1 py-1.5">
-                    <OwnerTag owner={owner} />{" "}
+                    <OwnerTag owner={person} />{" "}
                     <span className="text-xs text-muted-foreground">share</span>
                   </td>
                   <td className="px-1 py-1.5 text-right">
                     <MoneyField
                       size="sm"
                       className="ml-auto w-24"
-                      aria-label={`${OWNER_LABELS[owner]} budget for ${category.name}`}
+                      aria-label={`${OWNER_LABELS[person]} budget for ${category.name}`}
                       value={budget}
                       onKeyDown={keepDialogOpenOnEscape}
                       onValueChange={(next) => {
                         setCategoryBudget({
                           collections,
                           category,
-                          owner,
+                          owner: person,
                           budget: DkkSchema.parse(next),
                         });
                       }}
@@ -301,15 +349,15 @@ function CategoryDetail({
                   <td className="px-1 py-1.5 text-right">
                     {twelveMonthAverage === budget ? undefined : (
                       <HotkeyButton
-                        hotkey={USE_AVERAGE_HOTKEYS[owner]}
+                        hotkey={USE_AVERAGE_HOTKEYS[person]}
                         size="sm"
                         variant="outline"
-                        aria-label={`Use ${OWNER_LABELS[owner]} 12-mth avg · ${formatDkk(twelveMonthAverage)}`}
+                        aria-label={`Use ${OWNER_LABELS[person]} 12-mth avg · ${formatDkk(twelveMonthAverage)}`}
                         onClick={() => {
                           setCategoryBudget({
                             collections,
                             category,
-                            owner,
+                            owner: person,
                             budget: twelveMonthAverage,
                           });
                         }}
@@ -337,169 +385,135 @@ function CategoryDetail({
         </table>
 
         <figure>
-          <figcaption className="mb-1 flex flex-wrap gap-4 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              <span className="size-2.5 rounded-sm bg-blue-300" />
-              {category.type === "income" ? "Received" : "Spent"} per month
+          <figcaption className="mb-1 flex items-center justify-between gap-4 text-xs text-muted-foreground">
+            <span>
+              {category.type === "income" ? "Received" : "Spent"} per month from each account
             </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-0.5 w-3 bg-foreground" />
-              Budget
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-0.75 w-3 bg-chart-2" />
-              {horizon.label} average
-            </span>
+            <HotkeyButton
+              hotkey={CLEAR_FILTERS_HOTKEY}
+              size="sm"
+              variant="outline"
+              className={cn(!hasFilters && "invisible")}
+              disabled={!hasFilters}
+              onClick={() => {
+                setRange(undefined);
+                setAccountFilter(new Set());
+              }}
+            >
+              Clear filters
+            </HotkeyButton>
           </figcaption>
-          <HistoryChart
-            history={history}
-            budget={totalBudget}
-            horizonAverage={totalActual}
-            horizonMonths={horizon.months}
-          />
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <div>
+              {isAccountFiltered ? (
+                <>
+                  <HistoryChart
+                    label="Selected accounts"
+                    history={history}
+                    series={filteredSeries}
+                    reference={undefined}
+                    {...selectionProps}
+                  />
+                  <p className="mt-3 mb-1 text-xs text-muted-foreground">Other accounts</p>
+                  <HistoryChart
+                    label="Other accounts"
+                    history={history}
+                    series={otherSeries}
+                    reference={undefined}
+                    {...selectionProps}
+                  />
+                </>
+              ) : (
+                <HistoryChart
+                  label="All accounts"
+                  history={history}
+                  series={series}
+                  reference={{
+                    budget: totalBudget,
+                    horizonAverage: totalActual,
+                    horizonMonths: horizon.months,
+                  }}
+                  {...selectionProps}
+                />
+              )}
+            </div>
+            <div className="flex flex-col items-start gap-1 text-xs text-muted-foreground">
+              {series.map((entry) => {
+                const isFiltered = accountFilter.has(entry.key);
+                return (
+                  <HotkeyButton
+                    key={entry.key}
+                    hotkey={entry.hotkey}
+                    size="xs"
+                    variant="ghost"
+                    aria-pressed={isFiltered}
+                    className={cn(
+                      "justify-start font-normal",
+                      accountFilter.size > 0 && !isFiltered && "opacity-50",
+                    )}
+                    onClick={() => {
+                      const next = new Set(accountFilter);
+                      if (isFiltered) {
+                        next.delete(entry.key);
+                      } else {
+                        next.add(entry.key);
+                      }
+                      setAccountFilter(next);
+                    }}
+                  >
+                    <span className={cn("size-2.5 rounded-sm", entry.color.swatch)} />
+                    {entry.label}
+                    {entry.owner === undefined ? undefined : <OwnerTag owner={entry.owner} />}
+                  </HotkeyButton>
+                );
+              })}
+              {isAccountFiltered ? undefined : (
+                <>
+                  <span className="flex items-center gap-1.5 px-2 py-0.5">
+                    <span className="h-0.5 w-3 bg-foreground" />
+                    Budget
+                  </span>
+                  <span className="flex items-center gap-1.5 px-2 py-0.5">
+                    <span className="h-0.75 w-3 bg-chart-2" />
+                    {horizon.label} average
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
         </figure>
 
-        <section aria-label="Transactions">
-          <div className="mb-2 flex min-h-8 flex-wrap items-center justify-between gap-2">
+        <section aria-label="Transactions" className="flex flex-col gap-2">
+          {range === undefined ? (
             <h2 className="text-sm font-semibold">
               In the {horizon.label.toLowerCase()} horizon{" "}
               <span className="font-normal text-muted-foreground">
                 · since {formatIsoDate(horizonFrom)} · {inHorizon.length} rows
+                {earlier.length === 0 ? "" : ` · ${earlier.length} earlier rows greyed out`}
               </span>
             </h2>
-            <div
-              className={cn(
-                "flex items-center gap-2 text-sm",
-                selectedRows.length === 0 && "invisible",
-              )}
-            >
-              <label className="flex items-center gap-2">
-                {selectedRows.length} selected · Move to
-                <CategorySelect
-                  ref={bulkMoveRef}
-                  size="sm"
-                  aria-keyshortcuts={BULK_MOVE_HOTKEY}
-                  categories={categories}
-                  value={category.id}
-                  disabled={selectedRows.length === 0}
-                  onCategoryChange={(target) => {
-                    recategorizeTransactions({
-                      collections,
-                      transactions: selectedRows,
-                      category: target,
-                    });
-                    setSelected(new Set());
-                  }}
-                />
-              </label>
-              {isMobile ? undefined : <Kbd aria-hidden="true">{BULK_MOVE_HOTKEY}</Kbd>}
-            </div>
-          </div>
-          <DetailTransactionTable label="In horizon" rows={inHorizon} {...tableProps} />
-          {earlier.length === 0 ? undefined : (
-            <>
-              <h2 className="mt-4 mb-2 text-sm font-semibold">Earlier</h2>
-              <DetailTransactionTable label="Earlier" rows={earlier} {...tableProps} />
-            </>
+          ) : (
+            <h2 className="text-sm font-semibold">
+              {rangeLabel(range)}{" "}
+              <span className="font-normal text-muted-foreground">· {visibleRows.length} rows</span>
+            </h2>
           )}
+          <TransactionTable
+            rows={tableRows}
+            columns={columns}
+            emptyText="No transactions."
+            onShowTransactions={onShowTransactions}
+            isDimmed={(row) => range === undefined && row.transaction.date <= horizonFrom}
+          />
         </section>
       </div>
     </>
   );
 }
 
-function DetailTransactionTable({
-  label,
-  rows,
-  categories,
-  accountById,
-  selected,
-  onToggle,
-  onRecategorize,
-  scope,
-}: {
-  label: string;
-  scope: Scope;
-  rows: readonly Transaction[];
-  categories: readonly Category[];
-  accountById: ReadonlyMap<AccountId, Account>;
-  selected: ReadonlySet<TransactionId>;
-  onToggle: (rows: readonly Transaction[], isSelected: boolean) => void;
-  onRecategorize: (transaction: Transaction, category: Category | null) => void;
-}) {
-  if (rows.length === 0) {
-    return <p className="py-3 text-sm text-muted-foreground">No transactions.</p>;
-  }
-  const allSelected = rows.every((row) => selected.has(row.id));
-  return (
-    <table aria-label={label} className="w-full border-collapse text-sm tabular-nums">
-      <thead>
-        <tr className="border-b text-left text-xs text-muted-foreground">
-          <th className="w-7 px-1 py-1.5">
-            <input
-              type="checkbox"
-              aria-label={`Select all ${label.toLowerCase()}`}
-              checked={allSelected}
-              onChange={(event) => {
-                onToggle(rows, event.currentTarget.checked);
-              }}
-            />
-          </th>
-          <th className="px-1 py-1.5 font-medium">Date</th>
-          <th className="px-1 py-1.5 font-medium">Description</th>
-          <th className="px-1 py-1.5 font-medium">Account</th>
-          <th className="px-1 py-1.5 text-right font-medium">Amount</th>
-          <th className="px-1 py-1.5 font-medium">Category</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((transaction) => {
-          const account = accountById.get(transaction.accountId);
-          const amount = amountInScope(transaction, scope) ?? 0;
-          return (
-            <tr key={transaction.id} className="border-b border-border/50 last:border-0">
-              <td className="px-1 py-1">
-                <input
-                  type="checkbox"
-                  aria-label={`Select ${transaction.description} on ${formatIsoDate(transaction.date)}`}
-                  checked={selected.has(transaction.id)}
-                  onChange={(event) => {
-                    onToggle([transaction], event.currentTarget.checked);
-                  }}
-                />
-              </td>
-              <td className="px-1 py-1 whitespace-nowrap text-muted-foreground">
-                {formatIsoDate(transaction.date)}
-              </td>
-              <td className="px-1 py-1">{transaction.description}</td>
-              <td className="px-1 py-1 whitespace-nowrap text-muted-foreground">
-                {account?.name}{" "}
-                {account === undefined ? undefined : <OwnerTag owner={account.owner} />}
-              </td>
-              <td
-                className={cn(
-                  "px-1 py-1 text-right whitespace-nowrap",
-                  amount < 0 && "text-success-foreground",
-                )}
-              >
-                {formatDkk(-amount)}
-              </td>
-              <td className="px-1 py-1">
-                <CategorySelect
-                  aria-label={`Category for ${transaction.description}`}
-                  variant="ghost"
-                  size="sm"
-                  categories={categories}
-                  value={transaction.categoryId}
-                  onCategoryChange={(target) => {
-                    onRecategorize(transaction, target);
-                  }}
-                />
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
+function rangeLabel(range: MonthRange) {
+  const lastMonth = addDays(range.to, -1).slice(0, 7);
+  const first = monthLabel(range.from);
+  const last = monthLabel(IsoDateSchema.parse(`${lastMonth}-01`));
+  return first === last ? first : `${first} – ${last}`;
 }

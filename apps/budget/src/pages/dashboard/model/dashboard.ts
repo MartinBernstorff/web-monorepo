@@ -8,6 +8,7 @@ import {
   badness,
   budgetFor,
   isBudgetable,
+  scopeWeights,
 } from "../../../entities/budget/index.ts";
 import type {
   BudgetableType,
@@ -101,19 +102,19 @@ const ON_BUDGET_TOLERANCE = 0.5;
 export function biggestVariances({
   categories,
   transactions,
-  owners,
+  scope,
   today,
 }: {
   categories: readonly Category[];
   transactions: readonly Transaction[];
-  owners: readonly Owner[];
+  scope: Scope;
   today: IsoDate;
 }) {
   return categories
     .filter((category) => isBudgetable(category) && category.type !== "income")
     .map((category) => {
-      const actual = actualFor({ category, transactions, owners, today });
-      const budget = budgetFor(category, owners);
+      const actual = actualFor({ category, transactions, weights: scopeWeights(scope), today });
+      const budget = budgetFor(category, scope);
       return {
         category,
         horizonLabel: HORIZONS[category.horizon].label,

@@ -4,7 +4,7 @@ import {
   OWNER_LABELS,
   OwnerSchema,
   SCOPE_LABELS,
-  isAccountInScope,
+  accountWeight,
   setAccountOwner,
   useBudgetCollections,
 } from "../../../entities/budget/index.ts";
@@ -34,7 +34,7 @@ export function AccountsCard({
         </thead>
         <tbody>
           {accounts.map((account) => {
-            const inScope = isAccountInScope(account, scope);
+            const weight = accountWeight(account, scope);
             return (
               <tr key={account.id} className="border-b border-border/50">
                 <td className="px-1 py-1">{account.name}</td>
@@ -54,11 +54,17 @@ export function AccountsCard({
                     }}
                   />
                 </td>
-                <td className={cn("px-1 py-1 text-right", !inScope && "text-muted-foreground")}>
+                <td className={cn("px-1 py-1 text-right", weight === 0 && "text-muted-foreground")}>
                   {formatDkk(account.balance)}
                 </td>
                 <td className="px-1 py-1 text-right">
-                  {inScope ? "✓" : <span className="text-muted-foreground">—</span>}
+                  {weight === 0 ? (
+                    <span className="text-muted-foreground">—</span>
+                  ) : weight === 1 ? (
+                    "✓"
+                  ) : (
+                    formatDkk(account.balance * weight)
+                  )}
                 </td>
               </tr>
             );

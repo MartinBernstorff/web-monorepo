@@ -4,7 +4,8 @@ import {
   budgetFor,
   groupByParent,
   isBudgetable,
-  ownersInScope,
+  peopleInScope,
+  scopeWeights,
 } from "../../../entities/budget/index.ts";
 import type {
   BudgetableType,
@@ -49,13 +50,14 @@ export function buildBudgetGroups({
   varianceFilter: VarianceFilter;
   sort: BudgetSort;
 }) {
-  const owners = ownersInScope(scope);
+  const people = peopleInScope(scope);
+  const weights = scopeWeights(scope);
   const rows = categories
     .filter((category) => isBudgetable(category))
     .filter((category) => typeFilter === undefined || category.type === typeFilter)
     .map((category) => {
-      const actual = actualFor({ category, transactions, owners, today });
-      const budget = budgetFor(category, owners);
+      const actual = actualFor({ category, transactions, weights, today });
+      const budget = budgetFor(category, scope);
       return { category, actual, budget, badness: badness(category.type, actual, budget) };
     })
     .filter(
@@ -76,9 +78,9 @@ export function buildBudgetGroups({
       parent,
       rows: groupRows,
       isIncome: groupRows.every((row) => row.category.type === "income"),
-      budgetsByOwner: owners.map((owner) => ({
-        owner,
-        budget: sum((row) => row.category.budgets[owner]),
+      budgetsByPerson: people.map((person) => ({
+        person,
+        budget: sum((row) => row.category.budgets[person]),
       })),
       budget: sum((row) => row.budget),
       actual: sum((row) => row.actual),

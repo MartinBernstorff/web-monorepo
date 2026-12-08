@@ -2,8 +2,20 @@ import { z } from "zod";
 
 import { SheetTitleSchema } from "../../../shared/api/index.ts";
 import type { SheetRow, SheetTitle } from "../../../shared/api/index.ts";
-import { AccountSchema, CategorySchema, JointTransferSchema } from "../model/schemas.ts";
-import type { Account, Category, JointTransfer } from "../model/schemas.ts";
+import {
+  AccountSchema,
+  CategorySchema,
+  JointTransferSchema,
+  SheetRowNumberSchema,
+} from "../model/schemas.ts";
+import type { Account, Category, JointTransfer, SheetRowNumber } from "../model/schemas.ts";
+
+export type SkippedRow = {
+  tab: SheetTitle;
+  row: SheetRowNumber;
+  reason: "unreadable" | "duplicate-key";
+  cells: { column: string; value?: string }[];
+};
 
 export type SheetTable<Row, Key extends string> = {
   title: SheetTitle;
@@ -65,6 +77,19 @@ export const accountsTable: SheetTable<Account, Account["id"]> = {
   getKey: (row) => row.id,
 };
 
+function budgetsWithJointSplit({
+  martin,
+  vibeke,
+  joint,
+}: {
+  martin: number;
+  vibeke: number;
+  joint: number;
+}) {
+  const martinHalf = Math.ceil(joint / 2);
+  return { martin: martin + martinHalf, vibeke: vibeke + joint - martinHalf };
+}
+
 export const categoriesTable: SheetTable<Category, Category["id"]> = {
   title: SheetTitleSchema.parse("App: Categories"),
   headers: [
@@ -86,7 +111,7 @@ export const categoriesTable: SheetTable<Category, Category["id"]> = {
     row.horizon,
     row.budgets.martin,
     row.budgets.vibeke,
-    row.budgets.joint,
+    "",
     row.sheetOrder,
   ],
   fromCells: (cells) =>
@@ -96,11 +121,11 @@ export const categoriesTable: SheetTable<Category, Category["id"]> = {
       parent: text(cells, 2),
       type: text(cells, 3),
       horizon: text(cells, 4),
-      budgets: {
+      budgets: budgetsWithJointSplit({
         martin: number(cells, 5),
         vibeke: number(cells, 6),
-        joint: number(cells, 7),
-      },
+        joint: text(cells, 7) === "" ? 0 : number(cells, 7),
+      }),
       sheetOrder: number(cells, 8),
     }),
   getKey: (row) => row.id,
@@ -129,14 +154,19 @@ export function parseTableRows<Row, Key extends string>(
 ) {
   const parsed: Row[] = [];
   const keys = new Set<string>();
-  let skipped = 0;
-  for (const cells of rows.slice(1)) {
+  const skipped: SkippedRow[] = [];
+  for (const [index, cells] of rows.slice(1).entries()) {
     if (isBlankRow(cells)) {
       continue;
     }
+    const at = { tab: table.title, row: SheetRowNumberSchema.parse(index + 2) };
     const key = text(cells, 0);
     if (keys.has(key)) {
-      skipped += 1;
+      skipped.push({
+        ...at,
+        reason: "duplicate-key",
+        cells: [{ column: table.headers[0] ?? "", value: key }],
+      });
       continue;
     }
     if (key !== "") {
@@ -148,7 +178,16 @@ export function parseTableRows<Row, Key extends string>(
       if (!(error instanceof z.ZodError)) {
         throw error;
       }
-      skipped += 1;
+      skipped.push({
+        ...at,
+        reason: "unreadable",
+        cells: error.issues.map(({ path }) => {
+          const column = table.headers.indexOf(String(path[0]));
+          return column === -1
+            ? { column: path.join(".") }
+            : { column: String(path[0]), value: text(cells, column) };
+        }),
+      });
     }
   }
   return { rows: parsed, keys, skipped };

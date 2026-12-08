@@ -27,7 +27,7 @@ function memoryStorage() {
   };
 }
 
-const budgets = { martin: 0, vibeke: 0, joint: 0 };
+const budgets = { martin: 0, vibeke: 0 };
 const OWNER_OF_ACCOUNT = new Map<string, Owner>([
   ["lon", "martin"],
   ["vlon", "vibeke"],
@@ -67,7 +67,12 @@ async function renderTransactionsPage() {
   render(
     <BudgetCollectionsProvider value={collections}>
       <ActionToastProvider>
-        <TransactionsPage scope="martin" />
+        <TransactionsPage
+          scope="martin"
+          initialSearch={undefined}
+          date={undefined}
+          onShowTransactions={() => {}}
+        />
       </ActionToastProvider>
     </BudgetCollectionsProvider>,
   );
@@ -114,7 +119,7 @@ test("pressing Z undoes the last recategorization", async () => {
 test("moves every selected row to the category picked with M", async () => {
   const { user, nettoCategory } = await renderTransactionsPage();
 
-  await user.click(screen.getByRole("checkbox", { name: "Select all shown transactions" }));
+  await user.click(screen.getByRole("checkbox", { name: "Select all matching transactions" }));
   await user.keyboard("M");
   await user.keyboard("daglig{Enter}");
 

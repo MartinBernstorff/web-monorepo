@@ -1,10 +1,17 @@
 import {
   DkkSchema,
   IsoDateSchema,
-  amountForOwners,
+  amountForWeights,
   flowSign,
 } from "../../../entities/budget/index.ts";
-import type { Category, IsoDate, Owner, Transaction } from "../../../entities/budget/index.ts";
+import type {
+  AccountId,
+  Category,
+  IsoDate,
+  OwnerWeights,
+  Transaction,
+} from "../../../entities/budget/index.ts";
+import { z } from "zod";
 
 const FINE_ROUNDING_LIMIT = 200;
 
@@ -23,13 +30,13 @@ function monthStart(today: IsoDate, monthsBack: number) {
 export function monthlyHistory({
   category,
   transactions,
-  owners,
+  weights,
   today,
   months,
 }: {
   category: Pick<Category, "id" | "type">;
-  transactions: readonly Pick<Transaction, "date" | "shares" | "categoryId">[];
-  owners: readonly Owner[];
+  transactions: readonly Pick<Transaction, "date" | "shares" | "categoryId" | "accountId">[];
+  weights: OwnerWeights;
   today: IsoDate;
   months: number;
 }) {
@@ -39,6 +46,7 @@ export function monthlyHistory({
       start: monthStart(today, monthsBack),
       end: monthStart(today, monthsBack - 1),
       amount: 0,
+      byAccount: new Map<AccountId, number>(),
       isPartial: monthsBack === 0,
     };
   });
@@ -48,7 +56,7 @@ export function monthlyHistory({
   }
   const sign = flowSign(category.type);
   for (const transaction of transactions) {
-    const amount = amountForOwners(transaction, owners);
+    const amount = amountForWeights(transaction, weights);
     if (
       transaction.categoryId !== category.id ||
       transaction.date < first ||
@@ -61,7 +69,42 @@ export function monthlyHistory({
     );
     if (month !== undefined) {
       month.amount += amount * sign;
+      month.byAccount.set(
+        transaction.accountId,
+        (month.byAccount.get(transaction.accountId) ?? 0) + amount * sign,
+      );
     }
   }
   return series;
+}
+
+type History = ReturnType<typeof monthlyHistory>;
+
+export function accountsByTotal(history: History) {
+  const totals = new Map<AccountId, number>();
+  for (const month of history) {
+    for (const [accountId, amount] of month.byAccount) {
+      totals.set(accountId, (totals.get(accountId) ?? 0) + amount);
+    }
+  }
+  return [...totals]
+    .filter(([, total]) => total > 0)
+    .toSorted(([, a], [, b]) => b - a)
+    .map(([accountId]) => accountId);
+}
+
+export const MonthRangeSchema = z.object({ from: IsoDateSchema, to: IsoDateSchema });
+export type MonthRange = z.infer<typeof MonthRangeSchema>;
+
+export function monthRangeBetween(history: History, anchorIndex: number, otherIndex: number) {
+  const first = history[Math.min(anchorIndex, otherIndex)];
+  const last = history[Math.max(anchorIndex, otherIndex)];
+  if (first === undefined || last === undefined) {
+    return;
+  }
+  return MonthRangeSchema.parse({ from: first.start, to: last.end });
+}
+
+export function isInRange(date: IsoDate, range: MonthRange) {
+  return date >= range.from && date < range.to;
 }

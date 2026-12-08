@@ -10,8 +10,8 @@ import {
 } from "../model/schemas.ts";
 import type { Account, Category, JointTransfer, Transaction } from "../model/schemas.ts";
 import { createSampleData } from "./sample-data.ts";
-import { ledgerWriteHandlers, sheetWriteHandlers } from "./sheet-sync.ts";
-import type { SheetConnection } from "./sheet-sync.ts";
+import { ledgerWriteHandlers, sheetWriteHandlers } from "./sheet-writes.ts";
+import type { SheetConnection } from "./sheet-writes.ts";
 import { accountsTable, categoriesTable, jointTransfersTable } from "./sheet-tables.ts";
 
 export function createBudgetCollections({
