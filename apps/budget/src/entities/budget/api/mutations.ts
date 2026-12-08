@@ -1,19 +1,22 @@
 import { formatDkk } from "@web-monorepo/ui-lib";
 
 import { runUndoable } from "../../../shared/lib/undo.ts";
-import { CATEGORY_TYPE_LABELS, HORIZONS } from "../model/category.ts";
+import { CATEGORY_TYPE_LABELS, HORIZONS, nextSheetOrder } from "../model/category.ts";
 import { invertRowChanges, recategorizeChanges } from "../model/row-change.ts";
 import type { RowChange } from "../model/row-change.ts";
 import { OWNER_LABELS } from "../model/scope.ts";
+import { CategoryIdSchema, CategorySchema, SheetOrderSchema } from "../model/schemas.ts";
 import type {
   Account,
   Category,
   CategoryId,
+  CategoryName,
   CategoryType,
   Dkk,
   Horizon,
   JointTransfer,
   Owner,
+  ParentGroup,
   Person,
   Transaction,
   TransactionNote,
@@ -238,6 +241,161 @@ export function setJointTransfers({
           write(previous);
         }
       });
+    },
+  });
+}
+
+export function addCategory({
+  collections,
+  name,
+  parent,
+  type,
+}: {
+  collections: BudgetCollections;
+  name: CategoryName;
+  parent: ParentGroup;
+  type: CategoryType;
+}) {
+  const category = CategorySchema.parse({
+    id: CategoryIdSchema.parse(crypto.randomUUID()),
+    name,
+    parent,
+    type,
+    horizon: "1m",
+    budgets: { martin: 0, vibeke: 0 },
+    sheetOrder: SheetOrderSchema.parse(nextSheetOrder([...collections.categories.values()])),
+  });
+  runUndoable({
+    message: `Added ${name} to ${parent}`,
+    apply: () => {
+      collections.categories.insert(category);
+    },
+    revert: () => {
+      collections.categories.delete(category.id);
+    },
+  });
+  return category;
+}
+
+export function renameCategory({
+  collections,
+  category,
+  name,
+}: {
+  collections: BudgetCollections;
+  category: Category;
+  name: CategoryName;
+}) {
+  runUndoableRowChanges({
+    collection: collections.categories,
+    changes:
+      category.name === name
+        ? []
+        : [{ key: category.id, before: { name: category.name }, after: { name } }],
+    message: `${category.name} renamed to ${name}`,
+  });
+}
+
+export function setCategoryArchived({
+  collections,
+  category,
+  archived,
+}: {
+  collections: BudgetCollections;
+  category: Category;
+  archived: boolean;
+}) {
+  runUndoableRowChanges({
+    collection: collections.categories,
+    changes:
+      category.archived === archived
+        ? []
+        : [{ key: category.id, before: { archived: category.archived }, after: { archived } }],
+    message: `${category.name} ${archived ? "archived" : "restored"}`,
+  });
+}
+
+export function deleteCategory({
+  collections,
+  category,
+}: {
+  collections: BudgetCollections;
+  category: Category;
+}) {
+  runUndoable({
+    message: `Deleted ${category.name}`,
+    apply: () => {
+      collections.categories.delete(category.id);
+    },
+    revert: () => {
+      collections.categories.insert(category);
+    },
+  });
+}
+
+export function setCategoryParent({
+  collections,
+  category,
+  parent,
+}: {
+  collections: BudgetCollections;
+  category: Category;
+  parent: ParentGroup;
+}) {
+  runUndoableRowChanges({
+    collection: collections.categories,
+    changes:
+      category.parent === parent
+        ? []
+        : [{ key: category.id, before: { parent: category.parent }, after: { parent } }],
+    message: `${category.name} moved to ${parent}`,
+  });
+}
+
+export function renameGroup({
+  collections,
+  from,
+  to,
+}: {
+  collections: BudgetCollections;
+  from: ParentGroup;
+  to: ParentGroup;
+}) {
+  const categories = [...collections.categories.values()];
+  const isMerge = from !== to && categories.some((category) => category.parent === to);
+  runUndoableRowChanges({
+    collection: collections.categories,
+    changes:
+      from === to
+        ? []
+        : categories
+            .filter((category) => category.parent === from)
+            .map((category) => ({
+              key: category.id,
+              before: { parent: from },
+              after: { parent: to },
+            })),
+    message: isMerge ? `${from} merged into ${to}` : `${from} renamed to ${to}`,
+  });
+}
+
+export function deleteGroup({
+  collections,
+  group,
+}: {
+  collections: BudgetCollections;
+  group: ParentGroup;
+}) {
+  const categories = [...collections.categories.values()].filter(
+    (category) => category.parent === group,
+  );
+  runUndoable({
+    message: `Deleted ${group}`,
+    apply: () => {
+      collections.categories.delete(categories.map((category) => category.id));
+    },
+    revert: () => {
+      collections.categories.insert(categories);
     },
   });
 }

@@ -104,13 +104,13 @@ export function budgetFlows({
   scope,
   jointTransfers = NO_JOINT_TRANSFERS,
 }: {
-  categories: readonly Pick<Category, "type" | "budgets">[];
+  categories: readonly Pick<Category, "type" | "budgets" | "archived">[];
   scope: Scope;
   jointTransfers?: JointTransfers;
 }) {
   const raw = emptyFlows();
   for (const category of categories) {
-    if (isBudgetable(category)) {
+    if (isBudgetable(category) && !category.archived) {
       raw[category.type] += budgetFor(category, scope);
     }
   }

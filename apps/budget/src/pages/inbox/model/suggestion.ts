@@ -10,10 +10,12 @@ type Merchant = Transaction["description"];
 
 export function suggestCategoriesByMerchant(
   transactions: readonly Pick<Transaction, "description" | "categoryId">[],
-  categories: readonly Pick<Category, "id" | "type">[],
+  categories: readonly Pick<Category, "id" | "type" | "archived">[],
 ) {
   const suggestable = new Set(
-    categories.filter((category) => category.type !== "transfer").map((category) => category.id),
+    categories
+      .filter((category) => category.type !== "transfer" && !category.archived)
+      .map((category) => category.id),
   );
   const countsByMerchant = new Map<Merchant, Map<CategoryId, number>>();
   for (const { description, categoryId } of transactions) {

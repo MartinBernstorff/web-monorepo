@@ -8,9 +8,10 @@ import {
 import type { CategoryType } from "../../../entities/budget/index.ts";
 import { acceptSuggestionChanges, suggestCategoriesByMerchant } from "./suggestion.ts";
 
-const category = (id: string, type: CategoryType = "variable") => ({
+const category = (id: string, type: CategoryType = "variable", archived = false) => ({
   id: CategoryIdSchema.parse(id),
   type,
+  archived,
 });
 const row = (id: string, description: string, categoryId: string | null) => ({
   id: TransactionIdSchema.parse(id),
@@ -20,7 +21,12 @@ const row = (id: string, description: string, categoryId: string | null) => ({
 const merchant = (description: string) => TransactionDescriptionSchema.parse(description);
 
 describe("suggestCategoriesByMerchant", () => {
-  const categories = [category("groceries"), category("takeaway"), category("move", "transfer")];
+  const categories = [
+    category("groceries"),
+    category("takeaway"),
+    category("move", "transfer"),
+    category("old", "variable", true),
+  ];
 
   test.each([
     {
@@ -40,6 +46,11 @@ describe("suggestCategoriesByMerchant", () => {
     {
       name: "ignores transfer categories",
       rows: [row("1", "Netto", "move"), row("2", "Netto", "move"), row("3", "Netto", "groceries")],
+      expected: "groceries",
+    },
+    {
+      name: "ignores archived categories",
+      rows: [row("1", "Netto", "old"), row("2", "Netto", "old"), row("3", "Netto", "groceries")],
       expected: "groceries",
     },
     {

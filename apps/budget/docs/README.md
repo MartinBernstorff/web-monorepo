@@ -27,6 +27,12 @@ Transactions, To categorize and the category dialog share `src/features/transact
 
 `vitest.setup.ts` raises Testing Library's `findBy*`/`waitFor` timeout to 5 s. Routes are lazy, so the first test that renders one waits for Vite to transform the route modules; on CI's shared runners that takes over the 1 s default.
 
+## Categories
+
+Add a category from the budget view (N); its detail dialog opens so you can set a budget. In the detail dialog, Rename (R) keeps names unique ignoring case, because ledger rows refer to categories by name. Archive (A) hides a category from the budget, its totals, category pickers and inbox suggestions, but keeps its transactions; Show archived (A on the budget view) lists archived categories so they can be restored. Delete (Mod+Backspace) is only allowed while no transaction or account uses the category; archive it otherwise. Change group (G) moves it to another group.
+
+A group is the `parent` text its categories share, not a record of its own: it exists while it has categories, so you create one by adding or moving a category into it. Group names match ignoring case, so typing `mad` reuses `Mad`. Edit groups (E) renames a group (renaming to another group's name merges them) or deletes it with its categories, which is only allowed while none of them is in use.
+
 ## Undo
 
 Every mutation goes through `runUndoable` (`src/shared/lib/undo.ts`): it applies the change and shows a toast whose Undo button (hotkey Z) reverts it. Row edits use `runUndoableRowChanges` with `RowChange` before/after patches.

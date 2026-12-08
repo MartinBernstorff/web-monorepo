@@ -1,5 +1,6 @@
 import { useHotkey } from "@tanstack/react-hotkeys";
 import {
+  Badge,
   HotkeyButton,
   Kbd,
   MoneyField,
@@ -49,7 +50,9 @@ import type {
   TransactionView,
   TransactionViewChange,
 } from "../../../features/transaction-table/index.ts";
+import { AddCategoryDialog } from "./add-category-dialog.tsx";
 import { CategoryDetailDialog } from "./category-detail-dialog.tsx";
+import { EditGroupsDialog } from "./edit-groups-dialog.tsx";
 import { BUDGET_SORTS, VARIANCE_FILTERS, buildBudgetGroups } from "../model/budget-rows.ts";
 import type { BudgetGroup, BudgetSort, VarianceFilter } from "../model/budget-rows.ts";
 
@@ -57,6 +60,9 @@ const VARIANCE_FILTER_HOTKEY = "F";
 const SORT_HOTKEY = "S";
 const COLLAPSE_ALL_HOTKEY = "C";
 const CLEAR_TYPE_FILTER_HOTKEY = "X";
+const SHOW_ARCHIVED_HOTKEY = "A";
+const ADD_CATEGORY_HOTKEY = "N";
+const EDIT_GROUPS_HOTKEY = "E";
 
 const VARIANCE_FILTER_OPTIONS = [
   { value: "all", label: "All" },
@@ -120,6 +126,9 @@ export function BudgetPage({
   const [varianceFilter, setVarianceFilter] = useState<VarianceFilter>("all");
   const [sort, setSort] = useState<BudgetSort>("variance");
   const [collapsed, setCollapsed] = useState<ReadonlySet<ParentGroup>>(new Set());
+  const [showArchived, setShowArchived] = useState(false);
+  const [isAdding, setIsAdding] = useState(false);
+  const [isEditingGroups, setIsEditingGroups] = useState(false);
 
   const people = peopleInScope(scope);
   const jointTransfers = jointTransferAmounts(useJointTransfers());
@@ -132,6 +141,7 @@ export function BudgetPage({
     typeFilter,
     varianceFilter,
     sort,
+    showArchived,
   });
   const allCollapsed = groups.length > 0 && groups.every((group) => collapsed.has(group.parent));
 
@@ -209,15 +219,46 @@ export function BudgetPage({
           </HotkeyButton>
         )}
         <HotkeyButton
-          hotkey={COLLAPSE_ALL_HOTKEY}
+          hotkey={SHOW_ARCHIVED_HOTKEY}
           size="sm"
           variant="ghost"
           className="ml-auto"
+          aria-pressed={showArchived}
+          onClick={() => {
+            setShowArchived(!showArchived);
+          }}
+        >
+          {showArchived ? "Hide archived" : "Show archived"}
+        </HotkeyButton>
+        <HotkeyButton
+          hotkey={COLLAPSE_ALL_HOTKEY}
+          size="sm"
+          variant="ghost"
           onClick={() => {
             setCollapsed(allCollapsed ? new Set() : new Set(groups.map((group) => group.parent)));
           }}
         >
           {allCollapsed ? "Expand all" : "Collapse all"}
+        </HotkeyButton>
+        <HotkeyButton
+          hotkey={ADD_CATEGORY_HOTKEY}
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setIsAdding(true);
+          }}
+        >
+          Add category
+        </HotkeyButton>
+        <HotkeyButton
+          hotkey={EDIT_GROUPS_HOTKEY}
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setIsEditingGroups(true);
+          }}
+        >
+          Edit groups
         </HotkeyButton>
       </div>
 
@@ -282,6 +323,22 @@ export function BudgetPage({
         (overspent, or behind on income/savings) ·{" "}
         <span className="text-info-foreground">blue</span> is good
       </p>
+      <EditGroupsDialog
+        open={isEditingGroups}
+        onClose={() => {
+          setIsEditingGroups(false);
+        }}
+      />
+      <AddCategoryDialog
+        open={isAdding}
+        onClose={() => {
+          setIsAdding(false);
+        }}
+        onAdded={(categoryId) => {
+          setIsAdding(false);
+          onDetailCategoryChange(categoryId);
+        }}
+      />
       <CategoryDetailDialog
         categoryId={detailCategoryId}
         categoryOrder={groups.flatMap((group) => group.rows.map((row) => row.category.id))}
@@ -363,7 +420,13 @@ function BudgetGroupRows({
       {isCollapsed
         ? undefined
         : group.rows.map(({ category, actual, budget, badness }) => (
-            <tr key={category.id} className="border-b border-border/50 last:border-0">
+            <tr
+              key={category.id}
+              className={cn(
+                "border-b border-border/50 last:border-0",
+                category.archived && "text-muted-foreground",
+              )}
+            >
               <td className="py-1 pr-1 pl-6">
                 <button
                   type="button"
@@ -374,6 +437,11 @@ function BudgetGroupRows({
                 >
                   {category.name}
                 </button>
+                {category.archived ? (
+                  <Badge variant="outline" className="ml-1.5">
+                    Archived
+                  </Badge>
+                ) : undefined}
               </td>
               <td className="px-1 py-1">
                 <SelectCombobox

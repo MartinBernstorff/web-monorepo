@@ -135,6 +135,11 @@ export async function syncWithSheet(
     }),
   );
   const categoryRows = await client.readRows(a1Range(categoriesTable.title), "unformatted");
+  if (categoriesTable.headers.some((header, index) => categoryRows[0]?.[index] !== header)) {
+    await client.updateRows([
+      { range: a1Range(categoriesTable.title, "A1"), rows: [categoriesTable.headers] },
+    ]);
+  }
   if (!hasDataRows(categoryRows) && titles.has(MONTHLY_TAB_TITLE)) {
     const monthly = await client.readRows(a1Range(MONTHLY_TAB_TITLE), "formatted");
     await client.appendRows(

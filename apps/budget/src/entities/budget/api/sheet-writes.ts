@@ -1,6 +1,6 @@
 import { a1Range } from "../../../shared/api/index.ts";
 import type { SheetsClient, SheetTitle } from "../../../shared/api/index.ts";
-import type { CategoryId, Transaction } from "../model/schemas.ts";
+import type { Category, CategoryId, Transaction } from "../model/schemas.ts";
 import { ledgerCellUpdates } from "./ledger.ts";
 import type { LedgerCellValues } from "./ledger.ts";
 import type { SheetTable } from "./sheet-tables.ts";
@@ -129,25 +129,49 @@ export function ledgerWriteHandlers(
   };
 }
 
+type RowMutations<Row> = readonly { original: Row; modified: Row }[];
+
+export function renameCategoriesInLedgers(
+  transactionsIn: (id: CategoryId) => readonly Transaction[],
+) {
+  return async (client: SheetsClient, mutations: RowMutations<Category>) => {
+    const updates = await Promise.all(
+      mutations
+        .filter(({ original, modified }) => original.name !== modified.name)
+        .flatMap(({ modified }) =>
+          transactionsIn(modified.id).map((transaction) =>
+            ledgerCellUpdates(client, transaction, { category: modified.name }),
+          ),
+        ),
+    );
+    await client.updateRows(updates.flat(2));
+  };
+}
+
 export function sheetWriteHandlers<Row, Key extends string>(
   connection: SheetConnection | undefined,
   table: SheetTable<Row, Key>,
+  beforeUpdate: (client: SheetsClient, mutations: RowMutations<Row>) => Promise<void> = () =>
+    Promise.resolve(),
 ) {
   if (connection === undefined) {
     return {};
   }
   const write = writeThrough(connection);
-  const upsert = ({ transaction }: { transaction: { mutations: readonly { modified: Row }[] } }) =>
-    write(() =>
-      upsertSheetRows(
-        connection.client,
-        table,
-        transaction.mutations.map((mutation) => mutation.modified),
-      ),
+  const upsert = (mutations: readonly { modified: Row }[]) =>
+    upsertSheetRows(
+      connection.client,
+      table,
+      mutations.map((mutation) => mutation.modified),
     );
   return {
-    onInsert: upsert,
-    onUpdate: upsert,
+    onInsert: ({ transaction }: { transaction: { mutations: readonly { modified: Row }[] } }) =>
+      write(() => upsert(transaction.mutations)),
+    onUpdate: ({ transaction }: { transaction: { mutations: RowMutations<Row> } }) =>
+      write(async () => {
+        await beforeUpdate(connection.client, transaction.mutations);
+        await upsert(transaction.mutations);
+      }),
     onDelete: ({ transaction }: { transaction: { mutations: readonly { original: Row }[] } }) =>
       write(() =>
         deleteSheetRows(
