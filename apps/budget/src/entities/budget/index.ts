@@ -47,7 +47,6 @@ export type {
 export {
   OWNER_LABELS,
   SCOPE_LABELS,
-  SCOPE_NOTES,
   SCOPES,
   accountWeight,
   amountForWeights,

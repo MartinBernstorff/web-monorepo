@@ -22,7 +22,6 @@ import {
   HorizonSchema,
   OWNER_LABELS,
   OwnerTag,
-  SCOPE_NOTES,
   VarianceBar,
   VarianceText,
   budgetFlows,
@@ -149,15 +148,6 @@ export function BudgetPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Budget</h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          {SCOPE_NOTES[scope]} Each category has a budget per person, covering their own spending
-          and half of the joint spending. “Actual” is the monthly average over the category’s own
-          horizon.
-        </p>
-      </header>
-
       <section
         aria-label="Budgeted month"
         className="flex flex-wrap items-center rounded-xl border bg-card"

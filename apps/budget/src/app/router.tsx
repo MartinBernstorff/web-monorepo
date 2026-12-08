@@ -63,12 +63,7 @@ const inboxRoute = createRoute({
   validateSearch: transactionSearch,
 }).lazy(async () => (await import("./routes/inbox.lazy.tsx")).Route);
 
-const routeTree = rootRoute.addChildren([
-  indexRoute,
-  budgetRoute,
-  transactionsRoute,
-  inboxRoute,
-]);
+const routeTree = rootRoute.addChildren([indexRoute, budgetRoute, transactionsRoute, inboxRoute]);
 
 export function createAppRouter({
   sync,

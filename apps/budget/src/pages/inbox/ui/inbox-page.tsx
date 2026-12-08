@@ -93,14 +93,7 @@ export function InboxPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">To categorize</h1>
-          <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-            New rows without a category, from all accounts. Suggestions come from how the same
-            merchant was categorized before.
-          </p>
-        </div>
+      <header className="flex justify-end">
         <HotkeyButton
           hotkey={ACCEPT_ALL_HOTKEY}
           disabled={acceptAllChanges.length === 0}

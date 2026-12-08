@@ -15,14 +15,6 @@ export const SCOPE_LABELS = {
   all: "Joint (all)",
 } as const satisfies Record<Scope, string>;
 
-export const SCOPE_NOTES = {
-  martin:
-    "Martin’s own share of each transaction plus half of every joint one, his accounts and his budgets.",
-  vibeke:
-    "Vibeke’s own share of each transaction plus half of every joint one, her accounts and her budgets.",
-  all: "Everything: Martin’s, Vibeke’s and joint, each joint row counted once.",
-} as const satisfies Record<Scope, string>;
-
 export type OwnerWeights = Readonly<Partial<Record<Owner, number>>>;
 
 const JOINT_SPLIT = 0.5;
