@@ -117,4 +117,4 @@ export type { SheetConnection } from "./api/sheet-writes.ts";
 export { CategorySelect } from "./ui/category-select.tsx";
 export { OwnerTag } from "./ui/owner-tag.tsx";
 export { ScopeSwitch } from "./ui/scope-switch.tsx";
-export { VarianceBar, VarianceText } from "./ui/variance.tsx";
+export { VarianceText } from "./ui/variance.tsx";
