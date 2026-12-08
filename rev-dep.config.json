@@ -56,6 +56,21 @@
       "devDepsUsageOnProdDetection": {}
     },
     {
+      "path": "packages/moon-ci-retrospect",
+      "followMonorepoPackages": false,
+      "moduleBoundaries": [
+        {
+          "name": "packages/moon-ci-retrospect imports only itself and the exports of its workspace dependencies",
+          "pattern": "**/*",
+          "allow": ["**/*"]
+        }
+      ],
+      "circularImportsDetection": {},
+      "unresolvedImportsDetection": {},
+      "missingNodeModulesDetection": {},
+      "devDepsUsageOnProdDetection": {}
+    },
+    {
       "path": "packages/repo-checks",
       "followMonorepoPackages": false,
       "moduleBoundaries": [
