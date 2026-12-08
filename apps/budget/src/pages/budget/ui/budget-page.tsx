@@ -47,7 +47,7 @@ import type {
   Scope,
 } from "../../../entities/budget/index.ts";
 import type { TransactionFilter } from "../../../features/transaction-table/index.ts";
-import { CategoryDetailDialog } from "../../../widgets/category-detail/index.ts";
+import { CategoryDetailDialog } from "./category-detail-dialog.tsx";
 import { BUDGET_SORTS, VARIANCE_FILTERS, buildBudgetGroups } from "../model/budget-rows.ts";
 import type { BudgetGroup, BudgetSort, VarianceFilter } from "../model/budget-rows.ts";
 
