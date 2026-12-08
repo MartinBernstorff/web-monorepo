@@ -40,6 +40,10 @@ tasks:
     inputs:
       - "@group(sources)"
       - "@group(configs)"
+      # Vite bakes these into the bundle, so a change must invalidate the cached build.
+      - ".env.local"
+      - "$VITE_GOOGLE_CLIENT_ID"
+      - "$VITE_GOOGLE_SPREADSHEET_ID"
     outputs:
       - "dist"
 
@@ -49,6 +53,21 @@ tasks:
     inputs:
       - "src/**/*"
       - "steiger.config.ts"
+
+  # In CI, only pushes to main deploy; pull requests dry-run to validate the bundle and config.
+  deploy:
+    script: 'if [ "$CI" = true ] && [ "$GITHUB_REF" != refs/heads/main ]; then wrangler deploy --dry-run; else wrangler deploy; fi'
+    deps:
+      - "~:build"
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+      - "wrangler.jsonc"
+      - ".env.local"
+      - "$VITE_GOOGLE_CLIENT_ID"
+      - "$VITE_GOOGLE_SPREADSHEET_ID"
+    options:
+      cache: false
 
   dev:
     command: "vite"
