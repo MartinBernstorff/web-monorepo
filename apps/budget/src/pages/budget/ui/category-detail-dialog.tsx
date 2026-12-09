@@ -622,7 +622,10 @@ function CategoryDetail({
           </div>
         </figure>
 
-        <section aria-label="Transactions" className="flex flex-col gap-2">
+        <section
+          aria-label="Transactions"
+          className="flex max-h-[calc(100dvh-15rem)] shrink-0 flex-col gap-2"
+        >
           {range === undefined ? (
             <h2 className="text-sm font-semibold">
               In the {horizon.label.toLowerCase()} horizon{" "}

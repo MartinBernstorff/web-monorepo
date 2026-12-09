@@ -15,10 +15,9 @@ import {
 } from "@tanstack/react-table";
 import type { ColumnDef, Header, ReactTable, Row, RowData } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import type { Virtualizer } from "@tanstack/react-virtual";
 import { cn } from "@web-monorepo/ui-lib";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { useRef } from "react";
+import { useState } from "react";
 import type { ReactNode, RefObject } from "react";
 
 import { ColumnFilterButton } from "./column-filters.tsx";
@@ -58,41 +57,6 @@ export type ColumnFilter = {
 
 export type ColumnLayout = { className?: string; alignEnd?: boolean };
 
-type BodyVirtualizer = Virtualizer<HTMLTableSectionElement, HTMLTableRowElement>;
-
-function observeViewportRect(
-  _: BodyVirtualizer,
-  onRect: (rect: { width: number; height: number }) => void,
-) {
-  const update = () => {
-    onRect({ width: window.innerWidth, height: window.innerHeight });
-  };
-  update();
-  window.addEventListener("resize", update, { passive: true });
-  return () => {
-    window.removeEventListener("resize", update);
-  };
-}
-
-function observeViewportOffset(
-  instance: BodyVirtualizer,
-  onOffset: (offset: number, isScrolling: boolean) => void,
-) {
-  const update = () => {
-    const top = instance.scrollElement?.getBoundingClientRect().top ?? 0;
-    onOffset(Math.max(0, -top), false);
-  };
-  update();
-  document.addEventListener("scroll", update, { capture: true, passive: true });
-  window.addEventListener("resize", update, { passive: true });
-  return () => {
-    document.removeEventListener("scroll", update, { capture: true });
-    window.removeEventListener("resize", update);
-  };
-}
-
-function noScroll() {}
-
 function neverDimmed() {
   return false;
 }
@@ -117,29 +81,27 @@ function VirtualRows<TRow extends RowData>({
   columnCount,
   columnLayout,
   isDimmed,
+  scrollElement,
 }: {
   rows: readonly DataTableRow<TRow>[];
   columnCount: number;
   columnLayout: Partial<Record<string, ColumnLayout>>;
   isDimmed: (row: TRow) => boolean;
+  scrollElement: HTMLDivElement | null;
 }) {
-  const bodyRef = useRef<HTMLTableSectionElement>(null);
   // oxlint-disable-next-line react/incompatible-library
   const virtualizer = useVirtualizer({
     count: rows.length,
-    getScrollElement: () => bodyRef.current,
+    getScrollElement: () => scrollElement,
     estimateSize: () => ESTIMATED_ROW_HEIGHT,
     overscan: OVERSCAN_ROWS,
     getItemKey: (index) => rows[index]?.id ?? index,
-    observeElementRect: observeViewportRect,
-    observeElementOffset: observeViewportOffset,
-    scrollToFn: noScroll,
   });
   const items = virtualizer.getVirtualItems();
   const paddingTop = items[0]?.start ?? 0;
   const paddingBottom = virtualizer.getTotalSize() - (items.at(-1)?.end ?? 0);
   return (
-    <tbody ref={bodyRef}>
+    <tbody>
       {paddingTop > 0 ? (
         <tr aria-hidden="true" style={{ height: paddingTop }}>
           <td colSpan={columnCount} aria-hidden="true" />
@@ -237,9 +199,13 @@ export function DataTable<TRow extends RowData>({
   const isEmpty =
     table.getCoreRowModel().rows.length === 0 && !columns.some((column) => column.getIsFiltered());
   const visibleRows = table.getRowModel().rows;
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
 
   return (
-    <div className="overflow-x-auto rounded-xl border bg-card p-2">
+    <div
+      ref={setScrollElement}
+      className="min-h-72 flex-1 overflow-auto overscroll-contain rounded-xl border bg-card px-2 pb-2"
+    >
       {isEmpty ? (
         <p className="p-4 text-sm text-muted-foreground">{emptyText}</p>
       ) : (
@@ -251,7 +217,7 @@ export function DataTable<TRow extends RowData>({
         >
           <thead>
             {table.getHeaderGroups().map((headerGroup) => (
-              <tr key={headerGroup.id} className="border-b text-left text-xs text-muted-foreground">
+              <tr key={headerGroup.id} className="text-left text-xs text-muted-foreground">
                 {headerGroup.headers.map((header) => {
                   const layout = columnLayout[header.column.id];
                   const alignEnd = layout?.alignEnd === true;
@@ -260,7 +226,10 @@ export function DataTable<TRow extends RowData>({
                     <th
                       key={header.id}
                       aria-sort={ariaSort(header.column.getIsSorted())}
-                      className={cn("py-1.5 font-medium", cellClass(layout))}
+                      className={cn(
+                        "sticky top-0 z-10 bg-card py-1.5 font-medium shadow-[inset_0_-1px_0_var(--color-border)]",
+                        cellClass(layout),
+                      )}
                     >
                       <span
                         className={cn(
@@ -305,6 +274,7 @@ export function DataTable<TRow extends RowData>({
               columnCount={columns.length}
               columnLayout={columnLayout}
               isDimmed={isDimmed}
+              scrollElement={scrollElement}
             />
           )}
         </table>
