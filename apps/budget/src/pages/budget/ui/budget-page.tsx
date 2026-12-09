@@ -437,7 +437,7 @@ export function BudgetPage({
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
       <section
         aria-label="Budgeted month"
         className="flex flex-wrap items-center rounded-xl border bg-card"
@@ -459,7 +459,7 @@ export function BudgetPage({
         </SummaryValue>
       </section>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex min-h-0 flex-1 flex-col gap-2">
         <DataTableToolbar
           searchLabel="Search categories"
           searchPlaceholder="Search category or group…"

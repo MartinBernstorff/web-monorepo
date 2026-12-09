@@ -69,9 +69,9 @@ export function AppShell({ sync, children }: { sync: SheetSync | undefined; chil
           <DataSourcePanel sync={sync} />
         </SidebarFooter>
       </Sidebar>
-      <SidebarInset className="bg-muted/40">
+      <SidebarInset className="h-svh overflow-y-auto bg-muted/40">
         <MobileHeader />
-        <div className="w-full max-w-6xl p-5 pb-20">
+        <div className="flex min-h-0 w-full max-w-6xl flex-1 flex-col p-5">
           {sync === undefined ? (
             <p className="mb-4 rounded-lg border border-warning/30 bg-warning/8 px-2.5 py-1.5 text-xs text-warning-foreground">
               Sample data: categories and budgets are shaped on the “Monthly” tab. Accounts,
