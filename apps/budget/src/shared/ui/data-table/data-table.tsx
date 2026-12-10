@@ -55,7 +55,12 @@ export type ColumnFilter = {
   popupClassName?: string;
 };
 
-export type ColumnLayout = { className?: string; alignEnd?: boolean };
+export type ColumnLayout = {
+  className?: string;
+  alignEnd?: boolean;
+  width?: number;
+  grow?: boolean;
+};
 
 function neverDimmed() {
   return false;
@@ -199,6 +204,10 @@ export function DataTable<TRow extends RowData>({
   const isEmpty =
     table.getCoreRowModel().rows.length === 0 && !columns.some((column) => column.getIsFiltered());
   const visibleRows = table.getRowModel().rows;
+  const minTableWidth = columns.reduce(
+    (sum, column) => sum + (columnLayout[column.id]?.width ?? 0),
+    0,
+  );
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
 
   return (
@@ -214,6 +223,7 @@ export function DataTable<TRow extends RowData>({
             "w-full border-collapse text-sm tabular-nums",
             fixedLayout ? "table-fixed" : "whitespace-nowrap",
           )}
+          style={{ minWidth: minTableWidth }}
         >
           <thead>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -226,6 +236,7 @@ export function DataTable<TRow extends RowData>({
                     <th
                       key={header.id}
                       aria-sort={ariaSort(header.column.getIsSorted())}
+                      style={{ width: layout?.grow === true ? undefined : layout?.width }}
                       className={cn(
                         "sticky top-0 z-10 bg-card py-1.5 font-medium shadow-[inset_0_-1px_0_var(--color-border)]",
                         cellClass(layout),
