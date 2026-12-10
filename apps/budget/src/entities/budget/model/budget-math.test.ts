@@ -1,6 +1,13 @@
 import { expect, test } from "vitest";
 
-import { actualFlows, actualFor, addDays, badness, budgetFlows } from "./budget-math.ts";
+import {
+  actualFlows,
+  actualFor,
+  addDays,
+  badness,
+  budgetFlows,
+  roundVariance,
+} from "./budget-math.ts";
 import { CategorySchema, IsoDateSchema, TransactionSchema } from "./schemas.ts";
 import type { CategoryType, Horizon, Owner, Person } from "./schemas.ts";
 import type { OwnerWeights } from "./scope.ts";
@@ -48,6 +55,22 @@ function transaction(
     },
   });
 }
+
+test.each([
+  [1234, 1001, 1200],
+  [-1251, 5000, -1300],
+  [1234, 1000, 1250],
+  [74, 201, 50],
+  [-76, 300, -100],
+  [74, 200, 70],
+  [-6, 0, -10],
+  [4, 150, 0],
+])(
+  "roundVariance(%d, budget %d) is %d: hundreds above kr 1k, fifties above kr 200, tens below",
+  (diff, budget, expected) => {
+    expect(roundVariance(diff, budget)).toBe(expected);
+  },
+);
 
 test("addDays crosses month and year boundaries", () => {
   expect(addDays(today, -7)).toBe("2026-11-30");

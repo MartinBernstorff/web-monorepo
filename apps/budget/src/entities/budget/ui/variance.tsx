@@ -1,21 +1,20 @@
 import { cn, formatDkk, formatDkkSigned } from "@web-monorepo/ui-lib";
 
-const ON_BUDGET_TOLERANCE = 0.5;
-
-function isOnBudget(diff: number) {
-  return Math.abs(diff) < ON_BUDGET_TOLERANCE;
-}
+import { roundVariance } from "../model/budget-math.ts";
 
 export function VarianceText({
-  diff,
+  actual,
+  budget,
   badness,
   compact = false,
 }: {
-  diff: number;
+  actual: number;
+  budget: number;
   badness: number;
   compact?: boolean;
 }) {
-  if (isOnBudget(diff)) {
+  const diff = roundVariance(actual - budget, budget);
+  if (diff === 0) {
     return <span className="text-xs whitespace-nowrap text-muted-foreground">on budget</span>;
   }
   return (

@@ -103,6 +103,7 @@ export const categoriesTable: SheetTable<Category, Category["id"]> = {
     "budgetJoint",
     "sheetOrder",
     "archived",
+    "lastReviewed",
   ],
   toCells: (row) => [
     row.id,
@@ -115,6 +116,7 @@ export const categoriesTable: SheetTable<Category, Category["id"]> = {
     "",
     row.sheetOrder,
     row.archived ? "TRUE" : "",
+    row.lastReviewed ?? "",
   ],
   fromCells: (cells) =>
     CategorySchema.parse({
@@ -130,6 +132,7 @@ export const categoriesTable: SheetTable<Category, Category["id"]> = {
       }),
       sheetOrder: number(cells, 8),
       archived: text(cells, 9).toLowerCase() === "true",
+      lastReviewed: text(cells, 10) === "" ? undefined : dateFromSheetCell(text(cells, 10)),
     }),
   getKey: (row) => row.id,
 };

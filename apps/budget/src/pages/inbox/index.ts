@@ -1,1 +1,1 @@
-export { InboxCountBadge, InboxPage } from "./ui/inbox-page.tsx";
+export { InboxPage } from "./ui/inbox-page.tsx";
