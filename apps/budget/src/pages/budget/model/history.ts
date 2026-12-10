@@ -27,6 +27,8 @@ function monthStart(today: IsoDate, monthsBack: number) {
   return IsoDateSchema.parse(start.toISOString().slice(0, 10));
 }
 
+type AccountFlow = { positive: number; negative: number };
+
 export function monthlyHistory({
   category,
   transactions,
@@ -46,7 +48,7 @@ export function monthlyHistory({
       start: monthStart(today, monthsBack),
       end: monthStart(today, monthsBack - 1),
       amount: 0,
-      byAccount: new Map<AccountId, number>(),
+      byAccount: new Map<AccountId, AccountFlow>(),
       isPartial: monthsBack === 0,
     };
   });
@@ -68,11 +70,13 @@ export function monthlyHistory({
       ({ start, end }) => transaction.date >= start && transaction.date < end,
     );
     if (month !== undefined) {
-      month.amount += amount * sign;
-      month.byAccount.set(
-        transaction.accountId,
-        (month.byAccount.get(transaction.accountId) ?? 0) + amount * sign,
-      );
+      const signed = amount * sign;
+      const flow = month.byAccount.get(transaction.accountId) ?? { positive: 0, negative: 0 };
+      month.amount += signed;
+      month.byAccount.set(transaction.accountId, {
+        positive: flow.positive + Math.max(signed, 0),
+        negative: flow.negative + Math.min(signed, 0),
+      });
     }
   }
   return series;
@@ -83,8 +87,8 @@ type History = ReturnType<typeof monthlyHistory>;
 export function accountsByTotal(history: History) {
   const totals = new Map<AccountId, number>();
   for (const month of history) {
-    for (const [accountId, amount] of month.byAccount) {
-      totals.set(accountId, (totals.get(accountId) ?? 0) + amount);
+    for (const [accountId, { positive, negative }] of month.byAccount) {
+      totals.set(accountId, (totals.get(accountId) ?? 0) + positive - negative);
     }
   }
   return [...totals]

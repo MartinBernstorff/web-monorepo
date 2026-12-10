@@ -91,14 +91,15 @@ test("monthlyHistory reports income as positive amounts received", () => {
   expect(history.map((month) => month.amount)).toEqual([30_000, 0]);
 });
 
-test("monthlyHistory splits each month by account, and accounts rank by their positive total", () => {
+test("monthlyHistory keeps each account's spending and refunds apart, and accounts rank by their gross total", () => {
   const history = monthlyHistory({
     category: groceries,
     transactions: [
       transaction("2026-11-03", 300, "groceries", undefined, "visa"),
       transaction("2026-11-04", 100, "groceries"),
-      transaction("2026-12-02", 50, "groceries"),
-      transaction("2026-12-03", -20, "groceries", undefined, "refunds"),
+      transaction("2026-12-02", 500, "groceries"),
+      transaction("2026-12-03", -500, "groceries"),
+      transaction("2026-12-04", -20, "groceries", undefined, "refunds"),
     ],
     weights: { martin: 1 },
     today,
@@ -106,10 +107,11 @@ test("monthlyHistory splits each month by account, and accounts rank by their po
   });
 
   expect(history.map((month) => Object.fromEntries(month.byAccount))).toEqual([
-    { visa: 300, lon: 100 },
-    { lon: 50, refunds: -20 },
+    { visa: { positive: 300, negative: 0 }, lon: { positive: 100, negative: 0 } },
+    { lon: { positive: 500, negative: -500 }, refunds: { positive: 0, negative: -20 } },
   ]);
-  expect(accountsByTotal(history)).toEqual(["visa", "lon"]);
+  expect(history.map((month) => month.amount)).toEqual([400, -20]);
+  expect(accountsByTotal(history)).toEqual(["lon", "visa", "refunds"]);
 });
 
 test("monthRangeBetween spans whole months in either drag direction", () => {

@@ -43,12 +43,20 @@ type History = ReturnType<typeof monthlyHistory>;
 
 function stacksOf(history: History, series: readonly AccountSeries[]) {
   return history.map((month) => {
-    let base = 0;
-    return series.map((entry) => {
-      const amount = entry.amountIn(month);
-      const segment = { entry, amount, from: base, to: base + amount };
-      base += amount;
-      return segment;
+    let above = 0;
+    let below = 0;
+    return series.flatMap((entry) => {
+      const { positive, negative } = entry.flowIn(month);
+      const segments = [];
+      if (positive !== 0) {
+        segments.push({ key: `${entry.key}+`, entry, amount: positive, from: above });
+        above += positive;
+      }
+      if (negative !== 0) {
+        segments.push({ key: `${entry.key}-`, entry, amount: negative, from: below });
+        below += negative;
+      }
+      return segments.map((segment) => ({ ...segment, to: segment.from + segment.amount }));
     });
   });
 }
@@ -70,15 +78,23 @@ export function HistoryChart({
 }) {
   const [drag, setDrag] = useState<{ anchor: number; current: number }>();
   const stacks = stacksOf(history, series);
-  const tallest = Math.max(0, ...stacks.map((stack) => stack.at(-1)?.to ?? 0));
-  const top =
-    Math.max(tallest, reference?.budget ?? 0, reference?.horizonAverage ?? 0, 1) * HEADROOM;
+  const ends = stacks.flatMap((stack) => stack.map((segment) => segment.to));
+  const referenceValues = [reference?.budget ?? 0, reference?.horizonAverage ?? 0];
+  const highest = Math.max(0, ...ends, ...referenceValues);
+  const lowest = Math.min(0, ...ends, ...referenceValues);
+  const span = Math.max(highest - lowest, 1);
+  const top = highest + (highest > 0 || lowest === 0 ? span * (HEADROOM - 1) : 0);
+  const bottom = lowest - (lowest < 0 ? span * (HEADROOM - 1) : 0);
   const y = (value: number) =>
-    PAD_TOP + (HEIGHT - PAD_TOP - PAD_BOTTOM) * (1 - Math.max(value, 0) / top);
+    PAD_TOP + (HEIGHT - PAD_TOP - PAD_BOTTOM) * ((top - value) / (top - bottom));
   const band = (WIDTH - PAD_LEFT) / Math.max(history.length, 1);
   const barWidth = Math.max(4, band - BAR_GAP);
-  const step = niceStep(top / 3);
-  const gridValues = Array.from({ length: Math.floor(top / step) + 1 }, (_, index) => index * step);
+  const step = niceStep((top - bottom) / 3);
+  const firstGrid = Math.ceil(bottom / step);
+  const gridValues = Array.from(
+    { length: Math.floor(top / step) - firstGrid + 1 },
+    (_, index) => (firstGrid + index) * step,
+  );
 
   const highlighted = history.map((month, index) =>
     drag === undefined
@@ -148,7 +164,13 @@ export function HistoryChart({
       ) : undefined}
       {gridValues.map((value) => (
         <g key={value}>
-          <line x1={PAD_LEFT} x2={WIDTH} y1={y(value)} y2={y(value)} className="stroke-border" />
+          <line
+            x1={PAD_LEFT}
+            x2={WIDTH}
+            y1={y(value)}
+            y2={y(value)}
+            className={value === 0 ? "stroke-muted-foreground" : "stroke-border"}
+          />
           <text
             x={PAD_LEFT - 6}
             y={y(value) + 4}
@@ -163,18 +185,20 @@ export function HistoryChart({
       {history.map((month, index) => {
         const x = PAD_LEFT + band * index + BAR_GAP / 2;
         const isDimmed = hasHighlight && highlighted[index] !== true;
-        const segments = (stacks[index] ?? []).filter((segment) => segment.amount > 0);
+        const segments = stacks[index] ?? [];
         return (
           <g key={month.start} opacity={isDimmed ? UNSELECTED_OPACITY : 1}>
             <g opacity={month.isPartial ? 0.5 : 1}>
               {segments.map((segment) => (
                 <rect
-                  key={segment.entry.key}
+                  key={segment.key}
                   x={x}
-                  y={y(segment.to)}
+                  y={y(Math.max(segment.from, segment.to))}
                   width={barWidth}
-                  height={y(segment.from) - y(segment.to)}
-                  className={segment.entry.color.fill}
+                  height={Math.abs(y(segment.from) - y(segment.to))}
+                  className={
+                    segment.amount > 0 ? segment.entry.color.fill : segment.entry.color.negativeFill
+                  }
                 />
               ))}
             </g>
