@@ -15,13 +15,34 @@ import { Suspense, use, useState } from "react";
 import { z } from "zod";
 
 import { OWNER_LABELS, OwnerSchema } from "../entities/budget/index.ts";
-import type { LedgerTab, SheetSync } from "../entities/budget/index.ts";
+import type { LedgerTab, Owner, SheetSync } from "../entities/budget/index.ts";
 import type { SheetTitle } from "../shared/api/index.ts";
 
 const SAVE_HOTKEY = "Mod+Enter";
 const NOT_A_LEDGER = "none";
 const LedgerChoiceSchema = z.union([OwnerSchema, z.literal(NOT_A_LEDGER)]);
 type LedgerChoice = z.infer<typeof LedgerChoiceSchema>;
+
+const DEFAULT_OWNER_BY_TITLE: ReadonlyMap<string, Owner> = new Map([
+  ["ledger", "martin"],
+  ["vledger", "vibeke"],
+  ["sledger", "joint"],
+]);
+
+function initialChoices(
+  savedTabs: readonly LedgerTab[],
+  titles: readonly SheetTitle[],
+): ReadonlyMap<SheetTitle, LedgerChoice> {
+  if (savedTabs.length > 0) {
+    return new Map(savedTabs.map((tab) => [tab.title, tab.owner]));
+  }
+  return new Map(
+    titles.flatMap((title) => {
+      const owner = DEFAULT_OWNER_BY_TITLE.get(title.trim().toLowerCase());
+      return owner === undefined ? [] : [[title, owner] as const];
+    }),
+  );
+}
 
 type CandidateTabs =
   | { kind: "loaded"; titles: readonly SheetTitle[] }
@@ -93,8 +114,8 @@ function LedgerTabsForm({
   onClose: () => void;
 }) {
   const candidates = use(candidateTabs);
-  const [choices, setChoices] = useState<ReadonlyMap<SheetTitle, LedgerChoice>>(
-    () => new Map(sync.getLedgerTabs().map((tab) => [tab.title, tab.owner])),
+  const [choices, setChoices] = useState(() =>
+    initialChoices(sync.getLedgerTabs(), candidates.kind === "loaded" ? candidates.titles : []),
   );
 
   if (candidates.kind === "error") {
