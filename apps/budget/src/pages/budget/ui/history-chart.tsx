@@ -117,6 +117,11 @@ export function HistoryChart({
   const highlightStart = highlighted.indexOf(true);
   const highlightEnd = highlighted.lastIndexOf(true);
   const hasHighlight = highlightStart !== -1;
+  const highlightedTotal = stacks
+    .filter((_, index) => highlighted[index] === true)
+    .flat()
+    .reduce((sum, segment) => sum + segment.amount, 0);
+  const highlightAverage = highlightedTotal / (highlightEnd - highlightStart + 1);
 
   const monthIndexAt = (event: PointerEvent<SVGSVGElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -247,6 +252,14 @@ export function HistoryChart({
       {reference === undefined ? undefined : (
         <ReferenceLines reference={reference} y={y} band={band} months={history.length} />
       )}
+      {hasHighlight ? (
+        <RangeAverageLine
+          average={highlightAverage}
+          x1={PAD_LEFT + band * highlightStart}
+          x2={PAD_LEFT + band * (highlightEnd + 1)}
+          y={y(highlightAverage)}
+        />
+      ) : undefined}
     </svg>
   );
 }
@@ -283,5 +296,36 @@ function ReferenceLines({
         strokeWidth={2.5}
       />
     </>
+  );
+}
+
+function RangeAverageLine({
+  average,
+  x1,
+  x2,
+  y,
+}: {
+  average: number;
+  x1: number;
+  x2: number;
+  y: number;
+}) {
+  const isNearTop = y < PAD_TOP + 14;
+  return (
+    <g className="pointer-events-none">
+      <line x1={x1} x2={x2} y1={y} y2={y} className="stroke-chart-3" strokeWidth={2.5} />
+      <text
+        x={Math.min(x2, WIDTH) - 4}
+        y={isNearTop ? y + 14 : y - 5}
+        textAnchor="end"
+        fontSize={11}
+        fontWeight={600}
+        className="fill-foreground stroke-background"
+        strokeWidth={3}
+        paintOrder="stroke"
+      >
+        avg {formatShort(average)}
+      </text>
+    </g>
   );
 }
