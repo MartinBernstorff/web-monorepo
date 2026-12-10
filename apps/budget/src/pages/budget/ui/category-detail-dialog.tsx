@@ -72,6 +72,7 @@ import type {
   TransactionRow,
 } from "../../../features/transaction-table/index.ts";
 import { formatIsoDate } from "../../../shared/lib/date.ts";
+import type { ChartView, ChartViewChange } from "../model/chart-view.ts";
 import { averageInRange, isInRange, monthlyHistory, roundBudget } from "../model/history.ts";
 import type { MonthRange } from "../model/history.ts";
 import { accountSeries } from "./account-series.ts";
@@ -109,6 +110,8 @@ export function CategoryDetailDialog({
   onShowTransactions,
   tableView,
   onTableViewChange,
+  chartView,
+  onChartViewChange,
 }: {
   categoryId: CategoryId | undefined;
   categoryOrder: readonly CategoryId[];
@@ -118,6 +121,8 @@ export function CategoryDetailDialog({
   onShowTransactions: (filter: TransactionFilter) => void;
   tableView: TransactionView;
   onTableViewChange: TransactionViewChange;
+  chartView: ChartView;
+  onChartViewChange: ChartViewChange;
 }) {
   const category = useCategories().find((candidate) => candidate.id === categoryId);
   const [shownCategory, setShownCategory] = useState(category);
@@ -151,6 +156,8 @@ export function CategoryDetailDialog({
               onShowTransactions={onShowTransactions}
               tableView={tableView}
               onTableViewChange={onTableViewChange}
+              chartView={chartView}
+              onChartViewChange={onChartViewChange}
             />
           </HotkeysProvider>
         )}
@@ -174,6 +181,8 @@ function CategoryDetail({
   onShowTransactions,
   tableView,
   onTableViewChange,
+  chartView,
+  onChartViewChange,
 }: {
   category: Category;
   scope: Scope;
@@ -184,14 +193,16 @@ function CategoryDetail({
   onShowTransactions: (filter: TransactionFilter) => void;
   tableView: TransactionView;
   onTableViewChange: TransactionViewChange;
+  chartView: ChartView;
+  onChartViewChange: ChartViewChange;
 }) {
   const collections = useBudgetCollections();
   const accounts = useAccounts();
   const transactions = useTransactions();
   const today = useToday();
   const isMobile = useIsMobile();
-  const [range, setRange] = useState<MonthRange>();
-  const [accountFilter, setAccountFilter] = useState<ReadonlySet<string>>(new Set());
+  const { range } = chartView;
+  const accountFilter = new Set(chartView.accounts);
   const [editing, setEditing] = useState<"name" | "group">();
   const categories = useCategories();
   const usage = categoryUsage(new Set([category.id]), transactions, accounts);
@@ -244,7 +255,12 @@ function CategoryDetail({
   const totalBudget = budgetFor(category, scope);
   const totalActual = actualOf(weights);
 
-  const selectionProps = { selection: range, onSelectionChange: setRange };
+  const selectionProps = {
+    selection: range,
+    onSelectionChange: (next: MonthRange | undefined) => {
+      onChartViewChange({ ...chartView, range: next });
+    },
+  };
 
   return (
     <>
@@ -553,8 +569,7 @@ function CategoryDetail({
               className={cn(!hasFilters && "invisible")}
               disabled={!hasFilters}
               onClick={() => {
-                setRange(undefined);
-                setAccountFilter(new Set());
+                onChartViewChange({});
               }}
             >
               Clear filters
@@ -609,13 +624,13 @@ function CategoryDetail({
                       accountFilter.size > 0 && !isFiltered && "opacity-50",
                     )}
                     onClick={() => {
-                      const next = new Set(accountFilter);
-                      if (isFiltered) {
-                        next.delete(entry.key);
-                      } else {
-                        next.add(entry.key);
-                      }
-                      setAccountFilter(next);
+                      const nextAccounts = isFiltered
+                        ? [...accountFilter].filter((key) => key !== entry.key)
+                        : [...accountFilter, entry.key];
+                      onChartViewChange({
+                        ...chartView,
+                        accounts: nextAccounts.length === 0 ? undefined : nextAccounts,
+                      });
                     }}
                   >
                     <span className={cn("size-2.5 rounded-sm", entry.color.swatch)} />

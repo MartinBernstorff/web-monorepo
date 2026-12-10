@@ -85,7 +85,7 @@ export function accountSeries(
     ...(needsOther
       ? [
           {
-            key: "other",
+            key: "other" as const,
             label: "Other accounts",
             owner: undefined,
             isOther: true,

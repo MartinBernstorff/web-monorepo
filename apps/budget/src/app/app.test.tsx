@@ -216,3 +216,27 @@ test("the open category lives in the URL, so a deep link opens it and Back undoe
   history.back();
   expect(await screen.findByRole("dialog", { name: "Løn" })).toBeDefined();
 });
+
+test("the chart's account filter lives in the URL, so Back undoes it", async () => {
+  const collections = createBudgetCollections({
+    storage: memoryStorage(),
+    storageKeyPrefix: crypto.randomUUID(),
+  });
+  await seedSampleDataIfEmpty(collections, sample);
+  const history = historyAt("/budget?category=groceries");
+  render(<App collections={collections} history={history} />);
+  const user = userEvent.setup();
+
+  const dialog = await screen.findByRole("dialog", { name: "Dagligvarer" });
+  const legendButton = () => within(dialog).getByRole("button", { name: /^Fælles/u });
+  await user.click(legendButton());
+  await waitFor(() => {
+    expect(legendButton().getAttribute("aria-pressed")).toBe("true");
+  });
+  expect(history.location.search).toContain("faelles");
+
+  history.back();
+  await waitFor(() => {
+    expect(legendButton().getAttribute("aria-pressed")).toBe("false");
+  });
+});

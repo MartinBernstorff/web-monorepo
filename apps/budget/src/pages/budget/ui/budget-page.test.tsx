@@ -29,6 +29,8 @@ function StatefulBudgetPage() {
       onShowTransactions={() => {}}
       detailTableView={{}}
       onDetailTableViewChange={() => {}}
+      detailChartView={{}}
+      onDetailChartViewChange={() => {}}
     />
   );
 }
