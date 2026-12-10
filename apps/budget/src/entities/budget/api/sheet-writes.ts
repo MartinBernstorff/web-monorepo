@@ -106,25 +106,21 @@ export function ledgerWriteHandlers(
       transaction: { mutations: readonly { original: Transaction; modified: Transaction }[] };
     }) =>
       write(async () => {
-        const updates = await Promise.all(
-          transaction.mutations.map(({ original, modified }) => {
-            const values: LedgerCellValues = {};
-            if (original.categoryId !== modified.categoryId) {
-              const name = modified.categoryId === null ? "" : categoryName(modified.categoryId);
-              if (name === undefined) {
-                throw new Error("That category no longer exists. Sync first.");
-              }
-              values.category = name;
+        const edits = transaction.mutations.flatMap(({ original, modified }) => {
+          const values: LedgerCellValues = {};
+          if (original.categoryId !== modified.categoryId) {
+            const name = modified.categoryId === null ? "" : categoryName(modified.categoryId);
+            if (name === undefined) {
+              throw new Error("That category no longer exists. Sync first.");
             }
-            if (original.note !== modified.note) {
-              values.note = modified.note;
-            }
-            return Object.keys(values).length === 0
-              ? []
-              : ledgerCellUpdates(connection.client, original, values);
-          }),
-        );
-        await connection.client.updateRows(updates.flat(2));
+            values.category = name;
+          }
+          if (original.note !== modified.note) {
+            values.note = modified.note;
+          }
+          return Object.keys(values).length === 0 ? [] : [{ transaction: original, values }];
+        });
+        await connection.client.updateRows(await ledgerCellUpdates(connection.client, edits));
       }),
   };
 }
@@ -135,16 +131,15 @@ export function renameCategoriesInLedgers(
   transactionsIn: (id: CategoryId) => readonly Transaction[],
 ) {
   return async (client: SheetsClient, mutations: RowMutations<Category>) => {
-    const updates = await Promise.all(
-      mutations
-        .filter(({ original, modified }) => original.name !== modified.name)
-        .flatMap(({ modified }) =>
-          transactionsIn(modified.id).map((transaction) =>
-            ledgerCellUpdates(client, transaction, { category: modified.name }),
-          ),
-        ),
-    );
-    await client.updateRows(updates.flat(2));
+    const edits = mutations
+      .filter(({ original, modified }) => original.name !== modified.name)
+      .flatMap(({ modified }) =>
+        transactionsIn(modified.id).map((transaction) => ({
+          transaction,
+          values: { category: modified.name },
+        })),
+      );
+    await client.updateRows(await ledgerCellUpdates(client, edits));
   };
 }
 

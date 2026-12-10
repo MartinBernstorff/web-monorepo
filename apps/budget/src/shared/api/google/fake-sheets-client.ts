@@ -56,6 +56,13 @@ export function createFakeSheetsClient(initialTabs: Record<string, readonly Shee
     }
   }
 
+  function read(range: A1Range) {
+    const { tab, startIndex, endIndex, startColumn, endColumn } = resolve(range);
+    return tab.rows
+      .slice(startIndex, endIndex)
+      .map((row) => row.slice(startColumn, endColumn).map(String));
+  }
+
   const client: SheetsClient = {
     listTabs: () =>
       settle(() => {
@@ -76,10 +83,12 @@ export function createFakeSheetsClient(initialTabs: Record<string, readonly Shee
     readRows: (range) =>
       settle(() => {
         control.calls += 1;
-        const { tab, startIndex, endIndex, startColumn, endColumn } = resolve(range);
-        return tab.rows
-          .slice(startIndex, endIndex)
-          .map((row) => row.slice(startColumn, endColumn).map(String));
+        return read(range);
+      }),
+    readRanges: (ranges) =>
+      settle(() => {
+        control.calls += 1;
+        return ranges.map((range) => read(range));
       }),
     updateRows: (updates) =>
       settle(() => {

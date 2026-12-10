@@ -26,6 +26,7 @@ export type SheetsClient = {
   listTabs: () => Promise<SheetTab[]>;
   addTab: (title: SheetTitle) => Promise<SheetTab>;
   readRows: (range: A1Range, render: ValueRender) => Promise<string[][]>;
+  readRanges: (ranges: readonly A1Range[], render: ValueRender) => Promise<string[][][]>;
   updateRows: (updates: readonly RowsUpdate[]) => Promise<void>;
   appendRows: (range: A1Range, rows: readonly SheetRow[]) => Promise<void>;
   deleteRows: (sheetId: SheetId, rowIndexes: readonly number[]) => Promise<void>;
@@ -61,9 +62,26 @@ const AddTabResponseSchema = z.object({
 const ValuesResponseSchema = z.object({
   values: z.array(z.array(CellValueSchema)).default([]),
 });
+const BatchValuesResponseSchema = z.object({
+  valueRanges: z.array(ValuesResponseSchema).default([]),
+});
 const ErrorResponseSchema = z.object({ error: z.object({ message: z.string() }) });
 
 const SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets";
+const RATE_LIMITED = 429;
+const RETRY_DEADLINE_MS = 15_000;
+const FIRST_RETRY_DELAY_MS = 500;
+const RANGES_PER_BATCH_GET = 100;
+
+const sleep = (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+const renderOption = (render: ValueRender) =>
+  render === "formatted" ? "FORMATTED_VALUE" : "UNFORMATTED_VALUE";
+
+const cellStrings = (values: CellValue[][]) => values.map((row) => row.map(String));
 
 export function createGoogleSheetsClient({
   spreadsheetId,
@@ -76,9 +94,9 @@ export function createGoogleSheetsClient({
 }): SheetsClient {
   const base = `${SHEETS_API}/${encodeURIComponent(spreadsheetId)}`;
 
-  async function request(path: string, init: { method: "GET" | "POST"; body?: unknown }) {
+  async function send(path: string, init: { method: "GET" | "POST"; body?: unknown }) {
     const token = await tokens.getAccessToken();
-    const response = await fetch(`${base}${path}`, {
+    return fetch(`${base}${path}`, {
       method: init.method,
       headers: {
         Authorization: `Bearer ${token}`,
@@ -86,6 +104,25 @@ export function createGoogleSheetsClient({
       },
       body: init.body === undefined ? null : JSON.stringify(init.body),
     });
+  }
+
+  async function sendWithRetries(
+    path: string,
+    init: { method: "GET" | "POST"; body?: unknown },
+    deadline = Date.now() + RETRY_DEADLINE_MS,
+    delay = FIRST_RETRY_DELAY_MS,
+  ): Promise<Response> {
+    const response = await send(path, init);
+    if (response.status !== RATE_LIMITED || Date.now() >= deadline) {
+      return response;
+    }
+    const jittered = delay / 2 + Math.random() * (delay / 2);
+    await sleep(Math.min(jittered, deadline - Date.now()));
+    return sendWithRetries(path, init, deadline, delay * 2);
+  }
+
+  async function request(path: string, init: { method: "GET" | "POST"; body?: unknown }) {
+    const response = await sendWithRetries(path, init);
     const json: unknown = await response.json().catch(() => {});
     if (!response.ok) {
       if (response.status === 401) {
@@ -113,12 +150,31 @@ export function createGoogleSheetsClient({
       return AddTabResponseSchema.parse(json).replies[0].addSheet.properties;
     },
     readRows: async (range, render) => {
-      const option = render === "formatted" ? "FORMATTED_VALUE" : "UNFORMATTED_VALUE";
       const json = await request(
-        `/values/${encodeURIComponent(range)}?valueRenderOption=${option}`,
+        `/values/${encodeURIComponent(range)}?valueRenderOption=${renderOption(render)}`,
         { method: "GET" },
       );
-      return ValuesResponseSchema.parse(json).values.map((row) => row.map(String));
+      return cellStrings(ValuesResponseSchema.parse(json).values);
+    },
+    readRanges: async (ranges, render) => {
+      const batches = Array.from(
+        { length: Math.ceil(ranges.length / RANGES_PER_BATCH_GET) },
+        (_, index) =>
+          ranges.slice(index * RANGES_PER_BATCH_GET, (index + 1) * RANGES_PER_BATCH_GET),
+      );
+      const results = await Promise.all(
+        batches.map(async (batch) => {
+          const query = new URLSearchParams([
+            ["valueRenderOption", renderOption(render)],
+            ...batch.map((range) => ["ranges", range]),
+          ]);
+          const json = await request(`/values:batchGet?${query}`, { method: "GET" });
+          return BatchValuesResponseSchema.parse(json).valueRanges.map((valueRange) =>
+            cellStrings(valueRange.values),
+          );
+        }),
+      );
+      return results.flat();
     },
     updateRows: async (updates) => {
       if (updates.length === 0) {

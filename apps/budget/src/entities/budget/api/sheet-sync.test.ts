@@ -419,6 +419,31 @@ describe("ledger tabs", () => {
     expect(sheetRows(fake, "vledger")[2]).toEqual(TZATZIKI.with(4, "Dagligvarer"));
   });
 
+  test("recategorizing several transactions is one read and one write", async () => {
+    const { fake, collections } = await ledgerSetup();
+    const callsBefore = fake.control.calls;
+
+    await collections.transactions
+      .update([...collections.transactions.keys()], (drafts) => {
+        drafts.forEach((draft) => {
+          draft.categoryId = dagligvarerId;
+        });
+      })
+      .when("settled");
+
+    expect(fake.control.calls - callsBefore).toBe(2);
+    expect(sheetRows(fake, "Ledger").map((cells) => cells[4])).toEqual([
+      "Category",
+      "Dagligvarer",
+      "Dagligvarer",
+    ]);
+    expect(sheetRows(fake, "vledger").map((cells) => cells[4])).toEqual([
+      "Category",
+      "Dagligvarer",
+      "Dagligvarer",
+    ]);
+  });
+
   test("renaming a category rewrites its name in every ledger row that uses it", async () => {
     const { fake, collections } = await ledgerSetup();
     const restaurantId = CategorySchema.shape.id.parse("restaurant/eat-out");

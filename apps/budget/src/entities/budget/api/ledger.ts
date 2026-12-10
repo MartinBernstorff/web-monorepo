@@ -307,30 +307,36 @@ export function readLedgers(client: SheetsClient, tabs: readonly LedgerTab[]) {
 
 export type LedgerCellValues = { category?: string; note?: string };
 
-export function ledgerCellUpdates(
-  client: SheetsClient,
-  transaction: Transaction,
-  values: LedgerCellValues,
-) {
-  return Promise.all(
-    transaction.ledgerRows.map(async (ref) => {
-      const [[header = []], [cells = []]] = await Promise.all([
-        client.readRows(a1Range(ref.tab, "1:1"), "unformatted"),
-        client.readRows(a1Range(ref.tab, `${ref.row}:${ref.row}`), "unformatted"),
-      ]);
-      const columns = ledgerColumns(header);
-      const current = parseLedgerRow(cells, columns);
-      if (current === undefined || !sameLedgerRow(current, transaction)) {
-        throw new SheetChangedError();
-      }
-      if (values.note !== undefined && columns.note === undefined) {
-        throw new Error(`The ledger tab ${ref.tab} has no ${NOTE_HEADER} column. Add one first.`);
-      }
-      const cell = (column: number | undefined, value: string | undefined) =>
-        column === undefined || value === undefined
-          ? []
-          : [{ range: a1Range(ref.tab, `${columnLetter(column)}${ref.row}`), rows: [[value]] }];
-      return [...cell(columns.category, values.category), ...cell(columns.note, values.note)];
-    }),
+export type LedgerEdit = { transaction: Transaction; values: LedgerCellValues };
+
+export async function ledgerCellUpdates(client: SheetsClient, edits: readonly LedgerEdit[]) {
+  const targets = edits.flatMap(({ transaction, values }) =>
+    transaction.ledgerRows.map((ref) => ({ ref, transaction, values })),
   );
+  if (targets.length === 0) {
+    return [];
+  }
+  const tabs = [...new Set(targets.map(({ ref }) => ref.tab))];
+  const fetched = await client.readRanges(
+    [
+      ...tabs.map((tab) => a1Range(tab, "1:1")),
+      ...targets.map(({ ref }) => a1Range(ref.tab, `${ref.row}:${ref.row}`)),
+    ],
+    "unformatted",
+  );
+  return targets.flatMap(({ ref, transaction, values }, index) => {
+    const columns = ledgerColumns(fetched[tabs.indexOf(ref.tab)]?.[0] ?? []);
+    const current = parseLedgerRow(fetched[tabs.length + index]?.[0] ?? [], columns);
+    if (current === undefined || !sameLedgerRow(current, transaction)) {
+      throw new SheetChangedError();
+    }
+    if (values.note !== undefined && columns.note === undefined) {
+      throw new Error(`The ledger tab ${ref.tab} has no ${NOTE_HEADER} column. Add one first.`);
+    }
+    const cell = (column: number | undefined, value: string | undefined) =>
+      column === undefined || value === undefined
+        ? []
+        : [{ range: a1Range(ref.tab, `${columnLetter(column)}${ref.row}`), rows: [[value]] }];
+    return cell(columns.category, values.category).concat(cell(columns.note, values.note));
+  });
 }
