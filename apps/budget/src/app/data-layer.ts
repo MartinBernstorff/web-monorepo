@@ -14,6 +14,7 @@ import {
   createGoogleTokenSource,
 } from "../shared/api/index.ts";
 import { configuredGoogleClientId, readDataSource } from "../shared/config/index.ts";
+import { clearSheetCaches, ledgerTabsStorageKey, sheetStorageKeyPrefix } from "./sheet-cache.ts";
 
 export async function createDataLayer() {
   const source = readDataSource();
@@ -37,13 +38,26 @@ export async function createDataLayer() {
       const reason = error instanceof Error ? ` ${error.message}` : "";
       showActionToast({ title: `Couldn’t save to the sheet, so the change was undone.${reason}` });
     });
-    const storageKeyPrefix = `budget-sheet:${source.spreadsheetId}`;
-    const collections = createBudgetCollections({ storageKeyPrefix, sheet: connection });
+    const collections = createBudgetCollections({
+      storageKeyPrefix: sheetStorageKeyPrefix(source.spreadsheetId),
+      sheet: connection,
+    });
     const sync = createSheetSync({
+      spreadsheetId: source.spreadsheetId,
       collections,
       connection,
-      signIn: tokens.signIn,
-      ledgerTabs: createLedgerTabsStore(window.localStorage, `${storageKeyPrefix}:ledger-tabs`),
+      account: {
+        signIn: tokens.signIn,
+        signOut: async () => {
+          await tokens.signOut();
+          clearSheetCaches(window.localStorage);
+          window.location.reload();
+        },
+      },
+      ledgerTabs: createLedgerTabsStore(
+        window.localStorage,
+        ledgerTabsStorageKey(source.spreadsheetId),
+      ),
     });
     if (tokens.hasValidToken()) {
       void sync.syncNow();

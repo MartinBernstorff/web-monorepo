@@ -12,6 +12,7 @@ export const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
 
 type TokenResponse = {
   access_token?: string;
+  scope?: string;
   expires_in?: number | string;
   error?: string;
   error_description?: string;
@@ -26,6 +27,7 @@ type GoogleIdentityServices = {
         callback: (response: TokenResponse) => void;
         error_callback?: (error: { type: string; message?: string }) => void;
       }) => { requestAccessToken: (overrides?: { prompt?: string }) => void };
+      revoke: (token: string, done: () => void) => void;
     };
   };
 };
@@ -43,6 +45,9 @@ const GIS_SCRIPT_URL = "https://accounts.google.com/gsi/client";
 let gisScript: Promise<GoogleIdentityServices> | undefined;
 
 function loadGoogleIdentityServices() {
+  if (window.google !== undefined) {
+    return Promise.resolve(window.google);
+  }
   gisScript ??= new Promise<GoogleIdentityServices>((resolve, reject) => {
     const script = document.createElement("script");
     script.src = GIS_SCRIPT_URL;
@@ -63,10 +68,23 @@ function loadGoogleIdentityServices() {
   return gisScript;
 }
 
+async function revoke(token: AccessToken) {
+  const gis = await loadGoogleIdentityServices();
+  await new Promise<void>((resolve) => {
+    gis.accounts.oauth2.revoke(token, resolve);
+  });
+}
+
+export type AccountChoice = "same-account" | "choose-account";
+
 export type GoogleTokenSource = AccessTokenSource & {
   hasValidToken: () => boolean;
-  signIn: () => Promise<AccessToken>;
+  signIn: (account?: AccountChoice) => Promise<AccessToken>;
+  signOut: () => Promise<void>;
 };
+
+const PROMPTS = { "same-account": "", "choose-account": "select_account" } as const;
+const POPUP_DISMISSED = new Set(["popup_closed", "popup_failed_to_open"]);
 
 export function createGoogleTokenSource({
   clientId,
@@ -81,13 +99,18 @@ export function createGoogleTokenSource({
 
   function storedToken() {
     const parsed = StoredTokenSchema.safeParse(parseJson(storage.getItem(storageKey)));
-    if (!parsed.success || parsed.data.expiresAt - EXPIRY_MARGIN_MS <= Date.now()) {
-      return;
-    }
-    return parsed.data.token;
+    return parsed.success ? parsed.data : undefined;
   }
 
-  async function requestToken() {
+  function validToken() {
+    const stored = storedToken();
+    if (stored === undefined || stored.expiresAt - EXPIRY_MARGIN_MS <= Date.now()) {
+      return;
+    }
+    return stored.token;
+  }
+
+  async function requestToken(account: AccountChoice) {
     const gis = await loadGoogleIdentityServices();
     return new Promise<AccessToken>((resolve, reject) => {
       const client = gis.accounts.oauth2.initTokenClient({
@@ -99,29 +122,48 @@ export function createGoogleTokenSource({
             reject(new Error(response.error_description ?? response.error ?? "Sign-in failed"));
             return;
           }
+          if (!(response.scope ?? "").split(" ").includes(SHEETS_SCOPE)) {
+            reject(
+              new Error(
+                "Google Sheets access wasn’t granted. Sign in again and allow access to your spreadsheets.",
+              ),
+            );
+            return;
+          }
           const expiresAt = Date.now() + Number(response.expires_in ?? 3600) * 1000;
           storage.setItem(storageKey, JSON.stringify({ token: token.data, expiresAt }));
           resolve(token.data);
         },
         error_callback: (error) => {
-          reject(new Error(error.message ?? `Sign-in failed (${error.type})`));
+          reject(
+            POPUP_DISMISSED.has(error.type)
+              ? new SignedOutError()
+              : new Error(error.message ?? `Sign-in failed (${error.type})`),
+          );
         },
       });
-      client.requestAccessToken({ prompt: "" });
+      client.requestAccessToken({ prompt: PROMPTS[account] });
     });
   }
 
   return {
-    hasValidToken: () => storedToken() !== undefined,
+    hasValidToken: () => validToken() !== undefined,
     getAccessToken: () => {
-      const token = storedToken();
+      const token = validToken();
       return token === undefined ? Promise.reject(new SignedOutError()) : Promise.resolve(token);
     },
-    signIn: () => {
-      pending ??= requestToken().finally(() => {
+    signIn: (account = "same-account") => {
+      pending ??= requestToken(account).finally(() => {
         pending = undefined;
       });
       return pending;
+    },
+    signOut: async () => {
+      const stored = storedToken();
+      storage.removeItem(storageKey);
+      if (stored !== undefined) {
+        await revoke(stored.token).catch(() => {});
+      }
     },
     invalidate: () => {
       storage.removeItem(storageKey);

@@ -25,6 +25,6 @@ export {
   SHEETS_SCOPE,
   createGoogleTokenSource,
 } from "./google/token-source.ts";
-export type { GoogleClientId, GoogleTokenSource } from "./google/token-source.ts";
+export type { AccountChoice, GoogleClientId, GoogleTokenSource } from "./google/token-source.ts";
 export { SignedOutError } from "./google/signed-out-error.ts";
 export { createFakeSheetsClient } from "./google/fake-sheets-client.ts";

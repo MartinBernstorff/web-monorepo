@@ -1,7 +1,8 @@
 import { createTransaction } from "@tanstack/react-db";
 import { useSyncExternalStore } from "react";
 
-import { SignedOutError, a1Range } from "../../../shared/api/index.ts";
+import { SheetsApiError, SignedOutError, a1Range } from "../../../shared/api/index.ts";
+import type { AccountChoice, SpreadsheetId } from "../../../shared/api/index.ts";
 import type { SheetsClient } from "../../../shared/api/index.ts";
 import { AccountSchema } from "../model/schemas.ts";
 import type { AccountId, Owner } from "../model/schemas.ts";
@@ -183,19 +184,32 @@ export type SheetSyncStatus =
   | { kind: "syncing" }
   | { kind: "synced"; issues: SyncIssues }
   | { kind: "signed-out" }
+  | { kind: "no-access"; message: string }
   | { kind: "error"; message: string };
 
-const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const NO_ACCESS_STATUSES = new Set([403, 404]);
+
+function failedStatus(error: unknown): SheetSyncStatus {
+  if (error instanceof SignedOutError) {
+    return { kind: "signed-out" };
+  }
+  if (error instanceof SheetsApiError && NO_ACCESS_STATUSES.has(error.status)) {
+    return { kind: "no-access", message: error.message };
+  }
+  return { kind: "error", message: error instanceof Error ? error.message : String(error) };
+}
 
 export function createSheetSync({
+  spreadsheetId,
   collections,
   connection,
-  signIn,
+  account,
   ledgerTabs,
 }: {
+  spreadsheetId: SpreadsheetId;
   collections: BudgetCollections;
   connection: SheetConnection;
-  signIn: () => Promise<unknown>;
+  account: { signIn: (choice: AccountChoice) => Promise<unknown>; signOut: () => Promise<void> };
   ledgerTabs: LedgerTabsStore;
 }) {
   let status: SheetSyncStatus = { kind: "idle" };
@@ -214,14 +228,20 @@ export function createSheetSync({
       );
       setStatus({ kind: "synced", issues: result });
     } catch (error) {
-      setStatus(
-        error instanceof SignedOutError
-          ? { kind: "signed-out" }
-          : { kind: "error", message: errorMessage(error) },
-      );
+      setStatus(failedStatus(error));
     }
   };
+  const signIn = async (choice: AccountChoice) => {
+    try {
+      await account.signIn(choice);
+    } catch (error) {
+      setStatus(failedStatus(error));
+      return;
+    }
+    await syncNow();
+  };
   return {
+    spreadsheetId,
     getStatus: () => status,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -243,15 +263,9 @@ export function createSheetSync({
       const tabs = await connection.run(() => connection.client.listTabs());
       return tabs.map((tab) => tab.title).filter((title) => !appTitles.has(title));
     },
-    signIn: async () => {
-      try {
-        await signIn();
-      } catch (error) {
-        setStatus({ kind: "error", message: errorMessage(error) });
-        return;
-      }
-      await syncNow();
-    },
+    signIn: () => signIn("same-account"),
+    switchAccount: () => signIn("choose-account"),
+    signOut: account.signOut,
     markSignedOut: () => {
       setStatus({ kind: "signed-out" });
     },
