@@ -89,14 +89,14 @@ export function transactionColumnHelper<TRow extends TransactionRow>() {
 }
 
 const COLUMN_LAYOUT: Partial<Record<string, ColumnLayout>> = {
-  select: { className: "w-8" },
-  date: { className: "w-32 whitespace-nowrap text-muted-foreground" },
-  description: { className: "w-64" },
-  account: { className: "w-52 truncate whitespace-nowrap text-muted-foreground" },
-  amount: { className: "w-32 whitespace-nowrap", alignEnd: true },
-  suggestion: { className: "w-56" },
-  category: { className: "w-56" },
-  note: { className: "w-48" },
+  select: { width: 32 },
+  date: { width: 112, className: "whitespace-nowrap text-muted-foreground" },
+  description: { width: 224, grow: true },
+  account: { width: 200, className: "truncate whitespace-nowrap text-muted-foreground" },
+  amount: { width: 104, className: "whitespace-nowrap", alignEnd: true },
+  suggestion: { width: 192 },
+  category: { width: 192 },
+  note: { width: 176 },
 };
 
 function CategoryCell<TRow extends TransactionRow>({ row }: { row: TableRow<TRow> }) {
