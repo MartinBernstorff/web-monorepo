@@ -18,12 +18,12 @@ import type {
   TransactionView,
 } from "../../../features/transaction-table/index.ts";
 import { formatIsoDate } from "../../../shared/lib/date.ts";
+import { CategoryDetailDialog } from "../../../widgets/category-detail/index.ts";
+import type { ChartView } from "../../../widgets/category-detail/index.ts";
 import { InboxTable } from "../../../widgets/inbox/index.ts";
 import { buildBudgetRows } from "../model/budget-rows.ts";
-import type { ChartView } from "../model/chart-view.ts";
 import { ReviewStepSchema, reviewOrder, reviewSummary, startReview } from "../model/review.ts";
 import type { ReviewStep, ReviewView } from "../model/review.ts";
-import { CategoryDetailDialog } from "./category-detail-dialog.tsx";
 import { SummaryOperator, SummaryValue } from "./summary-value.tsx";
 
 const CONTINUE_HOTKEY = "Mod+Enter";

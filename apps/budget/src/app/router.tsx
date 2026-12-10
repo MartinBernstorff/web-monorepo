@@ -10,7 +10,9 @@ import type { RouterHistory } from "@tanstack/react-router";
 import { CategoryIdSchema } from "../entities/budget/index.ts";
 import type { SheetSync } from "../entities/budget/index.ts";
 import { TransactionViewSchema } from "../features/transaction-table/index.ts";
-import { BudgetViewSchema, ChartViewSchema, ReviewViewSchema } from "../pages/budget/index.ts";
+import { BudgetViewSchema, ReviewViewSchema } from "../pages/budget/index.ts";
+import { CompareViewSchema } from "../pages/compare/index.ts";
+import { ChartViewSchema } from "../widgets/category-detail/index.ts";
 import { AppShell } from "./app-shell.tsx";
 
 const rootRoute = createRootRouteWithContext<{ sync: SheetSync | undefined }>()({
@@ -62,12 +64,23 @@ const reviewRoute = createRoute({
   validateSearch: ReviewViewSchema,
 }).lazy(async () => (await import("./routes/review.lazy.tsx")).Route);
 
+const compareRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/compare",
+  validateSearch: CompareViewSchema.extend({
+    category: CategoryIdSchema.optional(),
+    detail: TransactionViewSchema.optional(),
+    chart: ChartViewSchema.optional(),
+  }),
+}).lazy(async () => (await import("./routes/compare.lazy.tsx")).Route);
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   budgetRoute,
   transactionsRoute,
   inboxRoute,
   reviewRoute,
+  compareRoute,
 ]);
 
 export function createAppRouter({

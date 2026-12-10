@@ -77,7 +77,7 @@ import { averageInRange, isInRange, monthlyHistory, roundBudget } from "../model
 import type { MonthRange } from "../model/history.ts";
 import { accountSeries } from "./account-series.ts";
 import { HistoryChart, monthLabel } from "./history-chart.tsx";
-import { InlineTextForm } from "./inline-text-form.tsx";
+import { InlineTextForm } from "../../../shared/ui/inline-text-form.tsx";
 
 const CLEAR_FILTERS_HOTKEY = "X";
 const NEXT_CATEGORY_HOTKEY = "J";

@@ -17,7 +17,7 @@ Served as static assets by a Cloudflare Worker (`wrangler.jsonc`); there is no b
 
 ## Routing
 
-TanStack Router, code-based, in `src/app/router.tsx`. Each view is a route (`/budget`, `/transactions`, `/inbox`, `/review`; `/` redirects to `/budget`). Every table's search, column filters and sort are search params (`TransactionViewSchema` in `src/features/transaction-table/model/view.ts`, `BudgetViewSchema` in `src/pages/budget/model/view.ts`). On `/budget` the open category dialog is the `category` param and its transaction table's view is nested under `detail`, which resets when the dialog closes or changes category. So they survive reload and Back undoes them; typing in search replaces the history entry instead of adding one. Pages stay router-agnostic: route components in `src/app/routes/*.lazy.tsx` read the URL and pass values and callbacks as props. Each route component is its own chunk, and `AppShell` preloads all of them after the first render so navigation never waits on a download.
+TanStack Router, code-based, in `src/app/router.tsx`. Each view is a route (`/budget`, `/transactions`, `/inbox`, `/review`, `/compare`; `/` redirects to `/budget`). Every table's search, column filters and sort are search params (`TransactionViewSchema` in `src/features/transaction-table/model/view.ts`, `BudgetViewSchema` in `src/pages/budget/model/view.ts`). On `/budget` the open category dialog is the `category` param and its transaction table's view is nested under `detail`, which resets when the dialog closes or changes category. So they survive reload and Back undoes them; typing in search replaces the history entry instead of adding one. Pages stay router-agnostic: route components in `src/app/routes/*.lazy.tsx` read the URL and pass values and callbacks as props. Each route component is its own chunk, and `AppShell` preloads all of them after the first render so navigation never waits on a download.
 
 ## Tables
 
@@ -45,10 +45,14 @@ Opening a category during a review sets its `lastReviewed` date to today, shown 
 
 Over/under amounts are rounded by the budget's size: to 100 above kr 1.000, 50 above kr 200, 10 otherwise. An amount that rounds to 0 is "on budget".
 
+## Martin vs Vibeke
+
+`/compare` sets Martin's and Vibeke's monthly spending side by side per fixed or variable category, each carrying half of joint spending and budgets (the same split as the person scopes). One switch (M) picks Actual or Budget: bars and sort both follow it, largest Martin-over-Vibeke difference first. In Actual, a tick marks each person's budget. Categories where they are equal are hidden until Show equal (E); totals always include them. Clicking a category name opens its detail dialog, where J/K step through the comparison's order.
+
 ## Undo
 
 Every mutation goes through `runUndoable` (`src/shared/lib/undo.ts`): it applies the change and shows a toast whose Undo button (hotkey Z) reverts it. Row edits use `runUndoableRowChanges` with `RowChange` before/after patches. The one exception is marking a category reviewed: its toast would replace the toast of the budget edit just made, so Z would undo the wrong thing.
 
 ## Hotkeys
 
-1–4 switch views, J/K step to the next/previous category in the category dialog, P cycles the scope (Joint (all), the default, then Martin and Vibeke, who each count half of every joint transaction, budget and account), Z undoes the last change. In any table, `/` focuses search, S cycles the sort column, Shift+S reverses it and X clears all column filters. Transaction tables open the Date, Account, Amount and Category filters with Shift+D, Shift+A, Shift+M and Shift+C; the budget table opens Group, Type and Horizon with Shift+G, Shift+T and Shift+H.
+1–5 switch views, J/K step to the next/previous category in the category dialog, P cycles the scope (Joint (all), the default, then Martin and Vibeke, who each count half of every joint transaction, budget and account), Z undoes the last change. In any table, `/` focuses search, S cycles the sort column, Shift+S reverses it and X clears all column filters. Transaction tables open the Date, Account, Amount and Category filters with Shift+D, Shift+A, Shift+M and Shift+C; the budget table opens Group, Type and Horizon with Shift+G, Shift+T and Shift+H.
