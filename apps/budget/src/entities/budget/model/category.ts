@@ -16,6 +16,7 @@ export const HORIZONS = {
   "6m": { label: "Half-yearly", months: 6, days: 182 },
   "1y": { label: "Yearly", months: 12, days: 365 },
   "2y": { label: "Bi-yearly", months: 24, days: 730 },
+  "5y": { label: "Every 5 years", months: 60, days: 1826 },
 } as const satisfies Record<Horizon, { label: string; months: number; days: number }>;
 
 export const CATEGORY_TYPE_LABELS = {
