@@ -270,3 +270,36 @@ test("a sheet the signed-in account can't open opens Settings with a way to swit
   const settings = await screen.findByRole("dialog", { name: "Settings" });
   expect(within(settings).getByRole("button", { name: /Switch Google account/u })).toBeDefined();
 });
+
+test("a synced sheet with no ledger tabs prompts for them, guessing owners from tab names", async () => {
+  const collections = createBudgetCollections({
+    storage: memoryStorage(),
+    storageKeyPrefix: crypto.randomUUID(),
+  });
+  const connection = createSheetConnection(
+    createFakeSheetsClient({ Ledger: [], vledger: [], sledger: [], Notes: [] }).client,
+  );
+  const sync = createSheetSync({
+    spreadsheetId: SpreadsheetIdSchema.parse("sheet"),
+    collections,
+    connection,
+    account: { signIn: () => Promise.resolve(), signOut: () => Promise.resolve() },
+    ledgerTabs: createLedgerTabsStore(memoryStorage(), "ledger-tabs"),
+  });
+  render(<App collections={collections} sync={sync} history={historyAt("/budget")} />);
+  await screen.findByRole("button", { name: /Sync now/u });
+
+  await sync.syncNow();
+
+  const dialog = await screen.findByRole("dialog", { name: "Ledger tabs" });
+  const choice = async (title: string) =>
+    (
+      await within(dialog).findByRole<HTMLInputElement>("combobox", {
+        name: `Whose ledger is ${title}`,
+      })
+    ).value;
+  expect(await choice("Ledger")).toBe("Martin’s ledger");
+  expect(await choice("vledger")).toBe("Vibeke’s ledger");
+  expect(await choice("sledger")).toBe("Joint ledger");
+  expect(await choice("Notes")).toBe("Not a ledger");
+});

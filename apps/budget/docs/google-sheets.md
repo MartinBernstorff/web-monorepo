@@ -34,7 +34,7 @@ For a production build, set the same variables in the build environment.
 
 Press **Settings** (,) in the sidebar, paste the sheet URL or ID and press **Connect sheet** (G). The app reloads in sheet mode. **Sign in with Google** (R) in the sidebar opens the Google popup and syncs; once signed in, the same button is **Sync now** (R).
 
-Then open **Settings**, press **Ledger tabs** (L), mark each tab that holds transactions as Martin's, Vibeke's or the joint ledger, and press **Save and sync** (Mod+Enter). The choice is stored in this browser, per spreadsheet. Until you pick at least one ledger tab, there are no transactions.
+Then pick the ledger tabs: mark each tab that holds transactions as Martin's, Vibeke's or the joint ledger, and press **Save and sync** (Mod+Enter). While none are picked, the picker opens after every sync; tabs named `Ledger`, `vledger` and `sledger` start out as Martin's, Vibeke's and the joint ledger. Change the choice later from **Settings** → **Ledger tabs** (L). The choice is stored in this browser, per spreadsheet. Until you pick at least one ledger tab, there are no transactions.
 
 Settings also has:
 
