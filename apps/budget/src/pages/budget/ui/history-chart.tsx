@@ -14,7 +14,7 @@ const PAD_BOTTOM = 22;
 const PAD_TOP = 8;
 const BAR_GAP = 6;
 const HEADROOM = 1.1;
-const AXIS_LABEL_EVERY = 3;
+const MAX_AXIS_LABELS = 10;
 const UNSELECTED_OPACITY = 0.35;
 
 const monthFormat = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" });
@@ -108,6 +108,7 @@ export function HistoryChart({
     PAD_TOP + (HEIGHT - PAD_TOP - PAD_BOTTOM) * ((top - value) / (top - bottom));
   const band = (WIDTH - PAD_LEFT) / Math.max(history.length, 1);
   const barWidth = Math.max(4, band - BAR_GAP);
+  const axisLabelEvery = 3 * Math.ceil(history.length / (3 * MAX_AXIS_LABELS));
   const step = niceStep((top - bottom) / 3);
   const firstGrid = Math.ceil(bottom / step);
   const gridValues = Array.from(
@@ -242,7 +243,7 @@ export function HistoryChart({
                 ].join("\n")}
               </title>
             </rect>
-            {index % AXIS_LABEL_EVERY === 0 ? (
+            {index % axisLabelEvery === 0 ? (
               <text
                 x={x + barWidth / 2}
                 y={HEIGHT - 5}

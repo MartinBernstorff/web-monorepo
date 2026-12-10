@@ -91,7 +91,7 @@ const USE_AVERAGE_HOTKEYS = {
   martin: "1",
   vibeke: "2",
 } as const satisfies Record<Person, HotkeyChord>;
-const HISTORY_MONTHS = 24;
+const MIN_HISTORY_MONTHS = 24;
 const MAX_EARLIER_ROWS = 40;
 const columns = transactionColumns<TransactionRow>();
 
@@ -216,6 +216,7 @@ function CategoryDetail({
   const horizon = HORIZONS[category.horizon];
   const horizonFrom = addDays(today, -horizon.days);
   const horizonShortLabel = horizon.months < 1 ? "1-wk" : `${horizon.months}-mth`;
+  const historyMonths = Math.max(MIN_HISTORY_MONTHS, Math.ceil(horizon.months));
   const actualOf = (forWeights: OwnerWeights) =>
     actualFor({ category, transactions, weights: forWeights, today, window: horizon });
 
@@ -224,7 +225,7 @@ function CategoryDetail({
     transactions,
     weights,
     today,
-    months: HISTORY_MONTHS,
+    months: historyMonths,
   });
   const series = accountSeries(history, accountById);
   const filteredSeries = series.filter((entry) => accountFilter.has(entry.key));
@@ -480,7 +481,7 @@ function CategoryDetail({
                             transactions,
                             weights: scopeWeights(person),
                             today,
-                            months: HISTORY_MONTHS,
+                            months: historyMonths,
                           }),
                           range,
                         ),
