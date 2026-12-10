@@ -81,6 +81,8 @@ function BudgetPageWithDetailState() {
       onShowTransactions={() => {}}
       detailTableView={{}}
       onDetailTableViewChange={() => {}}
+      detailChartView={{}}
+      onDetailChartViewChange={() => {}}
     />
   );
 }

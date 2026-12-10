@@ -9,7 +9,7 @@ const route = getRouteApi("/budget");
 export const Route = createLazyRoute("/budget")({ component: BudgetRoute });
 
 function BudgetRoute() {
-  const { category, detail, ...view } = route.useSearch();
+  const { category, detail, chart, ...view } = route.useSearch();
   const navigate = useNavigate();
   return (
     <BudgetPage
@@ -18,7 +18,7 @@ function BudgetRoute() {
       onViewChange={(next, options) => {
         void navigate({
           to: "/budget",
-          search: { ...next, category, detail },
+          search: { ...next, category, detail, chart },
           replace: options?.replace === true,
         });
       }}
@@ -34,8 +34,21 @@ function BudgetRoute() {
             ...view,
             category,
             detail: Object.values(next).some((value) => value !== undefined) ? next : undefined,
+            chart,
           },
           replace: options?.replace === true,
+        });
+      }}
+      detailChartView={chart ?? {}}
+      onDetailChartViewChange={(next) => {
+        void navigate({
+          to: "/budget",
+          search: {
+            ...view,
+            category,
+            detail,
+            chart: Object.values(next).some((value) => value !== undefined) ? next : undefined,
+          },
         });
       }}
       onShowTransactions={useShowTransactions()}

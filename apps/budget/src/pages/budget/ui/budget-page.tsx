@@ -72,6 +72,7 @@ import {
   viewToColumnFilters,
   viewToSorting,
 } from "../model/view.ts";
+import type { ChartView, ChartViewChange } from "../model/chart-view.ts";
 import type { BudgetView, BudgetViewChange } from "../model/view.ts";
 import { AddCategoryDialog } from "./add-category-dialog.tsx";
 import { CategoryDetailDialog } from "./category-detail-dialog.tsx";
@@ -299,6 +300,8 @@ export function BudgetPage({
   onDetailCategoryChange,
   detailTableView,
   onDetailTableViewChange,
+  detailChartView,
+  onDetailChartViewChange,
 }: {
   scope: Scope;
   view: BudgetView;
@@ -308,6 +311,8 @@ export function BudgetPage({
   onDetailCategoryChange: (categoryId?: CategoryId) => void;
   detailTableView: TransactionView;
   onDetailTableViewChange: TransactionViewChange;
+  detailChartView: ChartView;
+  onDetailChartViewChange: ChartViewChange;
 }) {
   const categories = useCategories();
   const transactions = useTransactions();
@@ -555,6 +560,8 @@ export function BudgetPage({
         onShowTransactions={onShowTransactions}
         tableView={detailTableView}
         onTableViewChange={onDetailTableViewChange}
+        chartView={detailChartView}
+        onChartViewChange={onDetailChartViewChange}
       />
     </div>
   );
