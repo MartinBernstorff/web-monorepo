@@ -35,7 +35,7 @@ export const CategoryTypeSchema = z.enum([
 ]);
 export type CategoryType = z.infer<typeof CategoryTypeSchema>;
 
-export const HorizonSchema = z.enum(["1w", "1m", "3m", "6m", "1y", "2y"]);
+export const HorizonSchema = z.enum(["1w", "1m", "3m", "6m", "1y", "2y", "5y"]);
 export type Horizon = z.infer<typeof HorizonSchema>;
 
 export const PersonSchema = OwnerSchema.exclude(["joint"]);
