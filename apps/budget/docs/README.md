@@ -45,7 +45,7 @@ Opening a category during a review sets its `lastReviewed` date to today, shown 
 
 Over/under amounts are rounded by the budget's size: to 100 above kr 1.000, 50 above kr 200, 10 otherwise. An amount that rounds to 0 is "on budget".
 
-## Martin vs Vibeke
+## Compare
 
 `/compare` sets Martin's and Vibeke's monthly spending side by side per fixed or variable category, each carrying half of joint spending and budgets (the same split as the person scopes). One switch (M) picks Actual or Budget: bars and sort both follow it, largest Martin-over-Vibeke difference first. In Actual, a tick marks each person's budget. Categories where they are equal are hidden until Show equal (E); totals always include them. Clicking a category name opens its detail dialog, where J/K step through the comparison's order.
 
