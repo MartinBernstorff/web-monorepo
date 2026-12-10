@@ -58,6 +58,7 @@ export const CategorySchema = z.object({
   budgets: BudgetsByPersonSchema,
   sheetOrder: SheetOrderSchema,
   archived: z.boolean().default(false),
+  lastReviewed: IsoDateSchema.optional(),
 });
 export type Category = z.infer<typeof CategorySchema>;
 

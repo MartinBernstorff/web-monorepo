@@ -17,7 +17,7 @@ Served as static assets by a Cloudflare Worker (`wrangler.jsonc`); there is no b
 
 ## Routing
 
-TanStack Router, code-based, in `src/app/router.tsx`. Each view is a route (`/budget`, `/transactions`, `/inbox`; `/` redirects to `/budget`). Every table's search, column filters and sort are search params (`TransactionViewSchema` in `src/features/transaction-table/model/view.ts`, `BudgetViewSchema` in `src/pages/budget/model/view.ts`). On `/budget` the open category dialog is the `category` param and its transaction table's view is nested under `detail`, which resets when the dialog closes or changes category. So they survive reload and Back undoes them; typing in search replaces the history entry instead of adding one. Pages stay router-agnostic: route components in `src/app/routes/*.lazy.tsx` read the URL and pass values and callbacks as props. Each route component is its own chunk, and `AppShell` preloads all of them after the first render so navigation never waits on a download.
+TanStack Router, code-based, in `src/app/router.tsx`. Each view is a route (`/budget`, `/transactions`, `/inbox`, `/review`; `/` redirects to `/budget`). Every table's search, column filters and sort are search params (`TransactionViewSchema` in `src/features/transaction-table/model/view.ts`, `BudgetViewSchema` in `src/pages/budget/model/view.ts`). On `/budget` the open category dialog is the `category` param and its transaction table's view is nested under `detail`, which resets when the dialog closes or changes category. So they survive reload and Back undoes them; typing in search replaces the history entry instead of adding one. Pages stay router-agnostic: route components in `src/app/routes/*.lazy.tsx` read the URL and pass values and callbacks as props. Each route component is its own chunk, and `AppShell` preloads all of them after the first render so navigation never waits on a download.
 
 ## Tables
 
@@ -37,10 +37,18 @@ Add a category from the budget view (N); its detail dialog opens so you can set 
 
 A group is the `parent` text its categories share, not a record of its own: it exists while it has categories, so you create one by adding or moving a category into it. Group names match ignoring case, so typing `mad` reuses `Mad`. Edit groups (E) renames a group (renaming to another group's name merges them) or deletes it with its categories, which is only allowed while none of them is in use.
 
+## Review
+
+Review (`/review`) walks through three steps; Mod+Enter moves on. First the To categorize table. Then every unarchived category, ranked by absolute deviation between actual and budget (over and under alike), opened one by one in the category dialog, where J on the last one finishes. The ranking is frozen when this step starts, so fixing a budget doesn't reshuffle the list. Last a summary: transactions categorized, budgets changed and budgeted cashflow before and after. The "before" snapshot lives in the page, so a reload starts it over.
+
+Opening a category during a review sets its `lastReviewed` date to today, shown in the review list and the category dialog. The list's ticks are the categories reviewed today.
+
+Over/under amounts are rounded by the budget's size: to 100 above kr 1.000, 50 above kr 200, 10 otherwise. An amount that rounds to 0 is "on budget".
+
 ## Undo
 
-Every mutation goes through `runUndoable` (`src/shared/lib/undo.ts`): it applies the change and shows a toast whose Undo button (hotkey Z) reverts it. Row edits use `runUndoableRowChanges` with `RowChange` before/after patches.
+Every mutation goes through `runUndoable` (`src/shared/lib/undo.ts`): it applies the change and shows a toast whose Undo button (hotkey Z) reverts it. Row edits use `runUndoableRowChanges` with `RowChange` before/after patches. The one exception is marking a category reviewed: its toast would replace the toast of the budget edit just made, so Z would undo the wrong thing.
 
 ## Hotkeys
 
-1–3 switch views, J/K step to the next/previous category in the category dialog, P cycles the scope (Joint (all), the default, then Martin and Vibeke, who each count half of every joint transaction, budget and account), Z undoes the last change. In any table, `/` focuses search, S cycles the sort column, Shift+S reverses it and X clears all column filters. Transaction tables open the Date, Account, Amount and Category filters with Shift+D, Shift+A, Shift+M and Shift+C; the budget table opens Group, Type and Horizon with Shift+G, Shift+T and Shift+H.
+1–4 switch views, J/K step to the next/previous category in the category dialog, P cycles the scope (Joint (all), the default, then Martin and Vibeke, who each count half of every joint transaction, budget and account), Z undoes the last change. In any table, `/` focuses search, S cycles the sort column, Shift+S reverses it and X clears all column filters. Transaction tables open the Date, Account, Amount and Category filters with Shift+D, Shift+A, Shift+M and Shift+C; the budget table opens Group, Type and Horizon with Shift+G, Shift+T and Shift+H.

@@ -82,6 +82,12 @@ export function badness(type: CategoryType, actual: number, budget: number) {
   return type === "fixed" || type === "variable" ? diff : -diff;
 }
 
+export function roundVariance(diff: number, budget: number) {
+  const magnitude = Math.abs(budget);
+  const step = magnitude > 1000 ? 100 : magnitude > 200 ? 50 : 10;
+  return Math.sign(diff) * Math.round(Math.abs(diff) / step) * step;
+}
+
 export function emptyFlows() {
   return { income: 0, transfersIn: 0, fixed: 0, variable: 0, saving: 0, debt: 0 };
 }

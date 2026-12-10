@@ -112,6 +112,7 @@ export function CategoryDetailDialog({
   onTableViewChange,
   chartView,
   onChartViewChange,
+  onFinishReview,
 }: {
   categoryId: CategoryId | undefined;
   categoryOrder: readonly CategoryId[];
@@ -123,6 +124,7 @@ export function CategoryDetailDialog({
   onTableViewChange: TransactionViewChange;
   chartView: ChartView;
   onChartViewChange: ChartViewChange;
+  onFinishReview?: () => void;
 }) {
   const category = useCategories().find((candidate) => candidate.id === categoryId);
   const [shownCategory, setShownCategory] = useState(category);
@@ -158,6 +160,15 @@ export function CategoryDetailDialog({
               onTableViewChange={onTableViewChange}
               chartView={chartView}
               onChartViewChange={onChartViewChange}
+              review={
+                onFinishReview === undefined
+                  ? undefined
+                  : {
+                      position: categoryOrder.indexOf(shownCategory.id) + 1,
+                      total: categoryOrder.length,
+                      onFinish: onFinishReview,
+                    }
+              }
             />
           </HotkeysProvider>
         )}
@@ -183,6 +194,7 @@ function CategoryDetail({
   onTableViewChange,
   chartView,
   onChartViewChange,
+  review,
 }: {
   category: Category;
   scope: Scope;
@@ -195,6 +207,7 @@ function CategoryDetail({
   onTableViewChange: TransactionViewChange;
   chartView: ChartView;
   onChartViewChange: ChartViewChange;
+  review: { position: number; total: number; onFinish: () => void } | undefined;
 }) {
   const collections = useBudgetCollections();
   const accounts = useAccounts();
@@ -293,7 +306,8 @@ function CategoryDetail({
             />
           ) : (
             <DialogDescription>
-              {category.parent} · {SCOPE_LABELS[scope]}
+              {category.parent} · {SCOPE_LABELS[scope]} · Last reviewed{" "}
+              {category.lastReviewed === undefined ? "never" : formatIsoDate(category.lastReviewed)}
             </DialogDescription>
           )}
           {editing === "name" ? (
@@ -417,6 +431,11 @@ function CategoryDetail({
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {review === undefined ? undefined : (
+            <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+              {review.position} of {review.total}
+            </span>
+          )}
           <HotkeyButton
             hotkey={PREVIOUS_CATEGORY_HOTKEY}
             size="xs"
@@ -431,20 +450,26 @@ function CategoryDetail({
           >
             <ChevronUpIcon />
           </HotkeyButton>
-          <HotkeyButton
-            hotkey={NEXT_CATEGORY_HOTKEY}
-            size="xs"
-            variant="outline"
-            aria-label="Next category"
-            disabled={nextCategoryId === undefined}
-            onClick={() => {
-              if (nextCategoryId !== undefined) {
-                onOpenCategory(nextCategoryId);
-              }
-            }}
-          >
-            <ChevronDownIcon />
-          </HotkeyButton>
+          {nextCategoryId === undefined && review !== undefined ? (
+            <HotkeyButton hotkey={NEXT_CATEGORY_HOTKEY} size="xs" onClick={review.onFinish}>
+              Finish review
+            </HotkeyButton>
+          ) : (
+            <HotkeyButton
+              hotkey={NEXT_CATEGORY_HOTKEY}
+              size="xs"
+              variant="outline"
+              aria-label="Next category"
+              disabled={nextCategoryId === undefined}
+              onClick={() => {
+                if (nextCategoryId !== undefined) {
+                  onOpenCategory(nextCategoryId);
+                }
+              }}
+            >
+              <ChevronDownIcon />
+            </HotkeyButton>
+          )}
           <Button variant="outline" aria-keyshortcuts="Escape" onClick={onClose}>
             Close
             {isMobile ? undefined : <Kbd aria-hidden="true">Esc</Kbd>}
@@ -513,7 +538,8 @@ function CategoryDetail({
                   <td className="px-1 py-1.5 text-right">{formatDkk(actual)}</td>
                   <td className="px-1 py-1.5">
                     <VarianceText
-                      diff={actual - budget}
+                      actual={actual}
+                      budget={budget}
                       badness={badness(category.type, actual, budget)}
                       compact
                     />
@@ -547,7 +573,8 @@ function CategoryDetail({
               <td className="px-1 py-1.5 text-right">{formatDkk(totalActual)}</td>
               <td className="px-1 py-1.5" colSpan={2}>
                 <VarianceText
-                  diff={totalActual - totalBudget}
+                  actual={totalActual}
+                  budget={totalBudget}
                   badness={badness(category.type, totalActual, totalBudget)}
                   compact
                 />

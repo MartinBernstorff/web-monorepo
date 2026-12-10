@@ -86,6 +86,7 @@ export {
   isBudgetable,
   jointFunding,
   jointTransferAmounts,
+  roundVariance,
 } from "./model/budget-math.ts";
 export type { BudgetableType, Flows, JointTransfers, RawFlows } from "./model/budget-math.ts";
 export { transactionMatchesSearch } from "./model/search.ts";
@@ -111,6 +112,7 @@ export {
   renameCategory,
   renameGroup,
   setCategoryArchived,
+  markCategoryReviewed,
   recategorizeTransactions,
   runUndoableRowChanges,
   setAccountOwner,

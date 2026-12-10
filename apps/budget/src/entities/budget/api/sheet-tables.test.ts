@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 
+import { IsoDateSchema } from "../model/schemas.ts";
 import { createSampleData } from "./sample-data.ts";
 import { categoriesFromMonthlyRows, parseKroner } from "./monthly-tab.ts";
 import {
@@ -129,6 +130,7 @@ describe("app tables", () => {
     const categories = sample.categories.map((category, index) => ({
       ...category,
       archived: index === 0,
+      lastReviewed: IsoDateSchema.parse("2026-12-10"),
     }));
     expect(roundTrip(categoriesTable, categories)).toMatchObject({
       rows: categories,
@@ -148,6 +150,7 @@ describe("app tables", () => {
 
     expect(rows.map((category) => category.budgets)).toEqual([{ martin: 251, vibeke: 350 }]);
     expect(rows.map((category) => category.archived)).toEqual([false]);
+    expect(rows.map((category) => category.lastReviewed)).toEqual([undefined]);
     expect(rows.map((category) => categoriesTable.toCells(category)[7])).toEqual([""]);
   });
 
