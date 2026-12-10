@@ -1,0 +1,127 @@
+import { Badge, Button, HotkeyButton } from "@web-monorepo/ui-lib";
+
+import {
+  recategorizeTransactions,
+  runUndoableRowChanges,
+  useAccounts,
+  useBudgetCollections,
+  useCategories,
+  useTransactions,
+} from "../../../entities/budget/index.ts";
+import type { Category } from "../../../entities/budget/index.ts";
+import {
+  TransactionTable,
+  transactionColumnHelper,
+  transactionColumns,
+} from "../../../features/transaction-table/index.ts";
+import type {
+  TableRow,
+  TransactionRow,
+  TransactionView,
+  TransactionViewChange,
+} from "../../../features/transaction-table/index.ts";
+import { acceptSuggestionChanges, suggestCategoriesByMerchant } from "../model/suggestion.ts";
+
+const ACCEPT_ALL_HOTKEY = "A";
+
+type InboxRow = TransactionRow & { suggestion: Category | undefined };
+
+function SuggestionCell({ row }: { row: TableRow<InboxRow> }) {
+  const collections = useBudgetCollections();
+  const { transaction, suggestion } = row.original;
+  return suggestion === undefined ? undefined : (
+    <Button
+      variant="outline"
+      size="xs"
+      aria-label={`Accept ${suggestion.name} for ${transaction.description}`}
+      onClick={() => {
+        row.toggleSelected(false);
+        recategorizeTransactions({
+          collections,
+          transactions: [transaction],
+          category: suggestion,
+        });
+      }}
+    >
+      → {suggestion.name}
+    </Button>
+  );
+}
+
+const helper = transactionColumnHelper<InboxRow>();
+const columns = transactionColumns<InboxRow>([
+  helper.display({
+    id: "suggestion",
+    header: () => <span className="sr-only">Suggestion</span>,
+    cell: SuggestionCell,
+  }),
+]);
+
+export function InboxTable({
+  view,
+  onViewChange,
+}: {
+  view: TransactionView;
+  onViewChange: TransactionViewChange;
+}) {
+  const collections = useBudgetCollections();
+  const categories = useCategories();
+  const accounts = useAccounts();
+  const transactions = useTransactions();
+
+  const categoryById = new Map(categories.map((category) => [category.id, category]));
+  const accountById = new Map(accounts.map((account) => [account.id, account]));
+  const suggestions = suggestCategoriesByMerchant(transactions, categories);
+  const uncategorized = transactions.filter((transaction) => transaction.categoryId === null);
+  const acceptAllChanges = acceptSuggestionChanges(uncategorized, suggestions);
+  const rows = uncategorized.flatMap((transaction) => {
+    const account = accountById.get(transaction.accountId);
+    const suggestionId = suggestions.get(transaction.description);
+    return account === undefined
+      ? []
+      : [
+          {
+            transaction,
+            account,
+            category: undefined,
+            amount: transaction.amount,
+            suggestion: suggestionId === undefined ? undefined : categoryById.get(suggestionId),
+          },
+        ];
+  });
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <header className="flex justify-end">
+        <HotkeyButton
+          hotkey={ACCEPT_ALL_HOTKEY}
+          disabled={acceptAllChanges.length === 0}
+          onClick={() => {
+            runUndoableRowChanges({
+              collection: collections.transactions,
+              changes: acceptAllChanges,
+              message: `${acceptAllChanges.length === 1 ? "1 row" : `${acceptAllChanges.length} rows`} categorized`,
+            });
+          }}
+        >
+          Accept all {acceptAllChanges.length} suggestions
+        </HotkeyButton>
+      </header>
+      <TransactionTable
+        rows={rows}
+        columns={columns}
+        emptyText="Nothing to categorize."
+        view={view}
+        onViewChange={onViewChange}
+        onShowTransactions={(patch) => {
+          onViewChange({ ...view, ...patch });
+        }}
+      />
+    </div>
+  );
+}
+
+export function InboxCountBadge() {
+  const count = useTransactions().filter((transaction) => transaction.categoryId === null).length;
+  return count === 0 ? undefined : <Badge variant="secondary">{count}</Badge>;
+}

@@ -14,6 +14,7 @@ import type {
   CategoryType,
   Dkk,
   Horizon,
+  IsoDate,
   JointTransfer,
   Owner,
   ParentGroup,
@@ -313,6 +314,29 @@ export function setCategoryArchived({
         : [{ key: category.id, before: { archived: category.archived }, after: { archived } }],
     message: `${category.name} ${archived ? "archived" : "restored"}`,
   });
+}
+
+export function markCategoryReviewed({
+  collections,
+  category,
+  date,
+}: {
+  collections: BudgetCollections;
+  category: Category;
+  date: IsoDate;
+}) {
+  commitRowChanges(
+    collections.categories,
+    category.lastReviewed === date
+      ? []
+      : [
+          {
+            key: category.id,
+            before: { lastReviewed: category.lastReviewed },
+            after: { lastReviewed: date },
+          },
+        ],
+  );
 }
 
 export function deleteCategory({

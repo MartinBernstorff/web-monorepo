@@ -8,7 +8,7 @@ import {
   formatDkk,
   formatDkkSigned,
 } from "@web-monorepo/ui-lib";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent } from "react";
 import { createContext, use, useState } from "react";
 
 import {
@@ -77,6 +77,7 @@ import type { BudgetView, BudgetViewChange } from "../model/view.ts";
 import { AddCategoryDialog } from "./add-category-dialog.tsx";
 import { CategoryDetailDialog } from "./category-detail-dialog.tsx";
 import { EditGroupsDialog } from "./edit-groups-dialog.tsx";
+import { SummaryOperator, SummaryValue } from "./summary-value.tsx";
 
 const SHOW_ARCHIVED_HOTKEY = "A";
 const ADD_CATEGORY_HOTKEY = "N";
@@ -265,7 +266,8 @@ function budgetColumns(people: readonly Person[]) {
       header: "vs. budget",
       cell: ({ row }) => (
         <VarianceText
-          diff={row.original.actual - row.original.budget}
+          actual={row.original.actual}
+          budget={row.original.budget}
           badness={row.original.badness}
           compact
         />
@@ -563,25 +565,6 @@ export function BudgetPage({
         chartView={detailChartView}
         onChartViewChange={onDetailChartViewChange}
       />
-    </div>
-  );
-}
-
-function SummaryValue({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="min-w-32 flex-1 px-3.5 py-2.5">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="mt-0.5 text-base font-semibold whitespace-nowrap tabular-nums">
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function SummaryOperator({ children }: { children: ReactNode }) {
-  return (
-    <div aria-hidden="true" className="px-0.5 text-muted-foreground">
-      {children}
     </div>
   );
 }
