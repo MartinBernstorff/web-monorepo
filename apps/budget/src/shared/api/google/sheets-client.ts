@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { SignedOutError } from "./signed-out-error.ts";
+
 export const SpreadsheetIdSchema = z.string().trim().min(1).brand<"SpreadsheetId">();
 export type SpreadsheetId = z.infer<typeof SpreadsheetIdSchema>;
 
@@ -68,6 +70,7 @@ const BatchValuesResponseSchema = z.object({
 const ErrorResponseSchema = z.object({ error: z.object({ message: z.string() }) });
 
 const SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets";
+const UNAUTHORIZED = 401;
 const RATE_LIMITED = 429;
 const RETRY_DEADLINE_MS = 15_000;
 const FIRST_RETRY_DELAY_MS = 500;
@@ -125,8 +128,9 @@ export function createGoogleSheetsClient({
     const response = await sendWithRetries(path, init);
     const json: unknown = await response.json().catch(() => {});
     if (!response.ok) {
-      if (response.status === 401) {
+      if (response.status === UNAUTHORIZED) {
         tokens.invalidate();
+        throw new SignedOutError();
       }
       const parsedError = ErrorResponseSchema.safeParse(json);
       throw new SheetsApiError(

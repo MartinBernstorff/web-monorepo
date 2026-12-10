@@ -13,7 +13,11 @@ import {
   createSheetSync,
   seedSampleDataIfEmpty,
 } from "../entities/budget/index.ts";
-import { createFakeSheetsClient } from "../shared/api/index.ts";
+import {
+  SheetsApiError,
+  SpreadsheetIdSchema,
+  createFakeSheetsClient,
+} from "../shared/api/index.ts";
 import { App } from "./app.tsx";
 import "./routes/budget.lazy.tsx";
 import "./routes/inbox.lazy.tsx";
@@ -184,9 +188,10 @@ test("sheet data measures actuals against the real date, not the sample date", a
   await seedSampleDataIfEmpty(collections, sample);
   const connection = createSheetConnection(createFakeSheetsClient().client);
   const sync = createSheetSync({
+    spreadsheetId: SpreadsheetIdSchema.parse("sheet"),
     collections,
     connection,
-    signIn: () => Promise.resolve(),
+    account: { signIn: () => Promise.resolve(), signOut: () => Promise.resolve() },
     ledgerTabs: createLedgerTabsStore(memoryStorage(), "ledger-tabs"),
   });
   render(<App collections={collections} sync={sync} history={historyAt("/budget")} />);
@@ -239,4 +244,29 @@ test("the chart's account filter lives in the URL, so Back undoes it", async () 
   await waitFor(() => {
     expect(legendButton().getAttribute("aria-pressed")).toBe("false");
   });
+});
+
+test("a sheet the signed-in account can't open opens Settings with a way to switch account", async () => {
+  const collections = createBudgetCollections({
+    storage: memoryStorage(),
+    storageKeyPrefix: crypto.randomUUID(),
+  });
+  const connection = createSheetConnection({
+    ...createFakeSheetsClient().client,
+    listTabs: () => Promise.reject(new SheetsApiError(403, "The caller does not have permission")),
+  });
+  const sync = createSheetSync({
+    spreadsheetId: SpreadsheetIdSchema.parse("sheet"),
+    collections,
+    connection,
+    account: { signIn: () => Promise.resolve(), signOut: () => Promise.resolve() },
+    ledgerTabs: createLedgerTabsStore(memoryStorage(), "ledger-tabs"),
+  });
+  render(<App collections={collections} sync={sync} history={historyAt("/budget")} />);
+  await screen.findByRole("button", { name: /Sync now/u });
+
+  await sync.syncNow();
+
+  const settings = await screen.findByRole("dialog", { name: "Settings" });
+  expect(within(settings).getByRole("button", { name: /Switch Google account/u })).toBeDefined();
 });

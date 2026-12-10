@@ -2,7 +2,9 @@ import { describe, expect, test, vi } from "vitest";
 
 import {
   SheetTitleSchema,
+  SheetsApiError,
   SignedOutError,
+  SpreadsheetIdSchema,
   createFakeSheetsClient,
 } from "../../../shared/api/index.ts";
 import type { SheetRow } from "../../../shared/api/index.ts";
@@ -221,22 +223,33 @@ describe("syncWithSheet", () => {
 });
 
 describe("createSheetSync", () => {
-  test("a sync without a Google session reports signed out rather than an error", async () => {
+  test.each([
+    { failure: new SignedOutError(), status: { kind: "signed-out" } },
+    {
+      failure: new SheetsApiError(403, "The caller does not have permission"),
+      status: { kind: "no-access", message: "The caller does not have permission" },
+    },
+    {
+      failure: new SheetsApiError(404, "Requested entity was not found."),
+      status: { kind: "no-access", message: "Requested entity was not found." },
+    },
+  ])("a sync failing with $failure.message reports $status.kind", async ({ failure, status }) => {
     const { fake, collections } = setup();
     const connection = createSheetConnection({
       ...fake.client,
-      listTabs: () => Promise.reject(new SignedOutError()),
+      listTabs: () => Promise.reject(failure),
     });
     const sync = createSheetSync({
+      spreadsheetId: SpreadsheetIdSchema.parse("sheet"),
       collections,
       connection,
-      signIn: () => Promise.resolve(),
+      account: { signIn: () => Promise.resolve(), signOut: () => Promise.resolve() },
       ledgerTabs: memoryLedgerTabs([]),
     });
 
     await sync.syncNow();
 
-    expect(sync.getStatus()).toEqual({ kind: "signed-out" });
+    expect(sync.getStatus()).toEqual(status);
   });
 });
 
@@ -537,9 +550,10 @@ describe("ledger tabs", () => {
     });
     const ledgerTabs = memoryLedgerTabs([]);
     const sync = createSheetSync({
+      spreadsheetId: SpreadsheetIdSchema.parse("sheet"),
       collections,
       connection: createSheetConnection(fake.client),
-      signIn: () => Promise.resolve(),
+      account: { signIn: () => Promise.resolve(), signOut: () => Promise.resolve() },
       ledgerTabs,
     });
     await sync.syncNow();

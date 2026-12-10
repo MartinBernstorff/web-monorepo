@@ -8,13 +8,14 @@ import {
   a1Range,
   createGoogleSheetsClient,
 } from "./sheets-client.ts";
+import { SignedOutError } from "./signed-out-error.ts";
 
-function clientWith(fetch: typeof globalThis.fetch) {
+function clientWith(fetch: typeof globalThis.fetch, invalidate = () => {}) {
   return createGoogleSheetsClient({
     spreadsheetId: SpreadsheetIdSchema.parse("sheet"),
     tokens: {
       getAccessToken: () => Promise.resolve(AccessTokenSchema.parse("token")),
-      invalidate: () => {},
+      invalidate,
     },
     fetch,
   });
@@ -78,4 +79,15 @@ test("rate-limited requests give up after 15 seconds of retrying", async () => {
   expect(await result).toEqual(new SheetsApiError(429, "Quota exceeded"));
   expect(Date.now() - start).toBe(15_000);
   expect(fetch.mock.calls.length).toBeGreaterThan(2);
+});
+
+test("a rejected token is dropped and reads as signed out", async () => {
+  const invalidate = vi.fn<() => void>();
+  const client = clientWith(
+    respondingWith(() => json({ error: { message: "Invalid Credentials" } }, 401)),
+    invalidate,
+  );
+
+  await expect(client.readRows(range, "unformatted")).rejects.toBeInstanceOf(SignedOutError);
+  expect(invalidate).toHaveBeenCalledOnce();
 });

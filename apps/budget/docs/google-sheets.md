@@ -32,11 +32,19 @@ For a production build, set the same variables in the build environment.
 
 ## Connecting
 
-In the sidebar's data source section, paste the sheet URL or ID and press **Connect sheet** (G). The app reloads in sheet mode. **Sign in with Google** (R) opens the Google popup and syncs; once signed in, the same button is **Sync now** (R). **Use sample data** (Shift+G) switches back; the sheet cache is kept.
+Press **Settings** (,) in the sidebar, paste the sheet URL or ID and press **Connect sheet** (G). The app reloads in sheet mode. **Sign in with Google** (R) in the sidebar opens the Google popup and syncs; once signed in, the same button is **Sync now** (R).
 
-Then press **Ledger tabs** (L), mark each tab that holds transactions as Martin's, Vibeke's or the joint ledger, and press **Save and sync** (Mod+Enter). The choice is stored in this browser, per spreadsheet. Until you pick at least one ledger tab, there are no transactions.
+Then open **Settings**, press **Ledger tabs** (L), mark each tab that holds transactions as Martin's, Vibeke's or the joint ledger, and press **Save and sync** (Mod+Enter). The choice is stored in this browser, per spreadsheet. Until you pick at least one ledger tab, there are no transactions.
 
-The access token lasts about an hour and is kept in `sessionStorage`. After it expires, the app shows "Signed out" and keeps showing the cached data. Edits made while signed out are undone right away (the browser blocks a sign-in popup that isn't triggered by a click), so sign in again first.
+Settings also has:
+
+- **Switch Google account** (W): opens Google's account chooser. Signing in again without it silently reuses the last account.
+- **Sign out** (Shift+Q): revokes the token and deletes the cached copy of every connected sheet from this browser. Ledger tab choices are kept. The sheets themselves are not touched.
+- **Open in Google Sheets** (O), **Change sheet** (G) and **Use sample data** (Shift+G). Switching keeps each sheet's cache.
+
+If Google refuses the sheet (403 or 404), Settings opens on its own. That usually means you're signed in with an account the sheet isn't shared with: switch account, or share the sheet with that account.
+
+The access token lasts about an hour and is kept in `sessionStorage`, so each tab signs in on its own. After it expires, or if Google rejects it, the app shows "Signed out" and keeps showing the cached data. Edits made while signed out are undone right away (the browser blocks a sign-in popup that isn't triggered by a click), so sign in again first. If you untick the Sheets permission on Google's consent screen, sign-in fails and asks you to allow it.
 
 ## What the app does to the sheet
 
