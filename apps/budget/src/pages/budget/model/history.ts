@@ -112,3 +112,9 @@ export function monthRangeBetween(history: History, anchorIndex: number, otherIn
 export function isInRange(date: IsoDate, range: MonthRange) {
   return date >= range.from && date < range.to;
 }
+
+export function averageInRange(history: History, range: MonthRange) {
+  const months = history.filter((month) => isInRange(month.start, range));
+  const total = months.reduce((sum, month) => sum + month.amount, 0);
+  return months.length === 0 ? 0 : total / months.length;
+}

@@ -6,7 +6,14 @@ import {
   TransactionSchema,
 } from "../../../entities/budget/index.ts";
 import type { Owner } from "../../../entities/budget/index.ts";
-import { accountsByTotal, monthRangeBetween, monthlyHistory, roundBudget } from "./history.ts";
+import {
+  accountsByTotal,
+  MonthRangeSchema,
+  averageInRange,
+  monthRangeBetween,
+  monthlyHistory,
+  roundBudget,
+} from "./history.ts";
 
 test.each([
   [0, 0],
@@ -125,4 +132,22 @@ test("monthRangeBetween spans whole months in either drag direction", () => {
 
   expect(monthRangeBetween(history, 10, 8)).toEqual({ from: "2026-09-01", to: "2026-12-01" });
   expect(monthRangeBetween(history, 11, 11)).toEqual({ from: "2026-12-01", to: "2027-01-01" });
+});
+
+test("averageInRange averages the net amount per month, counting empty months", () => {
+  const history = monthlyHistory({
+    category: groceries,
+    transactions: [
+      transaction("2026-09-10", 900, "groceries"),
+      transaction("2026-11-03", 400, "groceries"),
+      transaction("2026-11-04", -100, "groceries"),
+      transaction("2026-12-02", 5000, "groceries"),
+    ],
+    weights: { martin: 1 },
+    today,
+    months: 12,
+  });
+
+  const septemberToNovember = MonthRangeSchema.parse({ from: "2026-09-01", to: "2026-12-01" });
+  expect(averageInRange(history, septemberToNovember)).toBe(400);
 });

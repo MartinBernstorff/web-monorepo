@@ -72,7 +72,7 @@ import type {
   TransactionRow,
 } from "../../../features/transaction-table/index.ts";
 import { formatIsoDate } from "../../../shared/lib/date.ts";
-import { isInRange, monthlyHistory, roundBudget } from "../model/history.ts";
+import { averageInRange, isInRange, monthlyHistory, roundBudget } from "../model/history.ts";
 import type { MonthRange } from "../model/history.ts";
 import { accountSeries } from "./account-series.ts";
 import { HistoryChart, monthLabel } from "./history-chart.tsx";
@@ -451,9 +451,27 @@ function CategoryDetail({
             {people.map((person) => {
               const budget = category.budgets[person];
               const actual = actualOf(scopeWeights(person));
-              const twelveMonthAverage = roundBudget(
-                actualOf(scopeWeights(person), HORIZONS["1y"]),
-              );
+              const suggestion =
+                range === undefined
+                  ? {
+                      label: "12-mth",
+                      amount: roundBudget(actualOf(scopeWeights(person), HORIZONS["1y"])),
+                    }
+                  : {
+                      label: rangeLabel(range),
+                      amount: roundBudget(
+                        averageInRange(
+                          monthlyHistory({
+                            category,
+                            transactions,
+                            weights: scopeWeights(person),
+                            today,
+                            months: HISTORY_MONTHS,
+                          }),
+                          range,
+                        ),
+                      ),
+                    };
               return (
                 <tr key={person} className="border-b border-border/50">
                   <td className="px-1 py-1.5">
@@ -486,22 +504,22 @@ function CategoryDetail({
                     />
                   </td>
                   <td className="px-1 py-1.5 text-right">
-                    {twelveMonthAverage === budget ? undefined : (
+                    {suggestion.amount === budget ? undefined : (
                       <HotkeyButton
                         hotkey={USE_AVERAGE_HOTKEYS[person]}
                         size="sm"
                         variant="outline"
-                        aria-label={`Use ${OWNER_LABELS[person]} 12-mth avg · ${formatDkk(twelveMonthAverage)}`}
+                        aria-label={`Use ${OWNER_LABELS[person]} ${suggestion.label} avg · ${formatDkk(suggestion.amount)}`}
                         onClick={() => {
                           setCategoryBudget({
                             collections,
                             category,
                             owner: person,
-                            budget: twelveMonthAverage,
+                            budget: suggestion.amount,
                           });
                         }}
                       >
-                        Use 12-mth avg · {formatDkk(twelveMonthAverage)}
+                        Use {suggestion.label} avg · {formatDkk(suggestion.amount)}
                       </HotkeyButton>
                     )}
                   </td>
