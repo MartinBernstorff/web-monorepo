@@ -63,6 +63,8 @@ import type {
   DataTableRow,
   FilterOption,
 } from "../../../shared/ui/data-table/index.ts";
+import { CategoryDetailDialog } from "../../../widgets/category-detail/index.ts";
+import type { ChartView, ChartViewChange } from "../../../widgets/category-detail/index.ts";
 import { budgetRowMatchesSearch, buildBudgetRows } from "../model/budget-rows.ts";
 import type { BudgetRow } from "../model/budget-rows.ts";
 import {
@@ -72,10 +74,8 @@ import {
   viewToColumnFilters,
   viewToSorting,
 } from "../model/view.ts";
-import type { ChartView, ChartViewChange } from "../model/chart-view.ts";
 import type { BudgetView, BudgetViewChange } from "../model/view.ts";
 import { AddCategoryDialog } from "./add-category-dialog.tsx";
-import { CategoryDetailDialog } from "./category-detail-dialog.tsx";
 import { EditGroupsDialog } from "./edit-groups-dialog.tsx";
 import { SummaryOperator, SummaryValue } from "./summary-value.tsx";
 

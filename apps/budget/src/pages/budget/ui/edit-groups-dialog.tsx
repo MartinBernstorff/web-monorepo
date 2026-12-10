@@ -28,7 +28,7 @@ import {
   useTransactions,
 } from "../../../entities/budget/index.ts";
 import type { ParentGroup } from "../../../entities/budget/index.ts";
-import { InlineTextForm } from "./inline-text-form.tsx";
+import { InlineTextForm } from "../../../shared/ui/inline-text-form.tsx";
 
 const DELETE_HOTKEY = "Mod+Backspace";
 

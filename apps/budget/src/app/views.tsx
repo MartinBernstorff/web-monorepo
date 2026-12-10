@@ -8,6 +8,7 @@ export const VIEWS = [
   { to: "/transactions", label: "Transactions", hotkey: "2" },
   { to: "/inbox", label: "To categorize", hotkey: "3", badge: <InboxCountBadge /> },
   { to: "/review", label: "Review", hotkey: "4" },
+  { to: "/compare", label: "Martin vs Vibeke", hotkey: "5" },
 ] as const satisfies readonly {
   to: string;
   label: string;
