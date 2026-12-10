@@ -41,6 +41,13 @@ function formatShort(value: number) {
 
 type History = ReturnType<typeof monthlyHistory>;
 
+type Reference = {
+  budget: number;
+  horizonAverage: number;
+  horizonMonths: number;
+  horizonLabel: string;
+};
+
 function stacksOf(history: History, series: readonly AccountSeries[]) {
   return history.map((month) => {
     let above = 0;
@@ -84,7 +91,7 @@ export function HistoryChart({
   label: string;
   history: History;
   series: readonly AccountSeries[];
-  reference: { budget: number; horizonAverage: number; horizonMonths: number } | undefined;
+  reference: Reference | undefined;
   selection: MonthRange | undefined;
   onSelectionChange: (selection: MonthRange | undefined) => void;
 }) {
@@ -250,7 +257,13 @@ export function HistoryChart({
         );
       })}
       {reference === undefined ? undefined : (
-        <ReferenceLines reference={reference} y={y} band={band} months={history.length} />
+        <ReferenceLines
+          reference={reference}
+          y={y}
+          band={band}
+          months={history.length}
+          showAverageLabel={!hasHighlight}
+        />
       )}
       {hasHighlight ? (
         <RangeAverageLine
@@ -269,15 +282,38 @@ function ReferenceLines({
   y,
   band,
   months,
+  showAverageLabel,
 }: {
-  reference: { budget: number; horizonAverage: number; horizonMonths: number };
+  reference: Reference;
   y: (value: number) => number;
   band: number;
   months: number;
+  showAverageLabel: boolean;
 }) {
   const averageMonths = Math.max(1, Math.min(months, Math.ceil(reference.horizonMonths)));
+  const horizonX = PAD_LEFT + band * (months - averageMonths);
+  const averageY = y(reference.horizonAverage);
   return (
     <>
+      <line
+        x1={horizonX}
+        x2={horizonX}
+        y1={PAD_TOP}
+        y2={HEIGHT - PAD_BOTTOM}
+        className="pointer-events-none stroke-chart-2"
+        strokeWidth={1}
+        strokeDasharray="2 3"
+      />
+      <text
+        x={horizonX + 4}
+        y={PAD_TOP + 10}
+        fontSize={11}
+        className="pointer-events-none fill-muted-foreground stroke-background"
+        strokeWidth={3}
+        paintOrder="stroke"
+      >
+        {reference.horizonLabel} horizon
+      </text>
       <line
         x1={PAD_LEFT}
         x2={WIDTH}
@@ -288,13 +324,27 @@ function ReferenceLines({
         strokeDasharray="5 4"
       />
       <line
-        x1={PAD_LEFT + band * (months - averageMonths)}
+        x1={horizonX}
         x2={WIDTH}
-        y1={y(reference.horizonAverage)}
-        y2={y(reference.horizonAverage)}
+        y1={averageY}
+        y2={averageY}
         className="pointer-events-none stroke-chart-2"
         strokeWidth={2.5}
       />
+      {showAverageLabel ? (
+        <text
+          x={WIDTH - 4}
+          y={averageY < PAD_TOP + 14 ? averageY + 14 : averageY - 5}
+          textAnchor="end"
+          fontSize={11}
+          fontWeight={600}
+          className="pointer-events-none fill-foreground stroke-background"
+          strokeWidth={3}
+          paintOrder="stroke"
+        >
+          {reference.horizonLabel} avg {formatShort(reference.horizonAverage)}
+        </text>
+      ) : undefined}
     </>
   );
 }

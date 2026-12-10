@@ -215,8 +215,9 @@ function CategoryDetail({
   const accountById = new Map(accounts.map((account) => [account.id, account]));
   const horizon = HORIZONS[category.horizon];
   const horizonFrom = addDays(today, -horizon.days);
-  const actualOf = (forWeights: OwnerWeights, window: { months: number; days: number } = horizon) =>
-    actualFor({ category, transactions, weights: forWeights, today, window });
+  const horizonShortLabel = horizon.months < 1 ? "1-wk" : `${horizon.months}-mth`;
+  const actualOf = (forWeights: OwnerWeights) =>
+    actualFor({ category, transactions, weights: forWeights, today, window: horizon });
 
   const history = monthlyHistory({
     category,
@@ -469,10 +470,7 @@ function CategoryDetail({
               const actual = actualOf(scopeWeights(person));
               const suggestion =
                 range === undefined
-                  ? {
-                      label: "12-mth",
-                      amount: roundBudget(actualOf(scopeWeights(person), HORIZONS["1y"])),
-                    }
+                  ? { label: horizonShortLabel, amount: roundBudget(actual) }
                   : {
                       label: rangeLabel(range),
                       amount: roundBudget(
@@ -604,6 +602,7 @@ function CategoryDetail({
                     budget: totalBudget,
                     horizonAverage: totalActual,
                     horizonMonths: horizon.months,
+                    horizonLabel: horizonShortLabel,
                   }}
                   {...selectionProps}
                 />
