@@ -49,14 +49,26 @@ function stacksOf(history: History, series: readonly AccountSeries[]) {
       const { positive, negative } = entry.flowIn(month);
       const segments = [];
       if (positive !== 0) {
-        segments.push({ key: `${entry.key}+`, entry, amount: positive, from: above });
+        segments.push({
+          key: `${entry.key}+`,
+          entry,
+          amount: positive,
+          from: above,
+          to: above + positive,
+        });
         above += positive;
       }
       if (negative !== 0) {
-        segments.push({ key: `${entry.key}-`, entry, amount: negative, from: below });
+        segments.push({
+          key: `${entry.key}-`,
+          entry,
+          amount: negative,
+          from: below,
+          to: below + negative,
+        });
         below += negative;
       }
-      return segments.map((segment) => ({ ...segment, to: segment.from + segment.amount }));
+      return segments;
     });
   });
 }

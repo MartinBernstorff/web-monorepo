@@ -5,7 +5,12 @@ import { accountsByTotal } from "../model/history.ts";
 import type { monthlyHistory } from "../model/history.ts";
 
 const SLOTS = [
-  { fill: "fill-blue-400", negativeFill: "fill-blue-200", swatch: "bg-blue-400", hotkey: "Shift+1" },
+  {
+    fill: "fill-blue-400",
+    negativeFill: "fill-blue-200",
+    swatch: "bg-blue-400",
+    hotkey: "Shift+1",
+  },
   {
     fill: "fill-orange-400",
     negativeFill: "fill-orange-200",
@@ -18,14 +23,24 @@ const SLOTS = [
     swatch: "bg-violet-400",
     hotkey: "Shift+3",
   },
-  { fill: "fill-rose-400", negativeFill: "fill-rose-200", swatch: "bg-rose-400", hotkey: "Shift+4" },
+  {
+    fill: "fill-rose-400",
+    negativeFill: "fill-rose-200",
+    swatch: "bg-rose-400",
+    hotkey: "Shift+4",
+  },
   {
     fill: "fill-amber-400",
     negativeFill: "fill-amber-200",
     swatch: "bg-amber-400",
     hotkey: "Shift+5",
   },
-  { fill: "fill-lime-500", negativeFill: "fill-lime-200", swatch: "bg-lime-500", hotkey: "Shift+6" },
+  {
+    fill: "fill-lime-500",
+    negativeFill: "fill-lime-200",
+    swatch: "bg-lime-500",
+    hotkey: "Shift+6",
+  },
   { fill: "fill-sky-700", negativeFill: "fill-sky-300", swatch: "bg-sky-700", hotkey: "Shift+7" },
 ] as const satisfies readonly {
   fill: string;
