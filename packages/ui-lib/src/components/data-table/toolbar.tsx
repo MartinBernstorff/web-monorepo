@@ -1,5 +1,9 @@
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { Button, HotkeyButton, Input, Kbd, useIsMobile } from "@web-monorepo/ui-lib";
+import { HotkeyButton } from "#ui/components/hotkey-button.tsx";
+import { Button } from "#ui/components/ui/button.tsx";
+import { Input } from "#ui/components/ui/input.tsx";
+import { Kbd } from "#ui/components/ui/kbd.tsx";
+import { useIsMobile } from "#ui/hooks/use-is-mobile.ts";
 import { X } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";

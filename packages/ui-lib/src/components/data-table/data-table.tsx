@@ -15,12 +15,12 @@ import {
 } from "@tanstack/react-table";
 import type { ColumnDef, Header, ReactTable, Row, RowData } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { cn } from "@web-monorepo/ui-lib";
+import { cn } from "#ui/lib/utils.ts";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode, RefObject } from "react";
 
-import { ColumnFilterButton } from "./column-filters.tsx";
+import { ColumnFilterButton } from "#ui/components/data-table/column-filters.tsx";
 
 const ESTIMATED_ROW_HEIGHT = 37;
 const OVERSCAN_ROWS = 10;

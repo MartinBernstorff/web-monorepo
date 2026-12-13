@@ -1,4 +1,11 @@
-import { Button, HotkeyButton, cn, formatDkk, formatDkkSigned } from "@web-monorepo/ui-lib";
+import {
+  Button,
+  HotkeyButton,
+  cn,
+  formatDkk,
+  formatDkkSigned,
+  formatIsoDate,
+} from "@web-monorepo/ui-lib";
 import { CheckIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -17,7 +24,6 @@ import type {
   TransactionFilter,
   TransactionView,
 } from "../../../features/transaction-table/index.ts";
-import { formatIsoDate } from "../../../shared/lib/date.ts";
 import { CategoryDetailDialog } from "../../../widgets/category-detail/index.ts";
 import type { ChartView } from "../../../widgets/category-detail/index.ts";
 import { InboxTable } from "../../../widgets/inbox/index.ts";

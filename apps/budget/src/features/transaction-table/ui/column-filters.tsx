@@ -1,15 +1,15 @@
 import type { Ref } from "react";
 import {
   DateField,
+  FilterClearButton,
   Input,
   SegmentedControl,
   formatDkkInput,
   parseDkkInput,
 } from "@web-monorepo/ui-lib";
 
-import { DkkSchema, IsoDateSchema } from "../../../entities/budget/index.ts";
+import { DkkSchema } from "../../../entities/budget/index.ts";
 import type { IsoDate } from "../../../entities/budget/index.ts";
-import { FilterClearButton } from "../../../shared/ui/data-table/index.ts";
 import type { AmountFilter, DateRange, Direction } from "../model/view.ts";
 
 export function DateRangeFilter({
@@ -33,8 +33,7 @@ export function DateRangeFilter({
       today={today}
       value={value[key] ?? bounds[key]}
       onValueChange={(next) => {
-        const parsed = IsoDateSchema.safeParse(next);
-        onChange({ ...value, [key]: parsed.success ? parsed.data : undefined });
+        onChange({ ...value, [key]: next });
       }}
     />
   );

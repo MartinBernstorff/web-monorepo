@@ -21,7 +21,7 @@ TanStack Router, code-based, in `src/app/router.tsx`. Each view is a route (`/bu
 
 ## Tables
 
-All tables render through `src/shared/ui/data-table` (TanStack Table): each column header sorts on click, and the funnel next to a filterable column opens that column's filter. The table's own column filters do the filtering, so each filter's option counts reflect the other active filters.
+All tables render through ui-lib's `DataTable` (TanStack Table): each column header sorts on click, and the funnel next to a filterable column opens that column's filter. The table's own column filters do the filtering, so each filter's option counts reflect the other active filters.
 
 Transactions, To categorize and the category dialog share `src/features/transaction-table`. Date, Account, Amount and Category are filterable. Amount filters on the absolute amount plus a money in/out direction. Description has no column filter; search covers it. Clicking a description or date filters by it: in place on Transactions and To categorize, and in the dialog by opening Transactions. Each row's note is edited in place and saved on Enter or blur; clearing it removes the note. Search also matches notes.
 
@@ -51,7 +51,7 @@ Over/under amounts are rounded by the budget's size: to 100 above kr 1.000, 50 a
 
 ## Undo
 
-Every mutation goes through `runUndoable` (`src/shared/lib/undo.ts`): it applies the change and shows a toast whose Undo button (hotkey Z) reverts it. Row edits use `runUndoableRowChanges` with `RowChange` before/after patches. The one exception is marking a category reviewed: its toast would replace the toast of the budget edit just made, so Z would undo the wrong thing.
+Every mutation goes through ui-lib's `runUndoable`: it applies the change and shows a toast whose Undo button (hotkey Z) reverts it. Row edits use `runUndoableRowChanges` with `RowChange` before/after patches. The one exception is marking a category reviewed: its toast would replace the toast of the budget edit just made, so Z would undo the wrong thing.
 
 ## Hotkeys
 

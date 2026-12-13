@@ -1,8 +1,8 @@
+import { IsoDateSchema } from "@web-monorepo/ui-lib";
+import type { IsoDate } from "@web-monorepo/ui-lib";
 import { z } from "zod";
 
 import { SheetTitleSchema } from "../../../shared/api/index.ts";
-import { IsoDateSchema } from "../../../shared/lib/date.ts";
-import type { IsoDate } from "../../../shared/lib/date.ts";
 
 export { IsoDateSchema };
 export type { IsoDate };

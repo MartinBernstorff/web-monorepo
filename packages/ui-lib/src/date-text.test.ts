@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 
-import { parseDateText } from "./index.ts";
+import { IsoDateSchema, parseDateText } from "./index.ts";
 
-const TODAY = "2026-12-08";
+const TODAY = IsoDateSchema.parse("2026-12-08");
 
 test.each([
   ["today", "2026-12-08"],
