@@ -242,9 +242,7 @@ describe("syncWithSheet", () => {
             "car",
             "Insurance",
             0,
-            JSON.stringify([
-              { operation: "multiply", term: { kind: "input", inputId: "price" } },
-            ]),
+            JSON.stringify([{ operation: "multiply", term: { kind: "input", inputId: "price" } }]),
           ],
         ],
       },
@@ -253,9 +251,10 @@ describe("syncWithSheet", () => {
     await syncWithSheet(collections, fake.client, []);
 
     expect(sheetRows(fake, categoriesTable.title)[1]?.slice(5, 7)).toEqual([125, 125]);
-    expect(
-      collections.categories.get(CategorySchema.shape.id.parse("car"))?.budgets,
-    ).toEqual({ martin: 125, vibeke: 125 });
+    expect(collections.categories.get(CategorySchema.shape.id.parse("car"))?.budgets).toEqual({
+      martin: 125,
+      vibeke: 125,
+    });
   });
 });
 

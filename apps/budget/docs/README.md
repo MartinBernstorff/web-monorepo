@@ -37,6 +37,14 @@ Add a category from the budget view (N); its detail dialog opens so you can set 
 
 A group is the `parent` text its categories share, not a record of its own: it exists while it has categories, so you create one by adding or moving a category into it. Group names match ignoring case, so typing `mad` reuses `Mad`. Edit groups (E) renames a group (renaming to another group's name merges them) or deletes it with its categories, which is only allowed while none of them is in use.
 
+## Derived budgets
+
+A derived category's budget is computed instead of typed: Make derived (D in its detail dialog) turns the current budget into one `kr/month` budget line, and Make plain (D again) keeps the current budgets and drops the lines. The budget is the sum of the lines, split by Martin's share (Vibeke gets the rest), and is read-only in the budget table and dialog.
+
+A budget line multiplies (or divides by) factors: inputs and constants such as `6800 kr/year` or `0,2`. Inputs are shared across categories and listed on Inputs (6, `/inputs`); an input is entered (value and unit) or computed from other inputs. Units are free words that cancel like algebra; only `kr` and the time units (`day`, `week`, `month`, `quarter`, `year`) mean anything, and time converts to months. A line that doesn't come out as kr per time, uses a missing input or divides by zero counts as 0 and is flagged in the dialog and the budget table. An input can't be deleted while a line or another input uses it, and a computed input can't use itself.
+
+Every edit to an input, line or split recomputes the stored budgets of all derived categories it affects in the same undoable change, so Review, Compare and cashflow keep reading one number. The model lives in `src/entities/budget/model/units.ts` and `derivation.ts`.
+
 ## Review
 
 Review (`/review`) walks through three steps; Mod+Enter moves on. First the To categorize table. Then every unarchived category, ranked by absolute deviation between actual and budget (over and under alike), opened one by one in the category dialog, where J on the last one finishes. The ranking is frozen when this step starts, so fixing a budget doesn't reshuffle the list. Last a summary: transactions categorized, budgets changed and budgeted cashflow before and after. The "before" snapshot lives in the page, so a reload starts it over.

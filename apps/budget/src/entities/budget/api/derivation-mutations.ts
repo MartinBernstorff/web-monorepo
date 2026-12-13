@@ -1,12 +1,11 @@
 import { runUndoable } from "@web-monorepo/ui-lib";
 
 import {
+  circularReference,
   derivedBudgetChanges,
-  inputDependsOn,
   inputsById,
   isInputInUse,
   linesOf,
-  referencedInputIds,
   splitFromBudgets,
 } from "../model/derivation.ts";
 import {
@@ -148,8 +147,7 @@ export function inputNameProblem(inputs: readonly Input[], name: string, renamin
     return "Enter a name.";
   }
   const taken = inputs.find(
-    (input) =>
-      input.id !== renaming?.id && input.name.toLowerCase() === name.trim().toLowerCase(),
+    (input) => input.id !== renaming?.id && input.name.toLowerCase() === name.trim().toLowerCase(),
   );
   return taken === undefined ? undefined : `${taken.name} already exists.`;
 }
@@ -232,10 +230,11 @@ export function setInputFormula({
   input: Input;
   formula: Formula;
 }): FormulaProblem | undefined {
-  const inputs = inputsById([...collections.inputs.values()]);
-  const circular = referencedInputIds(formula)
-    .map((id) => inputs.get(id))
-    .find((used) => used !== undefined && inputDependsOn(used.id, input.id, inputs));
+  const circular = circularReference(
+    input.id,
+    formula,
+    inputsById([...collections.inputs.values()]),
+  );
   if (circular !== undefined) {
     return { kind: "circular", input: circular };
   }
@@ -248,7 +247,13 @@ export function setInputFormula({
   return undefined;
 }
 
-export function deleteInput({ collections, input }: { collections: BudgetCollections; input: Input }) {
+export function deleteInput({
+  collections,
+  input,
+}: {
+  collections: BudgetCollections;
+  input: Input;
+}) {
   const inputs = inputsById([...collections.inputs.values()]);
   if (isInputInUse(input.id, inputs, [...collections.budgetLines.values()])) {
     return;
@@ -371,7 +376,10 @@ export function makeCategoryDerived({
     collections,
     message: `${category.name} is now derived`,
     categories: [
-      { before: category, after: { ...category, derivedSplit: splitFromBudgets(category.budgets) } },
+      {
+        before: category,
+        after: { ...category, derivedSplit: splitFromBudgets(category.budgets) },
+      },
     ],
     lines: [
       {

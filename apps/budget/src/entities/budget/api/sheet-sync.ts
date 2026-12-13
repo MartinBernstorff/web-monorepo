@@ -127,10 +127,7 @@ async function appendMissingAccounts(
   );
 }
 
-async function recomputeStaleDerivedBudgets(
-  collections: BudgetCollections,
-  client: SheetsClient,
-) {
+async function recomputeStaleDerivedBudgets(collections: BudgetCollections, client: SheetsClient) {
   const changes = derivedBudgetChanges({
     categories: [...collections.categories.values()],
     lines: [...collections.budgetLines.values()],

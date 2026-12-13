@@ -454,7 +454,7 @@ function sampleDerivations(plainCategories: readonly Category[]) {
     }).map((change) => [change.key, change.after]),
   );
   const categories = CategorySchema.array().parse(
-    derived.map((category) => ({ ...category, ...changes.get(category.id) })),
+    derived.map((category) => Object.assign(category, changes.get(category.id))),
   );
   return { categories, inputs, budgetLines };
 }

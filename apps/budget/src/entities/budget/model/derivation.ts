@@ -1,10 +1,5 @@
 import type { RowChange } from "./row-change.ts";
-import {
-  DkkSchema,
-  MagnitudeSchema,
-  MartinShareSchema,
-  UnitTextSchema,
-} from "./schemas.ts";
+import { DkkSchema, MagnitudeSchema, MartinShareSchema, UnitTextSchema } from "./schemas.ts";
 import type {
   BudgetLine,
   Category,
@@ -125,7 +120,11 @@ export function linesOf(categoryId: CategoryId, lines: readonly BudgetLine[]) {
     .toSorted((a, b) => a.order - b.order);
 }
 
-export function invalidLineCount(categoryId: CategoryId, lines: readonly BudgetLine[], inputs: InputsById) {
+export function invalidLineCount(
+  categoryId: CategoryId,
+  lines: readonly BudgetLine[],
+  inputs: InputsById,
+) {
   return linesOf(categoryId, lines).filter(
     (line) => budgetLineAmount(line.formula, inputs).kind === "invalid",
   ).length;
@@ -192,9 +191,18 @@ export function inputDependsOn(inputId: InputId, target: InputId, inputs: Inputs
     }
     seen.add(id);
     const definition = inputs.get(id)?.definition;
-    return definition?.kind === "computed" && referencedInputIds(definition.formula).some(visit);
+    return (
+      definition?.kind === "computed" &&
+      referencedInputIds(definition.formula).some((usedId) => visit(usedId))
+    );
   };
   return visit(inputId);
+}
+
+export function circularReference(inputId: InputId, formula: Formula, inputs: InputsById) {
+  return referencedInputIds(formula)
+    .map((usedId) => inputs.get(usedId))
+    .find((used) => used !== undefined && inputDependsOn(used.id, inputId, inputs));
 }
 
 export function referencedInputIds(formula: Formula) {
@@ -210,10 +218,14 @@ export function inputsUsedBy(formulas: readonly Formula[], inputs: InputsById) {
     }
     used.push(input);
     if (input.definition.kind === "computed") {
-      referencedInputIds(input.definition.formula).forEach(visit);
+      for (const usedId of referencedInputIds(input.definition.formula)) {
+        visit(usedId);
+      }
     }
   };
-  formulas.flatMap(referencedInputIds).forEach(visit);
+  for (const id of formulas.flatMap((formula) => referencedInputIds(formula))) {
+    visit(id);
+  }
   return used;
 }
 
@@ -254,7 +266,7 @@ export function parseDecimalText(text: string) {
       ? trimmed.replaceAll(".", "")
       : trimmed;
   if (normalized === "" || Number.isNaN(Number(normalized))) {
-    return undefined;
+    return;
   }
   return MagnitudeSchema.safeParse(Number(normalized)).data;
 }
@@ -277,9 +289,7 @@ export function parseFactorText(
       },
     };
   }
-  const input = inputs.find(
-    (candidate) => candidate.name.toLowerCase() === trimmed.toLowerCase(),
-  );
+  const input = inputs.find((candidate) => candidate.name.toLowerCase() === trimmed.toLowerCase());
   if (input === undefined) {
     return {
       kind: "problem",

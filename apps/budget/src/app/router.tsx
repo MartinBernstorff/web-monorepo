@@ -74,6 +74,11 @@ const compareRoute = createRoute({
   }),
 }).lazy(async () => (await import("./routes/compare.lazy.tsx")).Route);
 
+const inputsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/inputs",
+}).lazy(async () => (await import("./routes/inputs.lazy.tsx")).Route);
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   budgetRoute,
@@ -81,6 +86,7 @@ const routeTree = rootRoute.addChildren([
   inboxRoute,
   reviewRoute,
   compareRoute,
+  inputsRoute,
 ]);
 
 export function createAppRouter({

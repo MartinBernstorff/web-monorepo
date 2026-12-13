@@ -28,14 +28,10 @@ test.each([
   [300, "kr/quarter", 100],
   [100, "kr/month", 100],
   [12, "kr/week", 52],
-  [1200, "kr·month/year", undefined],
-  [100, "kr", undefined],
-  [100, "kWh/month", undefined],
-])("%d %s is %s kr/month", (value, text, monthly) => {
-  const result = krPerMonth({ value, unit: unit(text) });
-  if (monthly === undefined) {
-    expect(result).toBeUndefined();
-  } else {
-    expect(result).toBeCloseTo(monthly);
-  }
+])("%d %s is %d kr/month", (value, text, monthly) => {
+  expect(krPerMonth({ value, unit: unit(text) })).toBeCloseTo(monthly);
+});
+
+test.each(["kr·month/year", "kr", "kWh/month"])("%s is not kr per time", (text) => {
+  expect(krPerMonth({ value: 100, unit: unit(text) })).toBeUndefined();
 });

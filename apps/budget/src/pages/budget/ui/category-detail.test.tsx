@@ -156,6 +156,35 @@ test("page hotkeys pause while the dialog is open; Escape in a budget field only
   });
 });
 
+test("a derived budget is read-only and follows its lines, and making it plain keeps the result", async () => {
+  const { user, dialog } = await openGroceriesDetail();
+  const totalRow = () => within(dialog).getByText("Total").closest("tr");
+  const martinBudget = () =>
+    within(dialog).queryByRole("textbox", { name: "Martin budget for Dagligvarer" });
+
+  await user.click(within(dialog).getByRole("heading", { name: "Dagligvarer" }));
+  await user.keyboard("d");
+
+  await waitFor(() => {
+    expect(martinBudget()).toBeNull();
+  });
+  await user.type(
+    within(dialog).getByRole("combobox", { name: "Add a factor to Budget" }),
+    "2{Enter}",
+  );
+  await waitFor(() => {
+    expect(totalRow()?.textContent).toContain("kr 5.800");
+  });
+
+  await user.click(within(dialog).getByRole("heading", { name: "Dagligvarer" }));
+  await user.keyboard("d");
+
+  await waitFor(() => {
+    expect(martinBudget()).toHaveProperty("value", "5.800");
+  });
+  expect(within(dialog).queryByRole("region", { name: "Budget lines" })).toBeNull();
+});
+
 test("k and j step through the categories in the page's order", async () => {
   const { user, dialog } = await openGroceriesDetail();
   expect(within(dialog).getByRole("button", { name: "Next category" })).toHaveProperty(

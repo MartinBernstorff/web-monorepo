@@ -32,17 +32,19 @@ export function multiplyUnits(left: Unit, right: Unit, power: 1 | -1 = 1): Unit 
   return product;
 }
 
+function baseUnits(part: string): Unit[] {
+  return part
+    .split(/[*·\s]+/u)
+    .filter((word) => word !== "" && word !== "1")
+    .map((word) => ({ [baseUnitName(word)]: 1 }));
+}
+
 export function parseUnit(text: UnitText): Unit {
   const [numerator = "", ...denominators] = text.split("/");
-  const factors = (part: string) =>
-    part
-      .split(/[*·\s]+/u)
-      .filter((word) => word !== "" && word !== "1")
-      .map((word) => ({ [baseUnitName(word)]: 1 }));
-  return [
-    ...factors(numerator).map((unit) => ({ unit, power: 1 as const })),
-    ...denominators.flatMap(factors).map((unit) => ({ unit, power: -1 as const })),
-  ].reduce<Unit>((product, { unit, power }) => multiplyUnits(product, unit, power), DIMENSIONLESS);
+  const divided = denominators
+    .flatMap((part) => baseUnits(part))
+    .reduce((product, unit) => multiplyUnits(product, unit, -1), DIMENSIONLESS);
+  return baseUnits(numerator).reduce((product, unit) => multiplyUnits(product, unit), divided);
 }
 
 export function formatUnit(unit: Unit) {
@@ -68,7 +70,9 @@ export function inMonths({ value, unit }: Quantity): Quantity {
   for (const [name, exponent] of Object.entries(unit)) {
     const months = MONTHS_PER_TIME_UNIT[name];
     converted *= months === undefined ? 1 : months ** exponent;
-    convertedUnit = multiplyUnits(convertedUnit, { [months === undefined ? name : "month"]: exponent });
+    convertedUnit = multiplyUnits(convertedUnit, {
+      [months === undefined ? name : "month"]: exponent,
+    });
   }
   return { value: converted, unit: convertedUnit };
 }

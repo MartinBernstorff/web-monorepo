@@ -44,6 +44,8 @@ import {
   categoryUsage,
   deleteCategory,
   groupNames,
+  makeCategoryDerived,
+  makeCategoryPlain,
   renameCategory,
   resolveGroup,
   setCategoryArchived,
@@ -77,6 +79,7 @@ import type { ChartView, ChartViewChange } from "../model/chart-view.ts";
 import { averageInRange, isInRange, monthlyHistory, roundBudget } from "../model/history.ts";
 import type { MonthRange } from "../model/history.ts";
 import { accountSeries } from "./account-series.ts";
+import { DerivedBudgetSection } from "./derived-budget-section.tsx";
 import { HistoryChart, monthLabel } from "./history-chart.tsx";
 
 const CLEAR_FILTERS_HOTKEY = "X";
@@ -86,6 +89,7 @@ const RENAME_HOTKEY = "R";
 const CHANGE_GROUP_HOTKEY = "G";
 const ARCHIVE_HOTKEY = "A";
 const DELETE_HOTKEY = "Mod+Backspace";
+const DERIVE_HOTKEY = "D";
 
 const USE_AVERAGE_HOTKEYS = {
   martin: "1",
@@ -265,6 +269,7 @@ function CategoryDetail({
   });
 
   const totalBudget = budgetFor(category, scope);
+  const isDerived = category.derivedSplit !== null;
   const totalActual = actualOf(weights);
 
   const selectionProps = {
@@ -403,6 +408,20 @@ function CategoryDetail({
             >
               {category.archived ? "Restore" : "Archive"}
             </HotkeyButton>
+            <HotkeyButton
+              hotkey={DERIVE_HOTKEY}
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                if (isDerived) {
+                  makeCategoryPlain({ collections, category });
+                } else {
+                  makeCategoryDerived({ collections, category });
+                }
+              }}
+            >
+              {isDerived ? "Make plain" : "Make derived"}
+            </HotkeyButton>
             <DestructiveActionButton
               hotkey={DELETE_HOTKEY}
               size="xs"
@@ -516,21 +535,27 @@ function CategoryDetail({
                     <span className="text-xs text-muted-foreground">share</span>
                   </td>
                   <td className="px-1 py-1.5 text-right">
-                    <MoneyField
-                      size="sm"
-                      className="ml-auto w-24"
-                      aria-label={`${OWNER_LABELS[person]} budget for ${category.name}`}
-                      value={budget}
-                      onKeyDown={keepDialogOpenOnEscape}
-                      onValueChange={(next) => {
-                        setCategoryBudget({
-                          collections,
-                          category,
-                          owner: person,
-                          budget: DkkSchema.parse(next),
-                        });
-                      }}
-                    />
+                    {isDerived ? (
+                      <span aria-label={`${OWNER_LABELS[person]} budget for ${category.name}`}>
+                        {formatDkk(budget)}
+                      </span>
+                    ) : (
+                      <MoneyField
+                        size="sm"
+                        className="ml-auto w-24"
+                        aria-label={`${OWNER_LABELS[person]} budget for ${category.name}`}
+                        value={budget}
+                        onKeyDown={keepDialogOpenOnEscape}
+                        onValueChange={(next) => {
+                          setCategoryBudget({
+                            collections,
+                            category,
+                            owner: person,
+                            budget: DkkSchema.parse(next),
+                          });
+                        }}
+                      />
+                    )}
                   </td>
                   <td className="px-1 py-1.5 text-right">{formatDkk(actual)}</td>
                   <td className="px-1 py-1.5">
@@ -542,7 +567,7 @@ function CategoryDetail({
                     />
                   </td>
                   <td className="px-1 py-1.5 text-right">
-                    {suggestion.amount === budget ? undefined : (
+                    {isDerived || suggestion.amount === budget ? undefined : (
                       <HotkeyButton
                         hotkey={USE_AVERAGE_HOTKEYS[person]}
                         size="sm"
@@ -579,6 +604,8 @@ function CategoryDetail({
             </tr>
           </tbody>
         </table>
+
+        {isDerived ? <DerivedBudgetSection category={category} /> : undefined}
 
         <figure>
           <figcaption className="mb-1 flex items-center justify-between gap-4 text-xs text-muted-foreground">

@@ -14,7 +14,7 @@ import {
 import { deleteCategory } from "./mutations.ts";
 import { createSampleData } from "./sample-data.ts";
 
-const undoables = vi.hoisted(() => [] as UndoableChange[]);
+const undoables = vi.hoisted((): UndoableChange[] => []);
 
 vi.mock(import("@web-monorepo/ui-lib"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -60,7 +60,7 @@ async function setup() {
   };
   const totalOf = (id: CategoryId) => {
     const budgets = collections.categories.get(id)?.budgets;
-    return budgets === undefined ? undefined : budgets.martin + budgets.vibeke;
+    return (budgets?.martin ?? Number.NaN) + (budgets?.vibeke ?? Number.NaN);
   };
   return { collections, categoryNamed, inputNamed, totalOf, lastUndo: () => undoables.at(-1) };
 }
@@ -78,8 +78,8 @@ test("changing a shared input re-derives every category using it, and undo resto
     unit: UnitTextSchema.parse("kr/kWh"),
   });
 
-  expect(totalOf(car.id)).toBe((before.car ?? 0) + 360);
-  expect(totalOf(electricity.id)).toBe((before.electricity ?? 0) + 375);
+  expect(totalOf(car.id)).toBe(before.car + 360);
+  expect(totalOf(electricity.id)).toBe(before.electricity + 375);
 
   lastUndo()?.revert();
 

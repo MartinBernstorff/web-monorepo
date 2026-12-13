@@ -17,14 +17,16 @@ import {
   InputSchema,
   MartinShareSchema,
 } from "./schemas.ts";
-import type { Formula, Input } from "./schemas.ts";
+import type { Formula, Input, Person } from "./schemas.ts";
 
 const entered = (id: string, value: number, unit: string) =>
   InputSchema.parse({ id, name: id, definition: { kind: "entered", value, unit } });
 const computed = (id: string, formula: Formula) =>
   InputSchema.parse({ id, name: id, definition: { kind: "computed", formula } });
 const times = (...ids: string[]) =>
-  FormulaSchema.parse(ids.map((inputId) => ({ operation: "multiply", term: { kind: "input", inputId } })));
+  FormulaSchema.parse(
+    ids.map((inputId) => ({ operation: "multiply", term: { kind: "input", inputId } })),
+  );
 const constant = (value: number, unit: string) =>
   FormulaSchema.parse([{ operation: "multiply", term: { kind: "constant", value, unit } }]);
 
@@ -39,7 +41,7 @@ function line(id: string, categoryId: string, formula: Formula) {
   return BudgetLineSchema.parse({ id, categoryId, name: id, order: 0, formula });
 }
 
-function category(id: string, derivedSplit: number | null, budgets = { martin: 0, vibeke: 0 }) {
+function category(id: string, derivedSplit: number | null, budgets: Record<Person, number>) {
   return CategorySchema.parse({
     id,
     name: id,
@@ -70,10 +72,19 @@ describe("budgetLineAmount", () => {
     ["a unit that isn't kr per time", times("kwh"), "Gives kWh/year"],
     ["kr without a time", constant(100, "kr"), "Gives kr,"],
     ["a missing input", times("gone"), "no longer exists"],
-    ["division by zero", [...constant(1, "kr/month"), { operation: "divide", term: { kind: "constant", value: 0, unit: "" } }], "Divides by zero"],
+    [
+      "division by zero",
+      [
+        ...constant(1, "kr/month"),
+        { operation: "divide", term: { kind: "constant", value: 0, unit: "" } },
+      ],
+      "Divides by zero",
+    ],
   ])("is invalid for %s", (_, formula, problem) => {
-    const amount = budgetLineAmount(FormulaSchema.parse(formula), inputsById(CAR_INPUTS));
-    expect(amount.kind === "invalid" ? amount.problem : undefined).toContain(problem);
+    expect(budgetLineAmount(FormulaSchema.parse(formula), inputsById(CAR_INPUTS))).toMatchObject({
+      kind: "invalid",
+      problem: expect.stringContaining(problem),
+    });
   });
 
   test("is invalid when inputs are computed from each other", () => {

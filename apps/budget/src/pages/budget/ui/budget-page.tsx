@@ -32,19 +32,24 @@ import {
   SearchQuerySchema,
   VarianceText,
   budgetFlows,
+  inputsById,
+  invalidLineCount,
   jointTransferAmounts,
   peopleInScope,
   setCategoryBudget,
   setCategoryHorizon,
   setCategoryType,
   useBudgetCollections,
+  useBudgetLines,
   useCategories,
+  useInputs,
   useJointTransfers,
   useToday,
   useTransactions,
 } from "../../../entities/budget/index.ts";
 import type {
   BudgetableType,
+  Category,
   CategoryId,
   Horizon,
   ParentGroup,
@@ -135,6 +140,23 @@ function CategoryCell({ row }: { row: DataTableRow<BudgetRow> }) {
           Archived
         </Badge>
       ) : undefined}
+      {category.derivedSplit === null ? undefined : <DerivedBadges category={category} />}
+    </>
+  );
+}
+
+function DerivedBadges({ category }: { category: Category }) {
+  const invalid = invalidLineCount(category.id, useBudgetLines(), inputsById(useInputs()));
+  return (
+    <>
+      <Badge variant="info" className="ml-1.5">
+        Derived
+      </Badge>
+      {invalid === 0 ? undefined : (
+        <Badge variant="warning" className="ml-1.5">
+          {invalid} invalid {invalid === 1 ? "line" : "lines"}
+        </Badge>
+      )}
     </>
   );
 }
@@ -181,6 +203,16 @@ function HorizonCell({ row }: { row: DataTableRow<BudgetRow> }) {
 function BudgetCell({ row, person }: { row: DataTableRow<BudgetRow>; person: Person }) {
   const collections = useBudgetCollections();
   const { category } = row.original;
+  if (category.derivedSplit !== null) {
+    return (
+      <span
+        className="inline-block w-20 px-2 text-right"
+        aria-label={`${OWNER_LABELS[person]} budget for ${category.name}`}
+      >
+        {formatDkk(category.budgets[person])}
+      </span>
+    );
+  }
   return (
     <MoneyField
       size="sm"

@@ -102,6 +102,7 @@ export type { BudgetableType, Flows, JointTransfers, RawFlows } from "./model/bu
 export { transactionMatchesSearch } from "./model/search.ts";
 export {
   budgetLineAmount,
+  circularReference,
   evaluateInput,
   evaluationProblem,
   inputUsers,
