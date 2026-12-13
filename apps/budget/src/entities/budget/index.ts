@@ -23,6 +23,10 @@ export {
   TransactionSchema,
   PersonSchema,
   NO_NOTE,
+  BudgetLineNameSchema,
+  InputNameSchema,
+  MartinShareSchema,
+  UnitTextSchema,
 } from "./model/schemas.ts";
 export type {
   Account,
@@ -46,6 +50,12 @@ export type {
   TransactionId,
   TransactionNote,
   Person,
+  BudgetLine,
+  Factor,
+  Formula,
+  Input,
+  InputId,
+  MartinShare,
 } from "./model/schemas.ts";
 export {
   OWNER_LABELS,
@@ -90,6 +100,22 @@ export {
 } from "./model/budget-math.ts";
 export type { BudgetableType, Flows, JointTransfers, RawFlows } from "./model/budget-math.ts";
 export { transactionMatchesSearch } from "./model/search.ts";
+export {
+  budgetLineAmount,
+  evaluateInput,
+  evaluationProblem,
+  inputUsers,
+  inputsById,
+  inputsUsedBy,
+  invalidLineCount,
+  isInputInUse,
+  linesOf,
+  parseDecimalText,
+  parseFactorText,
+} from "./model/derivation.ts";
+export type { InputsById, LineAmount } from "./model/derivation.ts";
+export { formatUnit } from "./model/units.ts";
+export type { Quantity } from "./model/units.ts";
 export { invertRowChanges, recategorizeChanges } from "./model/row-change.ts";
 export type { RowChange } from "./model/row-change.ts";
 
@@ -99,7 +125,9 @@ export {
   seedSampleDataIfEmpty,
   useAccounts,
   useBudgetCollections,
+  useBudgetLines,
   useCategories,
+  useInputs,
   useJointTransfers,
   useTransactions,
 } from "./api/collections.ts";
@@ -123,6 +151,22 @@ export {
   setJointTransfers,
   setTransactionNote,
 } from "./api/mutations.ts";
+export {
+  addBudgetLine,
+  addInput,
+  deleteBudgetLine,
+  deleteInput,
+  inputNameProblem,
+  makeCategoryDerived,
+  makeCategoryPlain,
+  renameBudgetLine,
+  renameInput,
+  setBudgetLineFormula,
+  setDerivedSplit,
+  setInputFormula,
+  setInputValue,
+} from "./api/derivation-mutations.ts";
+export type { FormulaProblem } from "./api/derivation-mutations.ts";
 export { TodayProvider, toIsoDate, useToday } from "./api/today.ts";
 export { SAMPLE_TODAY, createSampleData } from "./api/sample-data.ts";
 export { createSheetSync, useSheetSyncStatus } from "./api/sheet-sync.ts";

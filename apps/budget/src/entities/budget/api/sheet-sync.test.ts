@@ -15,7 +15,13 @@ import type { LedgerTab } from "./ledger.ts";
 import { MONTHLY_TAB_TITLE } from "./monthly-tab.ts";
 import { createSheetSync, syncWithSheet } from "./sheet-sync.ts";
 import { createSheetConnection } from "./sheet-writes.ts";
-import { APP_TABLES, accountsTable, categoriesTable } from "./sheet-tables.ts";
+import {
+  APP_TABLES,
+  accountsTable,
+  budgetLinesTable,
+  categoriesTable,
+  inputsTable,
+} from "./sheet-tables.ts";
 
 function memoryStorage() {
   const items = new Map<string, string>();
@@ -219,6 +225,37 @@ describe("syncWithSheet", () => {
     expect(
       collections.categories.get(CategorySchema.shape.id.parse("husleje"))?.budgets.martin,
     ).toBe(5000);
+  });
+
+  test("a derived budget left stale by a hand edit to its inputs is recomputed in the sheet and the cache", async () => {
+    const { fake, collections } = setup({
+      tabs: {
+        [categoriesTable.title]: [
+          categoriesTable.headers,
+          ["car", "Car", "Transport", "variable", "1m", 100, 100, "", 0, "", "", 0.5],
+        ],
+        [inputsTable.title]: [inputsTable.headers, ["price", "Price", 3000, "kr/year", ""]],
+        [budgetLinesTable.title]: [
+          budgetLinesTable.headers,
+          [
+            "insurance",
+            "car",
+            "Insurance",
+            0,
+            JSON.stringify([
+              { operation: "multiply", term: { kind: "input", inputId: "price" } },
+            ]),
+          ],
+        ],
+      },
+    });
+
+    await syncWithSheet(collections, fake.client, []);
+
+    expect(sheetRows(fake, categoriesTable.title)[1]?.slice(5, 7)).toEqual([125, 125]);
+    expect(
+      collections.categories.get(CategorySchema.shape.id.parse("car"))?.budgets,
+    ).toEqual({ martin: 125, vibeke: 125 });
   });
 });
 

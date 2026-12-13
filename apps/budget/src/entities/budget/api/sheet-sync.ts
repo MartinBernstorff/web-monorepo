@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { SheetsApiError, SignedOutError, a1Range } from "../../../shared/api/index.ts";
 import type { AccountChoice, SpreadsheetId } from "../../../shared/api/index.ts";
 import type { SheetsClient } from "../../../shared/api/index.ts";
+import { derivedBudgetChanges, inputsById } from "../model/derivation.ts";
 import { AccountSchema } from "../model/schemas.ts";
 import type { AccountId, Owner } from "../model/schemas.ts";
 import type { BudgetCollections } from "./collections.ts";
@@ -13,12 +14,15 @@ import { MONTHLY_TAB_TITLE, categoriesFromMonthlyRows } from "./monthly-tab.ts";
 import {
   APP_TABLES,
   accountsTable,
+  budgetLinesTable,
   categoriesTable,
   hasDataRows,
+  inputsTable,
   jointTransfersTable,
   parseTableRows,
 } from "./sheet-tables.ts";
 import type { SheetTable, SkippedRow } from "./sheet-tables.ts";
+import { upsertSheetRows } from "./sheet-writes.ts";
 import type { SheetConnection } from "./sheet-writes.ts";
 
 type CachedCollection<Row, Key extends string, Draft extends object> = {
@@ -123,6 +127,32 @@ async function appendMissingAccounts(
   );
 }
 
+async function recomputeStaleDerivedBudgets(
+  collections: BudgetCollections,
+  client: SheetsClient,
+) {
+  const changes = derivedBudgetChanges({
+    categories: [...collections.categories.values()],
+    lines: [...collections.budgetLines.values()],
+    inputs: inputsById([...collections.inputs.values()]),
+  });
+  const corrected = changes.flatMap(({ key, after }) => {
+    const category = collections.categories.get(key);
+    return category === undefined ? [] : [{ ...category, ...after }];
+  });
+  if (corrected.length === 0) {
+    return;
+  }
+  await upsertSheetRows(client, categoriesTable, corrected);
+  await replaceCache(
+    collections.categories,
+    corrected,
+    (category) => category.id,
+    () => false,
+    new Set(collections.categories.keys()),
+  );
+}
+
 export async function syncWithSheet(
   collections: BudgetCollections,
   client: SheetsClient,
@@ -158,9 +188,11 @@ export async function syncWithSheet(
     categories: [...collections.categories.values()],
   });
   await appendMissingAccounts(client, ledger.accountOwners);
-  const [skippedAccounts, skippedJointTransfers] = await Promise.all([
+  const [skippedAccounts, skippedJointTransfers, skippedInputs, skippedLines] = await Promise.all([
     pullTable(client, accountsTable, collections.accounts),
     pullTable(client, jointTransfersTable, collections.jointTransfers),
+    pullTable(client, inputsTable, collections.inputs),
+    pullTable(client, budgetLinesTable, collections.budgetLines),
     replaceCache(
       collections.transactions,
       ledger.transactions,
@@ -168,10 +200,13 @@ export async function syncWithSheet(
       (a, b) => JSON.stringify(a) === JSON.stringify(b),
     ),
   ]);
+  await recomputeStaleDerivedBudgets(collections, client);
   const skippedRows: SkippedRow[] = [
     ...skippedCategories,
     ...skippedAccounts,
     ...skippedJointTransfers,
+    ...skippedInputs,
+    ...skippedLines,
     ...ledger.skippedRows,
   ];
   return { skippedRows, unknownCategories: ledger.unknownCategories };

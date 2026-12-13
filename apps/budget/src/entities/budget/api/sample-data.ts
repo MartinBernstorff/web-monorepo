@@ -1,12 +1,15 @@
+import { derivedBudgetChanges, inputsById } from "../model/derivation.ts";
 import {
   AccountSchema,
+  BudgetLineSchema,
   CategorySchema,
+  InputSchema,
   JointTransferSchema,
   OwnerSchema,
   TransactionSchema,
   PersonSchema,
 } from "../model/schemas.ts";
-import type { AccountKind, CategoryType, Horizon, Owner } from "../model/schemas.ts";
+import type { AccountKind, Category, CategoryType, Horizon, Owner } from "../model/schemas.ts";
 
 type Generator =
   | { kind: "fixed" }
@@ -299,6 +302,14 @@ const SAMPLE_CATEGORIES: readonly SampleCategory[] = [
     { martin: [300, 157, frequent(0.6)] },
   ],
   ["Overførsel", "Overførsler", "transfer", "1m", ["Overførsel"], {}],
+  [
+    "Bil",
+    "Transport",
+    "variable",
+    "3m",
+    ["Clever", "Tryg", "Motorstyrelsen", "Tesla Service"],
+    { joint: [1450, 1500, frequent(3)] },
+  ],
 ];
 
 type SampleAccount = {
@@ -378,6 +389,76 @@ const DAY_MS = 86_400_000;
 
 export const SAMPLE_TODAY = new Date(2026, 11, 7);
 
+const SAMPLE_INPUTS = [
+  { id: "car-km", name: "Car km", value: 12_000, unit: "km/year" },
+  { id: "car-consumption", name: "Car consumption", value: 0.18, unit: "kWh/km" },
+  { id: "home-charging-share", name: "Home charging share", value: 0.8, unit: "" },
+  { id: "electricity-price", name: "Electricity price", value: 2.5, unit: "kr/kWh" },
+  { id: "house-electricity", name: "House electricity", value: 1800, unit: "kWh/year" },
+].map(({ id, name, value, unit }) =>
+  InputSchema.parse({ id, name, definition: { kind: "entered", value, unit } }),
+);
+
+const times = (inputId: string) => ({
+  operation: "multiply",
+  term: { kind: "input", inputId },
+});
+const constant = (value: number, unit: string) => ({
+  operation: "multiply",
+  term: { kind: "constant", value, unit },
+});
+
+const SAMPLE_COMPUTED_INPUTS = [
+  InputSchema.parse({
+    id: "car-kwh",
+    name: "Car kWh",
+    definition: { kind: "computed", formula: [times("car-km"), times("car-consumption")] },
+  }),
+];
+
+const SAMPLE_LINES: Record<string, readonly (readonly [name: string, formula: unknown[]])[]> = {
+  Bil: [
+    ["Home charging", [times("car-kwh"), times("home-charging-share"), times("electricity-price")]],
+    ["Public charging", [times("car-kwh"), constant(0.2, ""), constant(4.5, "kr/kWh")]],
+    ["Insurance", [constant(6800, "kr/year")]],
+    ["Green tax", [constant(340, "kr/quarter")]],
+    ["Service", [constant(3000, "kr/year")]],
+  ],
+  Strøm: [
+    ["Usage", [times("house-electricity"), times("electricity-price")]],
+    ["Grid subscription", [constant(39, "kr/month")]],
+  ],
+};
+
+function sampleDerivations(plainCategories: readonly Category[]) {
+  const inputs = [...SAMPLE_INPUTS, ...SAMPLE_COMPUTED_INPUTS];
+  const budgetLines = plainCategories.flatMap((category) =>
+    (SAMPLE_LINES[category.name] ?? []).map(([name, formula], order) =>
+      BudgetLineSchema.parse({
+        id: `${category.id}-line${order}`,
+        categoryId: category.id,
+        name,
+        order,
+        formula,
+      }),
+    ),
+  );
+  const derived = plainCategories.map((category) =>
+    category.name in SAMPLE_LINES ? { ...category, derivedSplit: 0.5 } : category,
+  );
+  const changes = new Map(
+    derivedBudgetChanges({
+      categories: CategorySchema.array().parse(derived),
+      lines: budgetLines,
+      inputs: inputsById(inputs),
+    }).map((change) => [change.key, change.after]),
+  );
+  const categories = CategorySchema.array().parse(
+    derived.map((category) => ({ ...category, ...changes.get(category.id) })),
+  );
+  return { categories, inputs, budgetLines };
+}
+
 function seededRandom(initialSeed: number) {
   let seed = initialSeed;
   return () => {
@@ -400,7 +481,7 @@ export function createSampleData(today: Date = SAMPLE_TODAY) {
   const jitter = (value: number, spread: number) => value * (1 - spread + random() * spread * 2);
   const start = new Date(today.getTime() - 730 * DAY_MS);
 
-  const categories = SAMPLE_CATEGORIES.map(([name, parent, type, horizon, , buckets], index) =>
+  const plainCategories = SAMPLE_CATEGORIES.map(([name, parent, type, horizon, , buckets], index) =>
     CategorySchema.parse({
       id: `c${index}`,
       name,
@@ -414,6 +495,7 @@ export function createSampleData(today: Date = SAMPLE_TODAY) {
       sheetOrder: index,
     }),
   );
+  const { categories, inputs, budgetLines } = sampleDerivations(plainCategories);
 
   const rawTransactions: {
     date: Date;
@@ -547,6 +629,8 @@ export function createSampleData(today: Date = SAMPLE_TODAY) {
 
   return {
     categories,
+    inputs,
+    budgetLines,
     accounts: SAMPLE_ACCOUNTS.map(({ savingsFrom, paydownCategory, ...account }) =>
       AccountSchema.parse({
         ...account,

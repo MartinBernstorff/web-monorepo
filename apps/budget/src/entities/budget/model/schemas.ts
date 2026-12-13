@@ -49,6 +49,9 @@ export const BudgetsByPersonSchema = z.object({
 export const SheetOrderSchema = z.number().int().nonnegative().brand<"SheetOrder">();
 export type SheetOrder = z.infer<typeof SheetOrderSchema>;
 
+export const MartinShareSchema = z.number().min(0).max(1).brand<"MartinShare">();
+export type MartinShare = z.infer<typeof MartinShareSchema>;
+
 export const CategorySchema = z.object({
   id: CategoryIdSchema,
   name: CategoryNameSchema,
@@ -59,6 +62,7 @@ export const CategorySchema = z.object({
   sheetOrder: SheetOrderSchema,
   archived: z.boolean().default(false),
   lastReviewed: IsoDateSchema.optional(),
+  derivedSplit: MartinShareSchema.nullable().default(null),
 });
 export type Category = z.infer<typeof CategorySchema>;
 
@@ -123,3 +127,58 @@ export const JointTransferSchema = z.object({
   monthlyAmount: DkkSchema,
 });
 export type JointTransfer = z.infer<typeof JointTransferSchema>;
+
+export const InputIdSchema = z.string().min(1).brand<"InputId">();
+export type InputId = z.infer<typeof InputIdSchema>;
+
+export const InputNameSchema = z.string().trim().min(1).brand<"InputName">();
+export type InputName = z.infer<typeof InputNameSchema>;
+
+export const MagnitudeSchema = z.number().finite().brand<"Magnitude">();
+export type Magnitude = z.infer<typeof MagnitudeSchema>;
+
+export const UnitTextSchema = z.string().trim().brand<"UnitText">();
+export type UnitText = z.infer<typeof UnitTextSchema>;
+
+export const FactorOperationSchema = z.enum(["multiply", "divide"]);
+export type FactorOperation = z.infer<typeof FactorOperationSchema>;
+
+export const FactorTermSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("input"), inputId: InputIdSchema }),
+  z.object({ kind: z.literal("constant"), value: MagnitudeSchema, unit: UnitTextSchema }),
+]);
+export type FactorTerm = z.infer<typeof FactorTermSchema>;
+
+export const FactorSchema = z.object({ operation: FactorOperationSchema, term: FactorTermSchema });
+export type Factor = z.infer<typeof FactorSchema>;
+
+export const FormulaSchema = z.array(FactorSchema);
+export type Formula = z.infer<typeof FormulaSchema>;
+
+export const InputDefinitionSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("entered"), value: MagnitudeSchema, unit: UnitTextSchema }),
+  z.object({ kind: z.literal("computed"), formula: FormulaSchema }),
+]);
+export type InputDefinition = z.infer<typeof InputDefinitionSchema>;
+
+export const InputSchema = z.object({
+  id: InputIdSchema,
+  name: InputNameSchema,
+  definition: InputDefinitionSchema,
+});
+export type Input = z.infer<typeof InputSchema>;
+
+export const BudgetLineIdSchema = z.string().min(1).brand<"BudgetLineId">();
+export type BudgetLineId = z.infer<typeof BudgetLineIdSchema>;
+
+export const BudgetLineNameSchema = z.string().trim().min(1).brand<"BudgetLineName">();
+export type BudgetLineName = z.infer<typeof BudgetLineNameSchema>;
+
+export const BudgetLineSchema = z.object({
+  id: BudgetLineIdSchema,
+  categoryId: CategoryIdSchema,
+  name: BudgetLineNameSchema,
+  order: SheetOrderSchema,
+  formula: FormulaSchema,
+});
+export type BudgetLine = z.infer<typeof BudgetLineSchema>;

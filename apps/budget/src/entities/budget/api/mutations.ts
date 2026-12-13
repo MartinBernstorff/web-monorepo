@@ -22,6 +22,7 @@ import type {
   TransactionNote,
 } from "../model/schemas.ts";
 import type { BudgetCollections } from "./collections.ts";
+import { deleteCategoriesWithLines } from "./derivation-mutations.ts";
 
 type UpdatableCollection<Key extends string, Draft extends object> = {
   update: (keys: Key[], callback: (drafts: Draft[]) => void) => unknown;
@@ -345,14 +346,10 @@ export function deleteCategory({
   collections: BudgetCollections;
   category: Category;
 }) {
-  runUndoable({
+  deleteCategoriesWithLines({
+    collections,
+    categories: [category],
     message: `Deleted ${category.name}`,
-    apply: () => {
-      collections.categories.delete(category.id);
-    },
-    revert: () => {
-      collections.categories.insert(category);
-    },
   });
 }
 
@@ -412,13 +409,5 @@ export function deleteGroup({
   const categories = [...collections.categories.values()].filter(
     (category) => category.parent === group,
   );
-  runUndoable({
-    message: `Deleted ${group}`,
-    apply: () => {
-      collections.categories.delete(categories.map((category) => category.id));
-    },
-    revert: () => {
-      collections.categories.insert(categories);
-    },
-  });
+  deleteCategoriesWithLines({ collections, categories, message: `Deleted ${group}` });
 }

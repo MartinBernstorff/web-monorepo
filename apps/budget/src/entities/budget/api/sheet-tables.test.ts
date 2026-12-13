@@ -5,7 +5,9 @@ import { createSampleData } from "./sample-data.ts";
 import { categoriesFromMonthlyRows, parseKroner } from "./monthly-tab.ts";
 import {
   accountsTable,
+  budgetLinesTable,
   categoriesTable,
+  inputsTable,
   jointTransfersTable,
   parseTableRows,
 } from "./sheet-tables.ts";
@@ -140,6 +142,26 @@ describe("app tables", () => {
       rows: sample.jointTransfers,
       skipped: [],
     });
+    expect(roundTrip(inputsTable, sample.inputs)).toMatchObject({
+      rows: sample.inputs,
+      skipped: [],
+    });
+    expect(roundTrip(budgetLinesTable, sample.budgetLines)).toMatchObject({
+      rows: sample.budgetLines,
+      skipped: [],
+    });
+  });
+
+  test("a formula cell that isn't a formula skips its row", () => {
+    const result = parseTableRows(budgetLinesTable, [
+      budgetLinesTable.headers,
+      ["l1", "car", "Insurance", "0", "6800 kr/year"],
+    ]);
+
+    expect(result.rows).toEqual([]);
+    expect(result.skipped).toMatchObject([
+      { row: 2, reason: "unreadable", cells: [{ column: "formula", value: "6800 kr/year" }] },
+    ]);
   });
 
   test("a legacy joint budget is split between Martin and Vibeke, and written back blank", () => {
