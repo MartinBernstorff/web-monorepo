@@ -86,6 +86,28 @@ test("changing a shared input re-derives every category using it, and undo resto
   expect({ car: totalOf(car.id), electricity: totalOf(electricity.id) }).toEqual(before);
 });
 
+test("undo restores only the budgets, keeping a category edit made since", async () => {
+  const { collections, categoryNamed, inputNamed, lastUndo } = await setup();
+  const car = categoryNamed("Bil");
+  setInputValue({
+    collections,
+    input: inputNamed("Electricity price"),
+    value: MagnitudeSchema.parse(5),
+    unit: UnitTextSchema.parse("kr/kWh"),
+  });
+  const undoPriceChange = lastUndo();
+  collections.categories.update(car.id, (draft) => {
+    draft.archived = true;
+  });
+
+  undoPriceChange?.revert();
+
+  expect(collections.categories.get(car.id)).toMatchObject({
+    archived: true,
+    budgets: car.budgets,
+  });
+});
+
 test("make derived keeps the budget and split; make plain keeps the derived budgets and drops the lines", async () => {
   const { collections, categoryNamed } = await setup();
   const groceries = categoryNamed("Dagligvarer");

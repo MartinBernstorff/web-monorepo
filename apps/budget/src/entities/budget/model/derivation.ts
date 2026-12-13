@@ -177,7 +177,8 @@ export function derivedBudgetChanges({
 
 export function splitFromBudgets(budgets: Category["budgets"]) {
   const total = budgets.martin + budgets.vibeke;
-  return MartinShareSchema.parse(total === 0 ? 0.5 : budgets.martin / total);
+  const share = total === 0 ? 0.5 : budgets.martin / total;
+  return MartinShareSchema.parse(Math.min(1, Math.max(0, share)));
 }
 
 export function inputDependsOn(inputId: InputId, target: InputId, inputs: InputsById): boolean {
@@ -278,6 +279,13 @@ export function parseFactorText(
   inputs: readonly Input[],
 ): { kind: "factor"; factor: Factor } | { kind: "problem"; problem: string } {
   const trimmed = text.trim();
+  const input = inputs.find((candidate) => candidate.name.toLowerCase() === trimmed.toLowerCase());
+  if (input !== undefined) {
+    return {
+      kind: "factor",
+      factor: { operation: "multiply", term: { kind: "input", inputId: input.id } },
+    };
+  }
   const constant = CONSTANT_TEXT.exec(trimmed);
   const value = constant === null ? undefined : parseDecimalText(constant[1] ?? "");
   if (constant !== null && value !== undefined) {
@@ -289,15 +297,8 @@ export function parseFactorText(
       },
     };
   }
-  const input = inputs.find((candidate) => candidate.name.toLowerCase() === trimmed.toLowerCase());
-  if (input === undefined) {
-    return {
-      kind: "problem",
-      problem: trimmed === "" ? "Type an input's name or a number." : `No input named ${trimmed}.`,
-    };
-  }
   return {
-    kind: "factor",
-    factor: { operation: "multiply", term: { kind: "input", inputId: input.id } },
+    kind: "problem",
+    problem: trimmed === "" ? "Type an input's name or a number." : `No input named ${trimmed}.`,
   };
 }

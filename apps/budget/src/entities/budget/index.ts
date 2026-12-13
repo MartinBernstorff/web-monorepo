@@ -109,12 +109,11 @@ export {
   inputsById,
   inputsUsedBy,
   invalidLineCount,
-  isInputInUse,
   linesOf,
   parseDecimalText,
   parseFactorText,
 } from "./model/derivation.ts";
-export type { InputsById, LineAmount } from "./model/derivation.ts";
+export type { InputsById } from "./model/derivation.ts";
 export { formatUnit } from "./model/units.ts";
 export type { Quantity } from "./model/units.ts";
 export { invertRowChanges, recategorizeChanges } from "./model/row-change.ts";
@@ -167,7 +166,6 @@ export {
   setInputFormula,
   setInputValue,
 } from "./api/derivation-mutations.ts";
-export type { FormulaProblem } from "./api/derivation-mutations.ts";
 export { TodayProvider, toIsoDate, useToday } from "./api/today.ts";
 export { SAMPLE_TODAY, createSampleData } from "./api/sample-data.ts";
 export { createSheetSync, useSheetSyncStatus } from "./api/sheet-sync.ts";

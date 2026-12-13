@@ -16,10 +16,12 @@ export function FormulaWorking({
   formula,
   inputs,
   result,
+  monthly,
 }: {
   formula: Formula;
   inputs: readonly Input[];
   result: Quantity | undefined;
+  monthly?: number | undefined;
 }) {
   const byId = inputsById(inputs);
   const factors = formula.map(({ operation, term }, index) => {
@@ -40,6 +42,7 @@ export function FormulaWorking({
           <span className="font-medium text-foreground">{formatQuantity(result)}</span>
         </>
       )}
+      {monthly === undefined ? undefined : ` ≈ ${formatMagnitude(monthly)} kr/month`}
     </p>
   );
 }

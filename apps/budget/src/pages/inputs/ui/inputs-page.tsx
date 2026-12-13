@@ -1,4 +1,4 @@
-import { Button, HotkeyButton } from "@web-monorepo/ui-lib";
+import { Button, HotkeyButton, showActionToast } from "@web-monorepo/ui-lib";
 
 import {
   InputNameSchema,
@@ -126,10 +126,13 @@ function InputRow({
           aria-label={`Name of ${input.name}`}
           value={input.name}
           onCommit={(text) => {
+            const problem = inputNameProblem(inputs, text, input);
             const name = InputNameSchema.safeParse(text).data;
-            if (name !== undefined && inputNameProblem(inputs, name, input) === undefined) {
-              renameInput({ collections, input, name });
+            if (problem !== undefined || name === undefined) {
+              showActionToast({ title: problem ?? "Enter a name." });
+              return;
             }
+            renameInput({ collections, input, name });
           }}
         />
         <span className="px-2 text-xs text-muted-foreground">{definition.kind}</span>
@@ -144,9 +147,11 @@ function InputRow({
               value={formatMagnitude(definition.value)}
               onCommit={(text) => {
                 const value = parseDecimalText(text);
-                if (value !== undefined) {
-                  setInputValue({ collections, input, value, unit: definition.unit });
+                if (value === undefined) {
+                  showActionToast({ title: `${text} isn't a number.` });
+                  return;
                 }
+                setInputValue({ collections, input, value, unit: definition.unit });
               }}
             />
             <CommitField

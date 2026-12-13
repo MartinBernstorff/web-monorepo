@@ -104,6 +104,7 @@ const COLUMN_LAYOUT: Partial<Record<string, ColumnLayout>> = {
 };
 
 const OpenCategoryContext = createContext<(categoryId: CategoryId) => void>(() => {});
+const InvalidLineCountsContext = createContext<ReadonlyMap<CategoryId, number>>(new Map());
 
 function focusNextBudgetField(event: KeyboardEvent<HTMLInputElement>) {
   if (event.key !== "Enter") {
@@ -146,7 +147,7 @@ function CategoryCell({ row }: { row: DataTableRow<BudgetRow> }) {
 }
 
 function DerivedBadges({ category }: { category: Category }) {
-  const invalid = invalidLineCount(category.id, useBudgetLines(), inputsById(useInputs()));
+  const invalid = use(InvalidLineCountsContext).get(category.id) ?? 0;
   return (
     <>
       <Badge variant="info" className="ml-1.5">
@@ -342,6 +343,13 @@ export function BudgetPage({
   onDetailChartViewChange: ChartViewChange;
 }) {
   const categories = useCategories();
+  const budgetLines = useBudgetLines();
+  const inputs = inputsById(useInputs());
+  const invalidLineCounts = new Map(
+    categories
+      .filter((category) => category.derivedSplit !== null)
+      .map((category) => [category.id, invalidLineCount(category.id, budgetLines, inputs)]),
+  );
   const transactions = useTransactions();
   const today = useToday();
   const [search, setSearch] = useSearchText(view.q);
@@ -541,15 +549,17 @@ export function BudgetPage({
           </div>
         </DataTableToolbar>
         <OpenCategoryContext value={onDetailCategoryChange}>
-          <DataTable
-            table={table}
-            columnLayout={COLUMN_LAYOUT}
-            filters={filters}
-            fixedLayout={false}
-            emptyText="No categories."
-            noMatchText="No categories match the filters."
-            isDimmed={(row) => row.category.archived}
-          />
+          <InvalidLineCountsContext value={invalidLineCounts}>
+            <DataTable
+              table={table}
+              columnLayout={COLUMN_LAYOUT}
+              filters={filters}
+              fixedLayout={false}
+              emptyText="No categories."
+              noMatchText="No categories match the filters."
+              isDimmed={(row) => row.category.archived}
+            />
+          </InvalidLineCountsContext>
         </OpenCategoryContext>
         <p className="text-xs text-muted-foreground">
           {visibleRows.length === rows.length

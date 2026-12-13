@@ -1,4 +1,4 @@
-import { Button, HotkeyButton, formatDkk } from "@web-monorepo/ui-lib";
+import { Button, HotkeyButton, formatDkk, showActionToast } from "@web-monorepo/ui-lib";
 
 import {
   BudgetLineNameSchema,
@@ -7,8 +7,10 @@ import {
   addBudgetLine,
   budgetLineAmount,
   deleteBudgetLine,
+  evaluateInput,
   inputUsers,
   inputsById,
+  invalidLineCount,
   inputsUsedBy,
   linesOf,
   parseDecimalText,
@@ -33,9 +35,15 @@ import {
   FormulaEditor,
   FormulaWorking,
   formatMagnitude,
+  formatQuantity,
 } from "../../../features/formula-editor/index.ts";
 
 const ADD_LINE_HOTKEY = "N";
+
+function computedValue(input: Input, byId: InputsById) {
+  const evaluation = evaluateInput(input, byId);
+  return evaluation.kind === "ok" ? formatQuantity(evaluation.quantity) : "?";
+}
 
 function formulaNames(formula: Formula, byId: InputsById) {
   return formula
@@ -56,9 +64,7 @@ export function DerivedBudgetSection({ category }: { category: Category }) {
   const allLines = useBudgetLines();
   const byId = inputsById(inputs);
   const lines = linesOf(category.id, allLines);
-  const invalidCount = lines.filter(
-    (line) => budgetLineAmount(line.formula, byId).kind === "invalid",
-  ).length;
+  const invalidCount = invalidLineCount(category.id, allLines, byId);
   const martinPercent = Math.round((category.derivedSplit ?? 0.5) * 100);
 
   return (
@@ -82,9 +88,11 @@ export function DerivedBudgetSection({ category }: { category: Category }) {
               const split = MartinShareSchema.safeParse(
                 percent === undefined ? undefined : percent / 100,
               ).data;
-              if (split !== undefined) {
-                setDerivedSplit({ collections, category, split });
+              if (split === undefined) {
+                showActionToast({ title: "Enter a share from 0 to 100 %." });
+                return;
               }
+              setDerivedSplit({ collections, category, split });
             }}
           />
           % · Vibeke pays {100 - martinPercent} %
@@ -169,7 +177,12 @@ function BudgetLineItem({
         }}
       />
       {line.formula.length === 0 ? undefined : (
-        <FormulaWorking formula={line.formula} inputs={inputs} result={amount.quantity} />
+        <FormulaWorking
+          formula={line.formula}
+          inputs={inputs}
+          result={amount.quantity}
+          monthly={amount.kind === "valid" ? amount.monthly : undefined}
+        />
       )}
       {amount.kind === "invalid" ? (
         <p className="text-xs text-warning-foreground">{amount.problem} Counts as 0.</p>
@@ -217,12 +230,9 @@ function UsedInputs({
       <tbody>
         {used.map((input) => {
           const { definition } = input;
+          const { categoryIds } = inputUsers({ inputId: input.id, inputs: byId, lines: allLines });
           const others = categories.filter(
-            (other) =>
-              other.id !== category.id &&
-              inputUsers({ inputId: input.id, inputs: byId, lines: allLines }).categoryIds.has(
-                other.id,
-              ),
+            (other) => other.id !== category.id && categoryIds.has(other.id),
           );
           return (
             <tr key={input.id} className="border-b border-border/50">
@@ -237,9 +247,11 @@ function UsedInputs({
                       value={formatMagnitude(definition.value)}
                       onCommit={(text) => {
                         const value = parseDecimalText(text);
-                        if (value !== undefined) {
-                          setInputValue({ collections, input, value, unit: definition.unit });
+                        if (value === undefined) {
+                          showActionToast({ title: `${text} isn't a number.` });
+                          return;
                         }
+                        setInputValue({ collections, input, value, unit: definition.unit });
                       }}
                     />
                   </td>
@@ -262,7 +274,7 @@ function UsedInputs({
                 </>
               ) : (
                 <td className="px-1 py-1.5 text-xs text-muted-foreground" colSpan={2}>
-                  = {formulaNames(definition.formula, byId)}
+                  {computedValue(input, byId)} = {formulaNames(definition.formula, byId)}
                 </td>
               )}
               <td className="px-1 py-1.5 text-xs text-muted-foreground">

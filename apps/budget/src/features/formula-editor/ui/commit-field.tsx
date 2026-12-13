@@ -1,6 +1,6 @@
 import { Input } from "@web-monorepo/ui-lib";
 import type { InputProps } from "@web-monorepo/ui-lib";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 export function CommitField({
   value,
@@ -11,10 +11,12 @@ export function CommitField({
   onCommit: (value: string) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const discardOnBlur = useRef(false);
   const commit = () => {
-    if (draft !== null && draft !== value) {
+    if (!discardOnBlur.current && draft !== null && draft !== value) {
       onCommit(draft);
     }
+    discardOnBlur.current = false;
     setDraft(null);
   };
   return (
@@ -33,7 +35,7 @@ export function CommitField({
         }
         if (event.key === "Escape") {
           event.stopPropagation();
-          setDraft(null);
+          discardOnBlur.current = true;
           event.currentTarget.blur();
         }
       }}

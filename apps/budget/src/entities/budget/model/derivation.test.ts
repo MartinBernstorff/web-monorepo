@@ -8,12 +8,15 @@ import {
   inputsById,
   parseDecimalText,
   parseFactorText,
+  splitFromBudgets,
 } from "./derivation.ts";
 import {
   BudgetLineSchema,
+  BudgetsByPersonSchema,
   CategorySchema,
   FormulaSchema,
   InputIdSchema,
+  InputNameSchema,
   InputSchema,
   MartinShareSchema,
 } from "./schemas.ts";
@@ -143,6 +146,14 @@ test("inputUsers finds categories that use an input through computed inputs", ()
 });
 
 test.each([
+  [{ martin: 300, vibeke: 100 }, 0.75],
+  [{ martin: 0, vibeke: 0 }, 0.5],
+  [{ martin: 100, vibeke: -50 }, 1],
+])("splitFromBudgets(%j) is %d", (budgets, share) => {
+  expect(splitFromBudgets(BudgetsByPersonSchema.parse(budgets))).toBe(share);
+});
+
+test.each([
   ["0,18", 0.18],
   ["0.18", 0.18],
   ["15.000", 15000],
@@ -161,6 +172,16 @@ test.each([
   expect(parseFactorText(text, CAR_INPUTS)).toEqual({
     kind: "factor",
     factor: { operation: "multiply", term },
+  });
+});
+
+test("parseFactorText prefers an input whose name starts with a number", () => {
+  const secondCar = entered("second-car", 5000, "km/year");
+  expect(
+    parseFactorText("2nd car km", [{ ...secondCar, name: InputNameSchema.parse("2nd car km") }]),
+  ).toEqual({
+    kind: "factor",
+    factor: { operation: "multiply", term: { kind: "input", inputId: "second-car" } },
   });
 });
 

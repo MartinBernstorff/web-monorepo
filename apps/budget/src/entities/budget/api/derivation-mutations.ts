@@ -51,13 +51,20 @@ function applyRowEdits<Row extends object, Key extends string, Draft extends obj
     } else if (before === undefined) {
       collection.insert([after]);
     } else {
+      const changed = changedFields(before, after);
       collection.update([getKey(after)], ([draft]) => {
-        if (draft !== undefined) {
-          Object.assign(draft, after);
+        for (const [field, value] of changed) {
+          Reflect.set(draft ?? {}, field, value);
         }
       });
     }
   }
+}
+
+function changedFields(before: object, after: object) {
+  return Object.entries(after).filter(
+    ([field, value]) => JSON.stringify(value) !== JSON.stringify(Reflect.get(before, field)),
+  );
 }
 
 const reversed = <Row>(edits: readonly RowEdit<Row>[]) =>
@@ -372,6 +379,7 @@ export function makeCategoryDerived({
     return;
   }
   const total = category.budgets.martin + category.budgets.vibeke;
+  const leftoverLines = linesOf(category.id, [...collections.budgetLines.values()]);
   runUndoableDerivationEdit({
     collections,
     message: `${category.name} is now derived`,
@@ -382,6 +390,7 @@ export function makeCategoryDerived({
       },
     ],
     lines: [
+      ...leftoverLines.map((line) => ({ before: line })),
       {
         after: {
           id: BudgetLineIdSchema.parse(crypto.randomUUID()),

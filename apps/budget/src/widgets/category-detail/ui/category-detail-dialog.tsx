@@ -308,7 +308,8 @@ function CategoryDetail({
             />
           ) : (
             <DialogDescription>
-              {category.parent} · {SCOPE_LABELS[scope]} · Last reviewed{" "}
+              {category.parent} · {SCOPE_LABELS[scope]}
+              {isDerived ? " · Derived budget" : ""} · Last reviewed{" "}
               {category.lastReviewed === undefined ? "never" : formatIsoDate(category.lastReviewed)}
             </DialogDescription>
           )}
