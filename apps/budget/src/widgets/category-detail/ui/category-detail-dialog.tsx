@@ -92,7 +92,6 @@ const USE_AVERAGE_HOTKEYS = {
   vibeke: "2",
 } as const satisfies Record<Person, HotkeyChord>;
 const MIN_HISTORY_MONTHS = 24;
-const MAX_EARLIER_ROWS = 40;
 const columns = transactionColumns<TransactionRow>();
 
 function keepDialogOpenOnEscape(event: KeyboardEvent<HTMLInputElement>) {
@@ -252,9 +251,7 @@ function CategoryDetail({
   );
   const hasFilters = range !== undefined || isAccountFiltered;
   const inHorizon = inScope.filter((transaction) => transaction.date > horizonFrom);
-  const earlier = inScope
-    .filter((transaction) => transaction.date <= horizonFrom)
-    .slice(0, MAX_EARLIER_ROWS);
+  const earlier = inScope.filter((transaction) => transaction.date <= horizonFrom);
   const visibleRows =
     range === undefined
       ? [...inHorizon, ...earlier]
