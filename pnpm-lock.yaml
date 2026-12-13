@@ -196,9 +196,6 @@ importers:
       '@tanstack/react-table':
         specifier: ^9.3.1
         version: 9.3.1(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@tanstack/react-virtual':
-        specifier: ^3.14.32
-        version: 3.14.32(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@web-monorepo/ui-lib':
         specifier: workspace:*
         version: link:../../packages/ui-lib
@@ -403,6 +400,12 @@ importers:
       '@tanstack/react-hotkeys':
         specifier: ^0.33.0
         version: 0.33.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-table':
+        specifier: ^9.3.1
+        version: 9.3.1(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-virtual':
+        specifier: ^3.14.32
+        version: 3.14.32(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       chrono-node:
         specifier: 2.10.3
         version: 2.10.3

@@ -1,6 +1,6 @@
-import { showActionToast } from "@web-monorepo/ui-lib";
+import { showActionToast } from "#ui/components/action-toast.tsx";
 
-export const UNDO_HOTKEY = "Z";
+const UNDO_HOTKEY = "Z";
 
 export type UndoableChange = {
   message: string;

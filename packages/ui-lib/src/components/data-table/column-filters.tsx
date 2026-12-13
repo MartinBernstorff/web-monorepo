@@ -1,14 +1,9 @@
 import { useHotkey } from "@tanstack/react-hotkeys";
 import type { HotkeyChord } from "@tanstack/react-hotkeys";
-import {
-  Button,
-  Checkbox,
-  Popover,
-  PopoverPopup,
-  PopoverTitle,
-  PopoverTrigger,
-  cn,
-} from "@web-monorepo/ui-lib";
+import { Button } from "#ui/components/ui/button.tsx";
+import { Checkbox } from "#ui/components/ui/checkbox.tsx";
+import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "#ui/components/ui/popover.tsx";
+import { cn } from "#ui/lib/utils.ts";
 import { ListFilter } from "lucide-react";
 import { useRef } from "react";
 import type { ReactNode, RefObject } from "react";

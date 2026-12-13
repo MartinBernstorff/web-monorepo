@@ -1,13 +1,22 @@
 import { functionalUpdate, useTable } from "@tanstack/react-table";
 import {
   Badge,
+  DataTable,
+  DataTableToolbar,
   HotkeyButton,
   MoneyField,
+  OptionsFilter,
   SelectCombobox,
   cn,
+  compareText,
+  dataTableColumnHelper,
+  dataTableFeatures,
   formatDkk,
   formatDkkSigned,
+  summarizeNames,
+  useSearchText,
 } from "@web-monorepo/ui-lib";
+import type { ColumnFilter, ColumnLayout, DataTableRow, FilterOption } from "@web-monorepo/ui-lib";
 import type { KeyboardEvent } from "react";
 import { createContext, use, useState } from "react";
 
@@ -47,22 +56,6 @@ import type {
   TransactionView,
   TransactionViewChange,
 } from "../../../features/transaction-table/index.ts";
-import {
-  DataTable,
-  DataTableToolbar,
-  OptionsFilter,
-  compareText,
-  dataTableColumnHelper,
-  dataTableFeatures,
-  summarizeNames,
-  useSearchText,
-} from "../../../shared/ui/data-table/index.ts";
-import type {
-  ColumnFilter,
-  ColumnLayout,
-  DataTableRow,
-  FilterOption,
-} from "../../../shared/ui/data-table/index.ts";
 import { CategoryDetailDialog } from "../../../widgets/category-detail/index.ts";
 import type { ChartView, ChartViewChange } from "../../../widgets/category-detail/index.ts";
 import { budgetRowMatchesSearch, buildBudgetRows } from "../model/budget-rows.ts";

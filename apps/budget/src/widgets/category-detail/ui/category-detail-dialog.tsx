@@ -3,17 +3,19 @@ import type { HotkeyChord } from "@tanstack/react-hotkeys";
 import {
   ACTION_TOAST_HOTKEY_SCOPE,
   Button,
+  DestructiveActionButton,
   Dialog,
   DialogDescription,
   DialogPopup,
   DialogTitle,
-  DestructiveActionButton,
   HotkeyButton,
+  InlineTextForm,
   Kbd,
   MoneyField,
   SelectCombobox,
   cn,
   formatDkk,
+  formatIsoDate,
   useIsMobile,
 } from "@web-monorepo/ui-lib";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
@@ -71,13 +73,11 @@ import type {
   TransactionViewChange,
   TransactionRow,
 } from "../../../features/transaction-table/index.ts";
-import { formatIsoDate } from "../../../shared/lib/date.ts";
 import type { ChartView, ChartViewChange } from "../model/chart-view.ts";
 import { averageInRange, isInRange, monthlyHistory, roundBudget } from "../model/history.ts";
 import type { MonthRange } from "../model/history.ts";
 import { accountSeries } from "./account-series.ts";
 import { HistoryChart, monthLabel } from "./history-chart.tsx";
-import { InlineTextForm } from "../../../shared/ui/inline-text-form.tsx";
 
 const CLEAR_FILTERS_HOTKEY = "X";
 const NEXT_CATEGORY_HOTKEY = "J";

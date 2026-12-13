@@ -1,4 +1,5 @@
-import { HotkeyButton, Input } from "@web-monorepo/ui-lib";
+import { HotkeyButton } from "#ui/components/hotkey-button.tsx";
+import { Input } from "#ui/components/ui/input.tsx";
 import { useId, useState } from "react";
 
 const SUBMIT_HOTKEY = "Mod+Enter";

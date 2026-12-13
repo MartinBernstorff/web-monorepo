@@ -1,6 +1,3 @@
-export { Greeting, PersonNameSchema } from "./greeting.tsx";
-export type { PersonName } from "./greeting.tsx";
-
 export { HotkeyButton } from "./components/hotkey-button.tsx";
 export type { HotkeyButtonProps } from "./components/hotkey-button.tsx";
 export { SidebarMenuHotkeyButton } from "./components/sidebar-menu-hotkey-button.tsx";
@@ -75,6 +72,32 @@ export { Status, StatusIndicator, StatusLabel } from "./components/kibo-ui/statu
 export { cn } from "./lib/utils.ts";
 export { formatDkk, formatDkkInput, formatDkkSigned, parseDkkInput } from "./lib/money.ts";
 export { parseDateText } from "./lib/date-text.ts";
+export { IsoDateSchema, formatIsoDate } from "./lib/iso-date.ts";
+export type { IsoDate } from "./lib/iso-date.ts";
+export { runUndoable } from "./lib/undo.ts";
+export type { UndoableChange } from "./lib/undo.ts";
+export { InlineTextForm } from "./components/inline-text-form.tsx";
+export {
+  DataTable,
+  dataTableColumnHelper,
+  dataTableFeatures,
+} from "./components/data-table/data-table.tsx";
+export type {
+  ColumnFilter,
+  ColumnLayout,
+  DataTableColumn,
+  DataTableInstance,
+  DataTableRow,
+} from "./components/data-table/data-table.tsx";
+export { FilterClearButton, OptionsFilter } from "./components/data-table/column-filters.tsx";
+export type { FilterOption } from "./components/data-table/column-filters.tsx";
+export {
+  DataTableToolbar,
+  compareText,
+  summarizeNames,
+  useSearchText,
+} from "./components/data-table/toolbar.tsx";
+export type { ActiveFilter } from "./components/data-table/toolbar.tsx";
 export { Checkbox } from "./components/ui/checkbox.tsx";
 export {
   Popover,

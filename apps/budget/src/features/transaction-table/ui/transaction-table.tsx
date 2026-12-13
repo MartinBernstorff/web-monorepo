@@ -1,7 +1,29 @@
 import { useFormatForDisplay, useHotkey } from "@tanstack/react-hotkeys";
 import type { HotkeyChord } from "@tanstack/react-hotkeys";
 import { functionalUpdate, useTable } from "@tanstack/react-table";
-import { Kbd, cn, formatDkk, useIsMobile, Input } from "@web-monorepo/ui-lib";
+import {
+  DataTable,
+  DataTableToolbar,
+  Input,
+  Kbd,
+  OptionsFilter,
+  cn,
+  compareText,
+  dataTableColumnHelper,
+  dataTableFeatures,
+  formatDkk,
+  formatIsoDate,
+  summarizeNames,
+  useIsMobile,
+  useSearchText,
+} from "@web-monorepo/ui-lib";
+import type {
+  ColumnFilter,
+  ColumnLayout,
+  DataTableColumn,
+  DataTableRow,
+  FilterOption,
+} from "@web-monorepo/ui-lib";
 import { createContext, use, useRef } from "react";
 
 import {
@@ -18,24 +40,6 @@ import {
   useToday,
 } from "../../../entities/budget/index.ts";
 import type { Account, AccountId, Category, Transaction } from "../../../entities/budget/index.ts";
-import { formatIsoDate } from "../../../shared/lib/date.ts";
-import {
-  DataTable,
-  DataTableToolbar,
-  OptionsFilter,
-  compareText,
-  dataTableColumnHelper,
-  dataTableFeatures,
-  summarizeNames,
-  useSearchText,
-} from "../../../shared/ui/data-table/index.ts";
-import type {
-  ColumnFilter,
-  ColumnLayout,
-  DataTableColumn,
-  DataTableRow,
-  FilterOption,
-} from "../../../shared/ui/data-table/index.ts";
 import {
   AmountFilterSchema,
   CategoryFilterValueSchema,

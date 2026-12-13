@@ -4,6 +4,8 @@ import { InternationalizationProvider } from "@astryxdesign/core/i18n";
 import type { ReactElement, Ref } from "react";
 
 import { parseDateText } from "#ui/lib/date-text.ts";
+import { IsoDateSchema } from "#ui/lib/iso-date.ts";
+import type { IsoDate } from "#ui/lib/iso-date.ts";
 
 function isIsoDateString(value: string): value is ISODateString {
   return /^\d{4}-\d{2}-\d{2}$/u.test(value);
@@ -18,9 +20,9 @@ function removeCalendarButtonFromTabOrder(wrapper: HTMLDivElement | null) {
 
 export type DateFieldProps = {
   label: string;
-  value: string | undefined;
-  onValueChange: (value: string | undefined) => void;
-  today: string;
+  value: IsoDate | undefined;
+  onValueChange: (value: IsoDate | undefined) => void;
+  today: IsoDate;
   size?: "sm" | "md" | "lg";
   ref?: Ref<HTMLInputElement> | undefined;
 };
@@ -40,7 +42,10 @@ export function DateField({
           ref={ref ?? null}
           label={label}
           value={value !== undefined && isIsoDateString(value) ? value : undefined}
-          onChange={onValueChange}
+          onChange={(next) => {
+            const parsed = IsoDateSchema.safeParse(next);
+            onValueChange(parsed.success ? parsed.data : undefined);
+          }}
           onEntryErrorChange={(error) => {
             if (error?.kind !== "unreadable" && error?.kind !== "incomplete") {
               return;

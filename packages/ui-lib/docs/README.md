@@ -14,7 +14,9 @@ Tailwind v4 is configured in CSS. `src/styles.css` is the shared config: theme t
 
 - `src/components/ui/`: [coss ui](https://coss.com/ui/docs) components (Base UI, shadcn registry). The theme tokens in `src/styles.css` come from coss too. Add new primitives from coss, not plain shadcn, so the look stays consistent.
 - `src/components/kibo-ui/`: kibo-ui components (built on the shadcn ones).
-- `src/components/*.tsx`: our components that enforce the UI conventions in `AGENTS.md` (`HotkeyButton`, `DestructiveActionButton`).
+- `src/components/*.tsx`: our components that enforce the UI conventions in `AGENTS.md` (`HotkeyButton`, `DestructiveActionButton`, `DataTable`, …).
+
+A component belongs here when it has no app domain in it. Domain components (anything that imports an app's entities) stay in the app.
 
 Add components with the shadcn CLI from this directory; `components.json` registers coss as `@coss` and kibo-ui as `@kibo-ui`:
 

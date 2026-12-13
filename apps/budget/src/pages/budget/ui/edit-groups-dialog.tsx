@@ -10,6 +10,7 @@ import {
   DialogPanel,
   DialogPopup,
   DialogTitle,
+  InlineTextForm,
   Kbd,
   SelectCombobox,
   useIsMobile,
@@ -28,7 +29,6 @@ import {
   useTransactions,
 } from "../../../entities/budget/index.ts";
 import type { ParentGroup } from "../../../entities/budget/index.ts";
-import { InlineTextForm } from "../../../shared/ui/inline-text-form.tsx";
 
 const DELETE_HOTKEY = "Mod+Backspace";
 
