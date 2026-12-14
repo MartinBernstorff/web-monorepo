@@ -8,6 +8,7 @@ import {
   AccountSchema,
   BudgetCollectionsProvider,
   CategorySchema,
+  InputSchema,
   IsoDateSchema,
   TodayProvider,
   TransactionSchema,
@@ -32,6 +33,13 @@ function memoryStorage() {
 }
 
 const sample = {
+  inputs: [
+    InputSchema.parse({
+      id: "share",
+      name: "Home charging share",
+      definition: { kind: "entered", value: 0.8, unit: "" },
+    }),
+  ],
   categories: [
     { id: "groceries", name: "Dagligvarer", budgets: { martin: 2900, vibeke: 0 } },
     { id: "takeaway", name: "Take-away", budgets: { martin: 500, vibeke: 0 } },
@@ -155,6 +163,52 @@ test("page hotkeys pause while the dialog is open; Escape in a budget field only
   await user.keyboard("{Escape}");
   await waitFor(() => {
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+test("a derived budget is read-only and follows its lines, and making it plain keeps the result", async () => {
+  const { user, dialog } = await openGroceriesDetail();
+  const totalRow = () => within(dialog).getByText("Total").closest("tr");
+  const martinBudget = () =>
+    within(dialog).queryByRole("textbox", { name: "Martin budget for Dagligvarer" });
+
+  await user.click(within(dialog).getByRole("heading", { name: "Dagligvarer" }));
+  await user.keyboard("d");
+
+  await waitFor(() => {
+    expect(martinBudget()).toBeNull();
+  });
+  await user.type(
+    within(dialog).getByRole("combobox", { name: "Formula for Budget" }),
+    " * 2{Enter}",
+  );
+  await waitFor(() => {
+    expect(totalRow()?.textContent).toContain("kr 5.800");
+  });
+
+  await user.click(within(dialog).getByRole("heading", { name: "Dagligvarer" }));
+  await user.keyboard("d");
+
+  await waitFor(() => {
+    expect(martinBudget()).toHaveProperty("value", "5.800");
+  });
+  expect(within(dialog).queryByRole("region", { name: "Budget lines" })).toBeNull();
+});
+
+test("typing { in a formula picks an input by name", async () => {
+  const { user, dialog } = await openGroceriesDetail();
+  await user.click(within(dialog).getByRole("heading", { name: "Dagligvarer" }));
+  await user.keyboard("d");
+  const formula = await within(dialog).findByRole("combobox", { name: "Formula for Budget" });
+
+  await user.clear(formula);
+  await user.type(formula, "{{home ch");
+  expect(within(dialog).getByRole("option", { name: /Home charging share/u })).toBeDefined();
+  await user.keyboard("{Enter}* 1.000 kr/month{Enter}");
+
+  expect(formula).toHaveProperty("value", "{Home charging share} * 1.000 kr/month");
+  await waitFor(() => {
+    expect(within(dialog).getByText("Total").closest("tr")?.textContent).toContain("kr 800");
   });
 });
 

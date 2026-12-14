@@ -48,10 +48,12 @@ The access token lasts about an hour and is kept in `sessionStorage`, so each ta
 
 ## What the app does to the sheet
 
-- It owns four tabs and creates them with a header row if they are missing: `App: Accounts` (bank accounts, the home's value as an `asset`, loans as `debt`), `App: Categories`, `App: Joint transfers` and `App: Scenarios` (one row per scenario; its overrides and own categories are JSON cells). Column A is each row's key. Do not reorder the columns; adding rows by hand is fine. Earlier versions also created `App: Transactions`; it is no longer read and can be deleted.
+- It owns six tabs and creates them with a header row if they are missing: `App: Accounts` (bank accounts, the home's value as an `asset`, loans as `debt`), `App: Categories`, `App: Joint transfers`, `App: Scenarios` (one row per scenario; its overrides and own categories are JSON cells), `App: Inputs` and `App: Budget lines`. Column A is each row's key. Do not reorder the columns; adding rows by hand is fine. Earlier versions also created `App: Transactions`; it is no longer read and can be deleted.
+
 - Transactions come from your own ledger tabs (see below). The app never adds, deletes or reorders ledger rows.
 - When `App: Categories` has no data rows, it is seeded from the `Monthly` tab: category name (column A), budget (column D, written to Martin's budget) and parent group (column E). Type is guessed from the parent group and sign, and horizon defaults to 1 month; fix both in the budget view. The app never writes the `Monthly` tab.
 - Renaming a category rewrites the `Category` cell of every ledger row in it, with the same checks as recategorizing. `App: Categories` has an `archived` column (`TRUE` or blank) and a `lastReviewed` date column (`yyyy-mm-dd` or blank); the app adds the headers to older sheets.
+- Derived budgets: `App: Categories` has a `derivedSplit` column (Martin's share, `0`–`1`, blank for a plain category). `App: Inputs` holds each input's value and unit, or for a computed input a `formula`; `App: Budget lines` holds each line's category, name, order and `formula`. Formulas are JSON expression trees. The computed budgets are written to the category's budget columns; if you edit inputs or lines by hand, the next sync recomputes those budgets and writes them back.
 - Rows that don't parse (e.g. an unknown owner) are skipped and counted in the sync status; **Show sync issues** (I) lists them by tab, row and the cell that failed; they are left untouched in the sheet, and their last good copy stays in the cache. A repeated key counts as skipped too: the first row with that key wins, and it is also the row edits are written to.
 
 ## Ledger tabs

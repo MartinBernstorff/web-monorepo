@@ -37,6 +37,16 @@ Add a category from the budget view (N); its detail dialog opens so you can set 
 
 A group is the `parent` text its categories share, not a record of its own: it exists while it has categories, so you create one by adding or moving a category into it. Group names match ignoring case, so typing `mad` reuses `Mad`. Edit groups (E) renames a group (renaming to another group's name merges them) or deletes it with its categories, which is only allowed while none of them is in use.
 
+## Derived budgets
+
+A derived category's budget is computed instead of typed: Make derived (D in its detail dialog) turns the current budget into one `kr/month` budget line, and Make plain (D again) keeps the current budgets and drops the lines. The budget is the sum of the lines, split by Martin's share (Vibeke gets the rest), and is read-only in the budget table and dialog.
+
+A budget line is a formula such as `{Car kWh} * {Electricity price} + 39 kr/month`: inputs in braces, numbers with an optional unit (`4,5 kr/kWh`, `0,2`), `+ - * /` and parentheses. Typing `{` opens a picker of inputs that previews the result of each choice; under the field, every value gets a row with the running total so far. The field saves on Enter or blur, but only once the formula parses; Esc drops the edit. ⌘/Ctrl-click an input in the field, or click it in the rows below, to open it on Inputs (`/inputs?input=<id>` scrolls to and highlights its row). Back the other way, the names in an input's Used by column open that category's dialog on Budget, or jump to the computed input that uses it. Formulas are stored as an expression tree that refers to inputs by id, so renaming an input updates every formula; the text is rebuilt from the tree. `+` and `-` need the same unit on both sides (amounts over different time units are converted to per month first). Inputs are shared across categories and listed on Inputs (6, `/inputs`); an input is entered (value and unit) or computed from other inputs. Units are free words that cancel like algebra; only `kr` and the time units (`day`, `week`, `month`, `quarter`, `year`) mean anything, and time converts to months. A line that doesn't come out as kr per time, adds different units, uses a missing input or divides by zero counts as 0 and is flagged in the dialog and the budget table. An input can't be deleted while a line or another input uses it, and a computed input can't use itself.
+
+Every edit to an input, line or split recomputes the stored budgets of all derived categories it affects in the same undoable change, so Review, Compare and cashflow keep reading one number. The model lives in `src/entities/budget/model/units.ts`, `derivation.ts` and `formula-text.ts` (parsing and formatting the text).
+
+While you edit a scenario, a derived category's budget is editable like any other: the scenario stores an override on top of the computed budget, which stays as the lines say.
+
 ## Scenarios
 
 A scenario is a possible future, such as a new car or a kid, shown as a chip above the budget table. It stores overrides on top of the real budget, not a copy of it, so later edits to the real budget flow into every scenario. An override is either a change per person (`+1.500`) or a removal (the category becomes 0, which beats any change). A scenario can also hold categories of its own, which have no horizon and exist nowhere else.

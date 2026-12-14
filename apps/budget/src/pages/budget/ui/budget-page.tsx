@@ -22,6 +22,7 @@ import type { KeyboardEvent } from "react";
 import { createContext, use, useState } from "react";
 
 import {
+  isDerived,
   BUDGETABLE_TYPES,
   BudgetableTypeSchema,
   CATEGORY_TYPE_LABELS,
@@ -35,6 +36,8 @@ import {
   SearchQuerySchema,
   VarianceText,
   budgetFlows,
+  inputsById,
+  invalidLineCount,
   combineScenarios,
   deleteScenarioCategory,
   jointTransferAmounts,
@@ -46,7 +49,9 @@ import {
   setCategoryType,
   setScenarioBudget,
   useBudgetCollections,
+  useBudgetLines,
   useCategories,
+  useInputs,
   useJointTransfers,
   useScenarios,
   useToday,
@@ -54,6 +59,7 @@ import {
 } from "../../../entities/budget/index.ts";
 import type {
   BudgetableType,
+  Category,
   CategoryId,
   Flows,
   Horizon,
@@ -116,6 +122,7 @@ const COLUMN_LAYOUT: Partial<Record<string, ColumnLayout>> = {
 };
 
 const OpenCategoryContext = createContext<(categoryId: CategoryId) => void>(() => {});
+const InvalidLineCountsContext = createContext<ReadonlyMap<CategoryId, number>>(new Map());
 
 type ScenarioContextValue = {
   active: readonly Scenario[];
@@ -179,6 +186,23 @@ function CategoryCell({ row }: { row: DataTableRow<BudgetRow> }) {
           Archived
         </Badge>
       ) : undefined}
+      {isDerived(category) ? <DerivedBadges category={category} /> : undefined}
+    </>
+  );
+}
+
+function DerivedBadges({ category }: { category: Category }) {
+  const invalid = use(InvalidLineCountsContext).get(category.id) ?? 0;
+  return (
+    <>
+      <Badge variant="info" className="ml-1.5">
+        Derived
+      </Badge>
+      {invalid === 0 ? undefined : (
+        <Badge variant="warning" className="ml-1.5">
+          {invalid} invalid {invalid === 1 ? "line" : "lines"}
+        </Badge>
+      )}
     </>
   );
 }
@@ -256,6 +280,16 @@ function BudgetCell({ row, person }: { row: DataTableRow<BudgetRow>; person: Per
   const collections = useBudgetCollections();
   const { active, target } = use(ScenarioContext);
   const { category, combined } = row.original;
+  if (target === undefined && isDerived(category)) {
+    return (
+      <span
+        className="inline-block w-20 px-2 text-right"
+        aria-label={`${OWNER_LABELS[person]} budget for ${category.name}`}
+      >
+        {formatDkk(category.budgets[person])}
+      </span>
+    );
+  }
   const isEditable =
     target === undefined ||
     (combined.removedBy.length === 0 &&
@@ -544,6 +578,13 @@ export function BudgetPage({
   onDetailChartViewChange: ChartViewChange;
 }) {
   const categories = useCategories();
+  const budgetLines = useBudgetLines();
+  const inputs = inputsById(useInputs());
+  const invalidLineCounts = new Map(
+    categories
+      .filter((category) => isDerived(category))
+      .map((category) => [category.id, invalidLineCount(category.id, budgetLines, inputs)]),
+  );
   const transactions = useTransactions();
   const today = useToday();
   const [search, setSearch] = useSearchText(view.q);
@@ -777,17 +818,19 @@ export function BudgetPage({
           </div>
         </DataTableToolbar>
         <OpenCategoryContext value={onDetailCategoryChange}>
-          <ScenarioContext value={{ active, target }}>
-            <DataTable
-              table={table}
-              columnLayout={COLUMN_LAYOUT}
-              filters={filters}
-              fixedLayout={false}
-              emptyText="No categories."
-              noMatchText="No categories match the filters."
-              isDimmed={(row) => row.category.archived || row.combined.removedBy.length > 0}
-            />
-          </ScenarioContext>
+          <InvalidLineCountsContext value={invalidLineCounts}>
+            <ScenarioContext value={{ active, target }}>
+              <DataTable
+                table={table}
+                columnLayout={COLUMN_LAYOUT}
+                filters={filters}
+                fixedLayout={false}
+                emptyText="No categories."
+                noMatchText="No categories match the filters."
+                isDimmed={(row) => row.category.archived || row.combined.removedBy.length > 0}
+              />
+            </ScenarioContext>
+          </InvalidLineCountsContext>
         </OpenCategoryContext>
         <p className="text-xs text-muted-foreground">
           {visibleRows.length === rows.length

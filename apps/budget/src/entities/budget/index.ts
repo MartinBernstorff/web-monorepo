@@ -23,6 +23,12 @@ export {
   TransactionSchema,
   PersonSchema,
   NO_NOTE,
+  BudgetLineNameSchema,
+  InputIdSchema,
+  InputNameSchema,
+  InputSchema,
+  MartinShareSchema,
+  UnitTextSchema,
 } from "./model/schemas.ts";
 export type {
   Account,
@@ -46,6 +52,13 @@ export type {
   TransactionId,
   TransactionNote,
   Person,
+  BudgetLine,
+  Expression,
+  FormulaOperator,
+  Formula,
+  Input,
+  InputId,
+  MartinShare,
 } from "./model/schemas.ts";
 export {
   OWNER_LABELS,
@@ -91,6 +104,34 @@ export {
 export type { BudgetableType, Flows, JointTransfers, RawFlows } from "./model/budget-math.ts";
 export { transactionMatchesSearch } from "./model/search.ts";
 export {
+  budgetLineAmount,
+  circularReference,
+  evaluateFormula,
+  evaluateInput,
+  evaluationProblem,
+  inputUsers,
+  inputsById,
+  inputsUsedBy,
+  derivedSplitOf,
+  invalidLineCount,
+  isDerived,
+  linesOf,
+  parseDecimalText,
+  formatDecimalText,
+  quantityAmount,
+} from "./model/derivation.ts";
+export type { Evaluation, InputsById } from "./model/derivation.ts";
+export {
+  evaluatePrefix,
+  formatFormula,
+  formulaSteps,
+  parseFormulaText,
+  tokenizeFormula,
+} from "./model/formula-text.ts";
+export type { FormulaParse, FormulaStep, FormulaToken } from "./model/formula-text.ts";
+export { formatUnit } from "./model/units.ts";
+export type { Quantity } from "./model/units.ts";
+export {
   ScenarioColorSchema,
   ScenarioIdSchema,
   ScenarioNameSchema,
@@ -116,7 +157,9 @@ export {
   seedSampleDataIfEmpty,
   useAccounts,
   useBudgetCollections,
+  useBudgetLines,
   useCategories,
+  useInputs,
   useJointTransfers,
   useScenarios,
   useTransactions,
@@ -153,6 +196,21 @@ export {
   setJointTransfers,
   setTransactionNote,
 } from "./api/mutations.ts";
+export {
+  addBudgetLine,
+  addInput,
+  deleteBudgetLine,
+  deleteInput,
+  inputNameProblem,
+  makeCategoryDerived,
+  makeCategoryPlain,
+  renameBudgetLine,
+  renameInput,
+  setBudgetLineFormula,
+  setDerivedSplit,
+  setInputFormula,
+  setInputValue,
+} from "./api/derivation-mutations.ts";
 export { TodayProvider, toIsoDate, useToday } from "./api/today.ts";
 export { SAMPLE_TODAY, createSampleData } from "./api/sample-data.ts";
 export { createSheetSync, useSheetSyncStatus } from "./api/sheet-sync.ts";

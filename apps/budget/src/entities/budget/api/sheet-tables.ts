@@ -4,11 +4,20 @@ import { SheetTitleSchema } from "../../../shared/api/index.ts";
 import type { SheetRow, SheetTitle } from "../../../shared/api/index.ts";
 import {
   AccountSchema,
+  BudgetLineSchema,
   CategorySchema,
+  InputSchema,
   JointTransferSchema,
   SheetRowNumberSchema,
 } from "../model/schemas.ts";
-import type { Account, Category, JointTransfer, SheetRowNumber } from "../model/schemas.ts";
+import type {
+  Account,
+  BudgetLine,
+  Category,
+  Input,
+  JointTransfer,
+  SheetRowNumber,
+} from "../model/schemas.ts";
 import { ScenarioSchema } from "../model/scenario.ts";
 import type { Scenario } from "../model/scenario.ts";
 import { parseJson } from "../../../shared/lib/json.ts";
@@ -53,6 +62,13 @@ export function dateFromSheetCell(value: string) {
 const number = (cells: readonly string[], index: number) => {
   const value = text(cells, index);
   return value === "" ? Number.NaN : Number(value);
+};
+const json = (cells: readonly string[], index: number): unknown => {
+  try {
+    return JSON.parse(text(cells, index));
+  } catch {
+    return undefined;
+  }
 };
 
 export const accountsTable: SheetTable<Account, Account["id"]> = {
@@ -107,6 +123,7 @@ export const categoriesTable: SheetTable<Category, Category["id"]> = {
     "sheetOrder",
     "archived",
     "lastReviewed",
+    "derivedSplit",
   ],
   toCells: (row) => [
     row.id,
@@ -120,6 +137,7 @@ export const categoriesTable: SheetTable<Category, Category["id"]> = {
     row.sheetOrder,
     row.archived ? "TRUE" : "",
     row.lastReviewed ?? "",
+    row.derivedSplit ?? "",
   ],
   fromCells: (cells) =>
     CategorySchema.parse({
@@ -136,6 +154,7 @@ export const categoriesTable: SheetTable<Category, Category["id"]> = {
       sheetOrder: number(cells, 8),
       archived: text(cells, 9).toLowerCase() === "true",
       lastReviewed: text(cells, 10) === "" ? undefined : dateFromSheetCell(text(cells, 10)),
+      derivedSplit: text(cells, 11) === "" ? null : number(cells, 11),
     }),
   getKey: (row) => row.id,
 };
@@ -147,6 +166,25 @@ export const jointTransfersTable: SheetTable<JointTransfer, JointTransfer["owner
   fromCells: (cells) =>
     JointTransferSchema.parse({ owner: text(cells, 0), monthlyAmount: number(cells, 1) }),
   getKey: (row) => row.owner,
+};
+
+export const inputsTable: SheetTable<Input, Input["id"]> = {
+  title: SheetTitleSchema.parse("App: Inputs"),
+  headers: ["id", "name", "value", "unit", "formula"],
+  toCells: ({ id, name, definition }) =>
+    definition.kind === "entered"
+      ? [id, name, definition.value, definition.unit, ""]
+      : [id, name, "", "", JSON.stringify(definition.formula)],
+  fromCells: (cells) =>
+    InputSchema.parse({
+      id: text(cells, 0),
+      name: text(cells, 1),
+      definition:
+        text(cells, 4) === ""
+          ? { kind: "entered", value: number(cells, 2), unit: text(cells, 3) }
+          : { kind: "computed", formula: json(cells, 4) },
+    }),
+  getKey: (row) => row.id,
 };
 
 export const scenariosTable: SheetTable<Scenario, Scenario["id"]> = {
@@ -170,7 +208,29 @@ export const scenariosTable: SheetTable<Scenario, Scenario["id"]> = {
   getKey: (row) => row.id,
 };
 
-export const APP_TABLES = [accountsTable, categoriesTable, jointTransfersTable, scenariosTable];
+export const budgetLinesTable: SheetTable<BudgetLine, BudgetLine["id"]> = {
+  title: SheetTitleSchema.parse("App: Budget lines"),
+  headers: ["id", "categoryId", "name", "order", "formula"],
+  toCells: (row) => [row.id, row.categoryId, row.name, row.order, JSON.stringify(row.formula)],
+  fromCells: (cells) =>
+    BudgetLineSchema.parse({
+      id: text(cells, 0),
+      categoryId: text(cells, 1),
+      name: text(cells, 2),
+      order: number(cells, 3),
+      formula: json(cells, 4),
+    }),
+  getKey: (row) => row.id,
+};
+
+export const APP_TABLES = [
+  accountsTable,
+  categoriesTable,
+  jointTransfersTable,
+  inputsTable,
+  budgetLinesTable,
+  scenariosTable,
+];
 
 const isBlankRow = (cells: readonly string[]) => cells.every((cell) => cell.trim() === "");
 

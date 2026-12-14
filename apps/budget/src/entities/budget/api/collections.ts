@@ -4,11 +4,20 @@ import { createContext, useContext } from "react";
 
 import {
   AccountSchema,
+  BudgetLineSchema,
   CategorySchema,
+  InputSchema,
   JointTransferSchema,
   TransactionSchema,
 } from "../model/schemas.ts";
-import type { Account, Category, JointTransfer, Transaction } from "../model/schemas.ts";
+import type {
+  Account,
+  BudgetLine,
+  Category,
+  Input,
+  JointTransfer,
+  Transaction,
+} from "../model/schemas.ts";
 import { createSampleData } from "./sample-data.ts";
 import {
   ledgerWriteHandlers,
@@ -19,7 +28,9 @@ import type { SheetConnection } from "./sheet-writes.ts";
 import { ScenarioSchema } from "../model/scenario.ts";
 import {
   accountsTable,
+  budgetLinesTable,
   categoriesTable,
+  inputsTable,
   jointTransfersTable,
   scenariosTable,
 } from "./sheet-tables.ts";
@@ -78,6 +89,26 @@ export function createBudgetCollections({
         ...sheetWriteHandlers(sheet, jointTransfersTable),
       }),
     ),
+    inputs: createCollection(
+      localStorageCollectionOptions({
+        id: `${storageKeyPrefix}:inputs`,
+        storageKey: `${storageKeyPrefix}:inputs`,
+        storage,
+        schema: InputSchema,
+        getKey: (input) => input.id,
+        ...sheetWriteHandlers(sheet, inputsTable),
+      }),
+    ),
+    budgetLines: createCollection(
+      localStorageCollectionOptions({
+        id: `${storageKeyPrefix}:budgetLines`,
+        storageKey: `${storageKeyPrefix}:budgetLines`,
+        storage,
+        schema: BudgetLineSchema,
+        getKey: (line) => line.id,
+        ...sheetWriteHandlers(sheet, budgetLinesTable),
+      }),
+    ),
     scenarios: createCollection(
       localStorageCollectionOptions({
         id: `${storageKeyPrefix}:scenarios`,
@@ -98,6 +129,8 @@ type SeedData = {
   accounts: Account[];
   transactions: Transaction[];
   jointTransfers?: JointTransfer[];
+  inputs?: Input[];
+  budgetLines?: BudgetLine[];
 };
 
 export async function seedSampleDataIfEmpty(
@@ -109,6 +142,8 @@ export async function seedSampleDataIfEmpty(
     collections.accounts.preload(),
     collections.transactions.preload(),
     collections.jointTransfers.preload(),
+    collections.inputs.preload(),
+    collections.budgetLines.preload(),
   ]);
   if (collections.categories.size === 0) {
     collections.categories.insert(sample.categories);
@@ -121,6 +156,12 @@ export async function seedSampleDataIfEmpty(
   }
   if (collections.jointTransfers.size === 0 && sample.jointTransfers !== undefined) {
     collections.jointTransfers.insert(sample.jointTransfers);
+  }
+  if (collections.inputs.size === 0 && sample.inputs !== undefined) {
+    collections.inputs.insert(sample.inputs);
+  }
+  if (collections.budgetLines.size === 0 && sample.budgetLines !== undefined) {
+    collections.budgetLines.insert(sample.budgetLines);
   }
 }
 
@@ -162,6 +203,20 @@ export function useTransactions() {
 export function useJointTransfers() {
   const { jointTransfers } = useBudgetCollections();
   return useLiveQuery({ query: (q) => q.from({ transfer: jointTransfers }) }).data;
+}
+
+export function useInputs() {
+  const { inputs } = useBudgetCollections();
+  return useLiveQuery({
+    query: (q) => q.from({ input: inputs }).orderBy(({ input }) => input.name),
+  }).data;
+}
+
+export function useBudgetLines() {
+  const { budgetLines } = useBudgetCollections();
+  return useLiveQuery({
+    query: (q) => q.from({ line: budgetLines }).orderBy(({ line }) => line.order),
+  }).data;
 }
 
 export function useScenarios() {
