@@ -21,7 +21,7 @@ import type {
   InputsById,
 } from "../../../entities/budget/index.ts";
 import { formatMagnitude, formatQuantity } from "./format.ts";
-import { FormulaSteps } from "./formula-steps.tsx";
+import { FormulaSteps, InlineSteps } from "./formula-steps.tsx";
 import { InputPicker, pickerOptions } from "./input-picker.tsx";
 import { OpenInputContext } from "./open-input.ts";
 
@@ -147,6 +147,7 @@ export function FormulaField({
   inputs,
   pickable = inputs,
   mustBeKrPerTime,
+  compact = false,
   problemFor,
   onCommit,
 }: {
@@ -155,6 +156,7 @@ export function FormulaField({
   inputs: readonly Input[];
   pickable?: readonly Input[];
   mustBeKrPerTime: boolean;
+  compact?: boolean;
   problemFor?: (formula: Formula) => string | undefined;
   onCommit: (formula: Formula) => void;
 }) {
@@ -222,8 +224,19 @@ export function FormulaField({
     field.current?.setSelectionRange(inserted.length, inserted.length);
   };
 
+  const outcome = (
+    <Outcome
+      parse={parse}
+      byId={byId}
+      mustBeKrPerTime={mustBeKrPerTime}
+      isEditing={caret !== null}
+      isUnsaved={draft !== null}
+      commitProblem={commitProblem}
+    />
+  );
+
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className={`flex min-w-0 flex-col ${compact ? "gap-1" : "gap-1.5"}`}>
       <div className="relative font-mono">
         <TextInput
           nativeInput
@@ -332,15 +345,17 @@ export function FormulaField({
           />
         ) : undefined}
       </div>
-      <FormulaSteps text={text} steps={formulaSteps(text, inputs, byId)} caret={caret} />
-      <Outcome
-        parse={parse}
-        byId={byId}
-        mustBeKrPerTime={mustBeKrPerTime}
-        isEditing={caret !== null}
-        isUnsaved={draft !== null}
-        commitProblem={commitProblem}
-      />
+      {compact ? (
+        <div className="flex min-w-0 items-baseline gap-1.5 text-xs text-muted-foreground">
+          <InlineSteps text={text} steps={formulaSteps(text, inputs, byId)} />
+          {outcome}
+        </div>
+      ) : (
+        <>
+          <FormulaSteps text={text} steps={formulaSteps(text, inputs, byId)} caret={caret} />
+          {outcome}
+        </>
+      )}
     </div>
   );
 }

@@ -212,6 +212,20 @@ test("typing { in a formula picks an input by name", async () => {
   });
 });
 
+test("adding a budget line focuses its name", async () => {
+  const { user, dialog } = await openGroceriesDetail();
+  await user.click(within(dialog).getByRole("heading", { name: "Dagligvarer" }));
+  await user.keyboard("d");
+  await within(dialog).findByRole("region", { name: "Budget lines" });
+
+  await user.keyboard("n");
+
+  const name = await within(dialog).findByRole("textbox", { name: "Name of Line 1" });
+  expect(document.activeElement).toBe(name);
+  await user.keyboard("Car{Enter}");
+  expect(await within(dialog).findByRole("textbox", { name: "Name of Car" })).toBeDefined();
+});
+
 test("k and j step through the categories in the page's order", async () => {
   const { user, dialog } = await openGroceriesDetail();
   expect(within(dialog).getByRole("button", { name: "Next category" })).toHaveProperty(
