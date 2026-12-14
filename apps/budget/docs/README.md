@@ -25,7 +25,7 @@ All tables render through ui-lib's `DataTable` (TanStack Table): each column hea
 
 Transactions, To categorize and the category dialog share `src/features/transaction-table`. Date, Account, Amount and Category are filterable. Amount filters on the absolute amount plus a money in/out direction. Description has no column filter; search covers it. Clicking a description or date filters by it: in place on Transactions and To categorize, and in the dialog by opening Transactions. Each row's note is edited in place and saved on Enter or blur; clearing it removes the note. Search also matches notes.
 
-The budget table lists every budgetable category, sorted by variance (worst first) by default. Group, Type and Horizon are filterable; search matches category and group names.
+The budget table lists every budgetable category, sorted by variance (worst first) by default. Group, Type and Horizon are filterable; search matches category and group names. Group by (B cycles None, Group, Type; kept in the URL as `groupBy`) puts a header with the group's budget and actual subtotals above each group's categories. Groups appear in the order of their first category under the current sort, so sorting by the Group or Type column orders the groups too.
 
 ## Tests
 

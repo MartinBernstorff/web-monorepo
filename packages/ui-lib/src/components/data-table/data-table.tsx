@@ -81,62 +81,148 @@ function cellClass(layout: ColumnLayout | undefined) {
   return cn("px-2", layout?.className, layout?.alignEnd === true && "text-right");
 }
 
-function VirtualRows<TRow extends RowData>({
+export type DataTableGrouping<TRow extends RowData> = {
+  columnId: string;
+  label?: (value: unknown) => string;
+  summary?: (rows: readonly TRow[]) => Partial<Record<string, ReactNode>>;
+};
+
+type BodyItem<TRow extends RowData> =
+  | { kind: "group"; id: string; label: string; rows: readonly TRow[] }
+  | { kind: "row"; id: string; row: DataTableRow<TRow> };
+
+function bodyItems<TRow extends RowData>(
+  rows: readonly DataTableRow<TRow>[],
+  grouping: DataTableGrouping<TRow> | undefined,
+): BodyItem<TRow>[] {
+  if (grouping === undefined) {
+    return rows.map((row) => ({ kind: "row", id: row.id, row }));
+  }
+  const labelOf = grouping.label ?? String;
+  const groups = Map.groupBy(rows, (row) => labelOf(row.getValue(grouping.columnId)));
+  const items: BodyItem<TRow>[] = [];
+  for (const [label, groupRows] of groups) {
+    items.push({
+      kind: "group",
+      id: `group:${label}`,
+      label,
+      rows: groupRows.map((row) => row.original),
+    });
+    for (const row of groupRows) {
+      items.push({ kind: "row", id: row.id, row });
+    }
+  }
+  return items;
+}
+
+function GroupRowCells<TRow extends RowData>({
+  label,
   rows,
-  columnCount,
+  columnIds,
   columnLayout,
+  summary,
+}: {
+  label: string;
+  rows: readonly TRow[];
+  columnIds: readonly string[];
+  columnLayout: Partial<Record<string, ColumnLayout>>;
+  summary: Partial<Record<string, ReactNode>>;
+}) {
+  return columnIds.map((columnId, index) =>
+    index === 0 ? (
+      <th key={columnId} scope="rowgroup" className="px-2 pt-3 pb-1 text-left font-semibold">
+        {label}
+        <span className="ml-1.5 text-xs font-normal text-muted-foreground">{rows.length}</span>
+      </th>
+    ) : (
+      <td
+        key={columnId}
+        className={cn("pt-3 pb-1 font-semibold", cellClass(columnLayout[columnId]))}
+      >
+        {summary[columnId]}
+      </td>
+    ),
+  );
+}
+
+function VirtualRows<TRow extends RowData>({
+  items,
+  columnIds,
+  columnLayout,
+  grouping,
   isDimmed,
   scrollElement,
 }: {
-  rows: readonly DataTableRow<TRow>[];
-  columnCount: number;
+  items: readonly BodyItem<TRow>[];
+  columnIds: readonly string[];
   columnLayout: Partial<Record<string, ColumnLayout>>;
+  grouping: DataTableGrouping<TRow> | undefined;
   isDimmed: (row: TRow) => boolean;
   scrollElement: HTMLDivElement | null;
 }) {
   // oxlint-disable-next-line react/incompatible-library
   const virtualizer = useVirtualizer({
-    count: rows.length,
+    count: items.length,
     getScrollElement: () => scrollElement,
     estimateSize: () => ESTIMATED_ROW_HEIGHT,
     overscan: OVERSCAN_ROWS,
-    getItemKey: (index) => rows[index]?.id ?? index,
+    getItemKey: (index) => items[index]?.id ?? index,
   });
-  const items = virtualizer.getVirtualItems();
-  const paddingTop = items[0]?.start ?? 0;
-  const paddingBottom = virtualizer.getTotalSize() - (items.at(-1)?.end ?? 0);
+  const virtualItems = virtualizer.getVirtualItems();
+  const paddingTop = virtualItems[0]?.start ?? 0;
+  const paddingBottom = virtualizer.getTotalSize() - (virtualItems.at(-1)?.end ?? 0);
   return (
     <tbody>
       {paddingTop > 0 ? (
         <tr aria-hidden="true" style={{ height: paddingTop }}>
-          <td colSpan={columnCount} aria-hidden="true" />
+          <td colSpan={columnIds.length} aria-hidden="true" />
         </tr>
       ) : undefined}
-      {items.flatMap((item) => {
-        const row = rows[item.index];
-        return row === undefined
-          ? []
-          : [
-              <tr
-                key={row.id}
-                ref={virtualizer.measureElement}
-                data-index={item.index}
-                className={cn(
-                  "border-b border-border/50 last:border-0",
-                  isDimmed(row.original) && "text-muted-foreground",
-                )}
-              >
-                {row.getAllCells().map((cell) => (
-                  <td key={cell.id} className={cn("py-1", cellClass(columnLayout[cell.column.id]))}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </td>
-                ))}
-              </tr>,
-            ];
+      {virtualItems.flatMap((virtualItem) => {
+        const item = items[virtualItem.index];
+        if (item === undefined) {
+          return [];
+        }
+        if (item.kind === "group") {
+          return [
+            <tr
+              key={item.id}
+              ref={virtualizer.measureElement}
+              data-index={virtualItem.index}
+              className="border-b border-border"
+            >
+              <GroupRowCells
+                label={item.label}
+                rows={item.rows}
+                columnIds={columnIds}
+                columnLayout={columnLayout}
+                summary={grouping?.summary?.(item.rows) ?? {}}
+              />
+            </tr>,
+          ];
+        }
+        const { row } = item;
+        return [
+          <tr
+            key={item.id}
+            ref={virtualizer.measureElement}
+            data-index={virtualItem.index}
+            className={cn(
+              "border-b border-border/50 last:border-0",
+              isDimmed(row.original) && "text-muted-foreground",
+            )}
+          >
+            {row.getAllCells().map((cell) => (
+              <td key={cell.id} className={cn("py-1", cellClass(columnLayout[cell.column.id]))}>
+                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+              </td>
+            ))}
+          </tr>,
+        ];
       })}
       {paddingBottom > 0 ? (
         <tr aria-hidden="true" style={{ height: paddingBottom }}>
-          <td colSpan={columnCount} aria-hidden="true" />
+          <td colSpan={columnIds.length} aria-hidden="true" />
         </tr>
       ) : undefined}
     </tbody>
@@ -181,6 +267,7 @@ export function DataTable<TRow extends RowData>({
   noMatchText,
   isDimmed = neverDimmed,
   fixedLayout = true,
+  grouping,
 }: {
   table: DataTableInstance<TRow>;
   columnLayout: Partial<Record<string, ColumnLayout>>;
@@ -189,6 +276,7 @@ export function DataTable<TRow extends RowData>({
   noMatchText: string;
   isDimmed?: ((row: TRow) => boolean) | undefined;
   fixedLayout?: boolean;
+  grouping?: DataTableGrouping<TRow> | undefined;
 }) {
   const columns = table.getAllLeafColumns();
   const sortableColumns = columns.filter((column) => column.getCanSort());
@@ -281,8 +369,9 @@ export function DataTable<TRow extends RowData>({
             </tbody>
           ) : (
             <VirtualRows
-              rows={visibleRows}
-              columnCount={columns.length}
+              items={bodyItems(visibleRows, grouping)}
+              columnIds={columns.map((column) => column.id)}
+              grouping={grouping}
               columnLayout={columnLayout}
               isDimmed={isDimmed}
               scrollElement={scrollElement}

@@ -1,3 +1,4 @@
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { functionalUpdate, useTable } from "@tanstack/react-table";
 import {
   Badge,
@@ -5,8 +6,10 @@ import {
   DataTable,
   DataTableToolbar,
   HotkeyButton,
+  Kbd,
   MoneyField,
   OptionsFilter,
+  SegmentedControl,
   SelectCombobox,
   cn,
   compareText,
@@ -15,9 +18,16 @@ import {
   formatDkk,
   formatDkkSigned,
   summarizeNames,
+  useIsMobile,
   useSearchText,
 } from "@web-monorepo/ui-lib";
-import type { ColumnFilter, ColumnLayout, DataTableRow, FilterOption } from "@web-monorepo/ui-lib";
+import type {
+  ColumnFilter,
+  ColumnLayout,
+  DataTableGrouping,
+  DataTableRow,
+  FilterOption,
+} from "@web-monorepo/ui-lib";
 import type { KeyboardEvent } from "react";
 import { createContext, use, useState } from "react";
 
@@ -31,6 +41,7 @@ import {
   HorizonSchema,
   OWNER_LABELS,
   OwnerTag,
+  ParentGroupSchema,
   ScenarioDot,
   ScenarioTag,
   SearchQuerySchema,
@@ -84,13 +95,14 @@ import type { ScenarioView } from "../../../widgets/scenario-bar/index.ts";
 import { budgetRowMatchesSearch, buildBudgetRows } from "../model/budget-rows.ts";
 import type { BudgetRow } from "../model/budget-rows.ts";
 import {
+  BudgetGroupBySchema,
   clearFilters,
   columnFiltersToView,
   sortingToView,
   viewToColumnFilters,
   viewToSorting,
 } from "../model/view.ts";
-import type { BudgetView, BudgetViewChange } from "../model/view.ts";
+import type { BudgetGroupBy, BudgetView, BudgetViewChange } from "../model/view.ts";
 import { AddCategoryDialog } from "./add-category-dialog.tsx";
 import { ScenarioCategoryDialog } from "./scenario-category-dialog.tsx";
 import { EditGroupsDialog } from "./edit-groups-dialog.tsx";
@@ -99,6 +111,13 @@ import { SummaryOperator, SummaryValue } from "./summary-value.tsx";
 const SHOW_ARCHIVED_HOTKEY = "A";
 const ADD_CATEGORY_HOTKEY = "N";
 const EDIT_GROUPS_HOTKEY = "E";
+const GROUP_BY_HOTKEY = "B";
+
+const GROUP_BY_OPTIONS = [
+  { value: "none", label: "No grouping" },
+  { value: "group", label: "Group" },
+  { value: "type", label: "Type" },
+] as const satisfies readonly { value: BudgetGroupBy; label: string }[];
 
 const FILTER_HOTKEYS = {
   group: "Shift+G",
@@ -565,6 +584,37 @@ function facetOptions<Value extends string>(
     .map((value) => ({ value, label: label(value), count: facets.get(value) ?? 0 }));
 }
 
+function sumOf(rows: readonly BudgetRow[], pick: (row: BudgetRow) => number) {
+  return rows.reduce((sum, row) => sum + pick(row), 0);
+}
+
+function budgetGrouping(
+  groupBy: BudgetGroupBy,
+  people: readonly Person[],
+  inScenario: boolean,
+): DataTableGrouping<BudgetRow> | undefined {
+  if (groupBy === "none") {
+    return;
+  }
+  return {
+    columnId: groupBy,
+    label: (value) =>
+      groupBy === "type"
+        ? CATEGORY_TYPE_LABELS[BudgetableTypeSchema.parse(value)]
+        : ParentGroupSchema.parse(value),
+    summary: (rows) => ({
+      ...Object.fromEntries(
+        people.map((person) => [
+          person,
+          formatDkk(sumOf(rows, (row) => row.category.budgets[person])),
+        ]),
+      ),
+      total: formatDkk(sumOf(rows, (row) => row.budget)),
+      actual: formatDkk(sumOf(rows, (row) => (inScenario ? row.real : row.actual))),
+    }),
+  };
+}
+
 export function BudgetPage({
   scope,
   view,
@@ -601,6 +651,15 @@ export function BudgetPage({
   const [showArchived, setShowArchived] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [isEditingGroups, setIsEditingGroups] = useState(false);
+  const isMobile = useIsMobile();
+  const groupBy = view.groupBy ?? "none";
+  const setGroupBy = (next: BudgetGroupBy) => {
+    onViewChange({ ...view, groupBy: next === "none" ? undefined : next });
+  };
+  useHotkey(GROUP_BY_HOTKEY, () => {
+    const index = GROUP_BY_OPTIONS.findIndex((option) => option.value === groupBy);
+    setGroupBy(GROUP_BY_OPTIONS[(index + 1) % GROUP_BY_OPTIONS.length]?.value ?? "none");
+  });
 
   const scenarios = useScenarios();
   const resolvedScenarios = resolveScenarioView(scenarioView, scenarios);
@@ -809,6 +868,15 @@ export function BudgetPage({
           }}
         >
           <div className="flex items-center gap-2">
+            <SegmentedControl
+              aria-label="Group by"
+              options={GROUP_BY_OPTIONS}
+              value={groupBy}
+              onValueChange={(next) => {
+                setGroupBy(BudgetGroupBySchema.parse(next));
+              }}
+            />
+            {isMobile ? undefined : <Kbd aria-hidden="true">{GROUP_BY_HOTKEY}</Kbd>}
             <HotkeyButton
               hotkey={SHOW_ARCHIVED_HOTKEY}
               size="sm"
@@ -850,6 +918,7 @@ export function BudgetPage({
                 columnLayout={COLUMN_LAYOUT}
                 filters={filters}
                 fixedLayout={false}
+                grouping={budgetGrouping(groupBy, peopleInScope(scope), inScenario)}
                 emptyText="No categories."
                 noMatchText="No categories match the filters."
                 isDimmed={(row) => row.category.archived || row.combined.removedBy.length > 0}
