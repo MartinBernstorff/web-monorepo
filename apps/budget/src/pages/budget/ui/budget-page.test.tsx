@@ -14,7 +14,7 @@ import {
   createBudgetCollections,
   seedSampleDataIfEmpty,
 } from "../../../entities/budget/index.ts";
-import type { ScenarioView } from "../model/scenario-view.ts";
+import type { ScenarioView } from "../../../widgets/scenario-bar/index.ts";
 import type { BudgetView } from "../model/view.ts";
 import { BudgetPage } from "./budget-page.tsx";
 
@@ -187,6 +187,34 @@ test("budget edits in a scenario leave the real budget alone, and turning it off
   await waitFor(() => {
     expect(groceriesBudget()).toHaveProperty("value", "3.500");
   });
+});
+
+test("a category added in a scenario can be derived, and its budget follows its lines", async () => {
+  const { user } = await renderBudgetPage();
+  await user.click(screen.getByRole("button", { name: /^New scenario/u }));
+  await user.type(await screen.findByRole("textbox", { name: "Scenario name" }), "Car");
+  await user.click(screen.getByRole("button", { name: /^Create/u }));
+  await screen.findByRole("button", { name: "Delete Car" });
+
+  await user.click(screen.getByRole("button", { name: /^Add category to Car/u }));
+  const form = await screen.findByRole("dialog", { name: "Add category to Car" });
+  await user.type(within(form).getByRole("textbox", { name: "Name" }), "Elbil");
+  await user.type(within(form).getByRole("combobox", { name: "Group" }), "Mad");
+  await user.click(within(form).getByRole("button", { name: /^Add category/u }));
+  await user.click(await screen.findByRole("button", { name: "Elbil" }));
+  const dialog = await screen.findByRole("dialog", { name: "Elbil" });
+  await user.click(within(dialog).getByRole("button", { name: /^Make derived/u }));
+  const formula = await within(dialog).findByRole("combobox", { name: "Formula for Budget" });
+  await user.clear(formula);
+  await user.type(formula, "1.200 kr/month{Enter}");
+  await screen.findByText("Budget changed in Car");
+  await user.keyboard("{Escape}{Escape}");
+
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog", { name: "Elbil" })).toBeNull();
+  });
+  expect(screen.queryByRole("textbox", { name: "Martin budget for Elbil" })).toBeNull();
+  expect(screen.getByLabelText("Martin budget for Elbil").textContent).toBe("kr 600");
 });
 
 test("sorts by variance by default, and by any column on its header", async () => {

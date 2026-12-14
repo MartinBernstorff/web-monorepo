@@ -1,7 +1,7 @@
 import { cn } from "@web-monorepo/ui-lib";
 import type { ReactNode } from "react";
 
-import type { ScenarioColor } from "../model/scenario.ts";
+import type { Scenario, ScenarioColor } from "../model/scenario.ts";
 
 const SCENARIO_COLORS = {
   orange: {
@@ -36,6 +36,21 @@ export function ScenarioTag({ color, children }: { color: ScenarioColor; childre
       )}
     >
       {children}
+    </span>
+  );
+}
+
+export function ScenarioChangeDots({ scenarios }: { scenarios: readonly Scenario[] }) {
+  if (scenarios.length === 0) {
+    return;
+  }
+  const label = `Changed in ${scenarios.map((scenario) => scenario.name).join(", ")}`;
+  return (
+    <span className="ml-1.5 inline-flex items-center gap-0.5 align-middle" title={label}>
+      {scenarios.map((scenario) => (
+        <ScenarioDot key={scenario.id} color={scenario.color} />
+      ))}
+      <span className="sr-only">{label}</span>
     </span>
   );
 }

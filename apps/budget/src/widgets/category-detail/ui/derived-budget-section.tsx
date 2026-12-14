@@ -5,28 +5,50 @@ import {
   derivedSplitOf,
   BudgetLineNameSchema,
   MartinShareSchema,
+  NO_ACTIVE_SCENARIOS,
+  ScenarioChangeDots,
   UnitTextSchema,
   addBudgetLine,
+  addScenarioLine,
   budgetLineAmount,
   deleteBudgetLine,
+  deleteScenarioLine,
   evaluateInput,
   formatFormula,
   inputUsers,
   inputsById,
+  inputsWithScenarios,
   invalidLineCount,
   inputsUsedBy,
   linesOf,
   parseDecimalText,
   renameBudgetLine,
+  renameScenarioLine,
+  scenarioLines,
+  scenariosChangingInput,
   setBudgetLineFormula,
   setDerivedSplit,
   setInputValue,
+  setScenarioDerivedSplit,
+  setScenarioInput,
+  setScenarioLineFormula,
   useBudgetCollections,
   useBudgetLines,
   useCategories,
   useInputs,
 } from "../../../entities/budget/index.ts";
-import type { BudgetLine, Category, Input, InputsById } from "../../../entities/budget/index.ts";
+import type {
+  ActiveScenarios,
+  BudgetCollections,
+  BudgetLine,
+  BudgetLineName,
+  Category,
+  Formula,
+  Input,
+  InputsById,
+  MartinShare,
+  Scenario,
+} from "../../../entities/budget/index.ts";
 import {
   CommitField,
   FormulaField,
@@ -41,12 +63,60 @@ function computedValue(input: Input, byId: InputsById) {
   return evaluation.kind === "ok" ? formatQuantity(evaluation.quantity) : "?";
 }
 
-export function DerivedBudgetSection({ category }: { category: Category }) {
+function lineActions(collections: BudgetCollections, category: Category, owner?: Scenario) {
+  if (owner === undefined) {
+    return {
+      add: () => addBudgetLine({ collections, category }),
+      rename: (line: BudgetLine, name: BudgetLineName) => {
+        renameBudgetLine({ collections, line, name });
+      },
+      setFormula: (line: BudgetLine, formula: Formula) => {
+        setBudgetLineFormula({ collections, line, formula });
+      },
+      remove: (line: BudgetLine) => {
+        deleteBudgetLine({ collections, line });
+      },
+      setSplit: (split: MartinShare) => {
+        setDerivedSplit({ collections, category, split });
+      },
+    };
+  }
+  const scenario = owner;
+  return {
+    add: () => addScenarioLine({ collections, scenario, categoryId: category.id }),
+    rename: (line: BudgetLine, name: BudgetLineName) => {
+      renameScenarioLine({ collections, scenario, line, name });
+    },
+    setFormula: (line: BudgetLine, formula: Formula) => {
+      setScenarioLineFormula({ collections, scenario, line, formula });
+    },
+    remove: (line: BudgetLine) => {
+      deleteScenarioLine({ collections, scenario, line });
+    },
+    setSplit: (split: MartinShare) => {
+      setScenarioDerivedSplit({ collections, scenario, categoryId: category.id, split });
+    },
+  };
+}
+
+type LineActions = ReturnType<typeof lineActions>;
+
+export function DerivedBudgetSection({
+  category,
+  scenarios = NO_ACTIVE_SCENARIOS,
+  owner,
+}: {
+  category: Category;
+  scenarios?: ActiveScenarios | undefined;
+  owner?: Scenario | undefined;
+}) {
   const collections = useBudgetCollections();
-  const inputs = useInputs();
-  const allLines = useBudgetLines();
+  const inputs = inputsWithScenarios(useInputs(), scenarios.active);
+  const allLines = [...useBudgetLines(), ...scenarioLines(scenarios.active)];
   const byId = inputsById(inputs);
   const lines = linesOf(category.id, allLines);
+  const actions = lineActions(collections, category, owner);
+  const { target } = scenarios;
   const invalidCount = invalidLineCount(category.id, allLines, byId);
   const martinPercent = Math.round((derivedSplitOf(category) ?? 0.5) * 100);
   const [addedLineId, setAddedLineId] = useState<BudgetLine["id"]>();
@@ -76,12 +146,18 @@ export function DerivedBudgetSection({ category }: { category: Category }) {
                 showActionToast({ title: "Enter a share from 0 to 100 %." });
                 return;
               }
-              setDerivedSplit({ collections, category, split });
+              actions.setSplit(split);
             }}
           />
           % · Vibeke pays {100 - martinPercent} %
         </div>
       </div>
+      {target === undefined ? undefined : (
+        <p className="text-xs text-muted-foreground">
+          Input values you change here only change them in {target.name}.
+          {owner === undefined ? " Lines and the split are the real ones." : ""}
+        </p>
+      )}
       {invalidCount === 0 ? undefined : (
         <p className="rounded-lg border border-warning/30 bg-warning/8 px-2.5 py-1.5 text-xs text-warning-foreground">
           {invalidCount === 1 ? "1 line doesn't" : `${invalidCount} lines don't`} come out in kr per
@@ -95,6 +171,7 @@ export function DerivedBudgetSection({ category }: { category: Category }) {
             line={line}
             inputs={inputs}
             byId={byId}
+            actions={actions}
             isJustAdded={line.id === addedLineId}
           />
         ))}
@@ -105,13 +182,19 @@ export function DerivedBudgetSection({ category }: { category: Category }) {
           size="sm"
           variant="outline"
           onClick={() => {
-            setAddedLineId(addBudgetLine({ collections, category }).id);
+            setAddedLineId(actions.add().id);
           }}
         >
           Add line
         </HotkeyButton>
       </div>
-      <UsedInputs category={category} lines={lines} byId={byId} allLines={allLines} />
+      <UsedInputs
+        category={category}
+        lines={lines}
+        byId={byId}
+        allLines={allLines}
+        scenarios={scenarios}
+      />
     </section>
   );
 }
@@ -125,14 +208,15 @@ function BudgetLineItem({
   line,
   inputs,
   byId,
+  actions,
   isJustAdded,
 }: {
   line: BudgetLine;
   inputs: readonly Input[];
   byId: InputsById;
+  actions: LineActions;
   isJustAdded: boolean;
 }) {
-  const collections = useBudgetCollections();
   const amount = budgetLineAmount(line.formula, byId);
   return (
     <li className="flex items-start gap-2 border-b border-border/50 pb-2">
@@ -145,7 +229,7 @@ function BudgetLineItem({
         onCommit={(text) => {
           const name = BudgetLineNameSchema.safeParse(text).data;
           if (name !== undefined) {
-            renameBudgetLine({ collections, line, name });
+            actions.rename(line, name);
           }
         }}
       />
@@ -157,7 +241,7 @@ function BudgetLineItem({
           mustBeKrPerTime
           compact
           onCommit={(formula) => {
-            setBudgetLineFormula({ collections, line, formula });
+            actions.setFormula(line, formula);
           }}
         />
       </div>
@@ -171,7 +255,7 @@ function BudgetLineItem({
         className="mt-1.5"
         aria-label={`Delete ${line.name}`}
         onClick={() => {
-          deleteBudgetLine({ collections, line });
+          actions.remove(line);
         }}
       >
         Delete
@@ -185,14 +269,27 @@ function UsedInputs({
   lines,
   allLines,
   byId,
+  scenarios,
 }: {
   category: Category;
   lines: readonly BudgetLine[];
   allLines: readonly BudgetLine[];
   byId: InputsById;
+  scenarios: ActiveScenarios;
 }) {
   const collections = useBudgetCollections();
-  const categories = useCategories();
+  const categories = [
+    ...useCategories(),
+    ...scenarios.active.flatMap((scenario) => scenario.categories),
+  ];
+  const { target } = scenarios;
+  const setValue = (input: Input, value: Extract<Input["definition"], { kind: "entered" }>) => {
+    if (target === undefined) {
+      setInputValue({ collections, input, value: value.value, unit: value.unit });
+    } else {
+      setScenarioInput({ collections, scenario: target, input, definition: value });
+    }
+  };
   const used = inputsUsedBy(
     lines.map((line) => line.formula),
     byId,
@@ -225,7 +322,12 @@ function UsedInputs({
           );
           return (
             <tr key={input.id} className="border-b border-border/50">
-              <td className="px-1 py-1.5">{input.name}</td>
+              <td className="px-1 py-1.5">
+                {input.name}
+                <ScenarioChangeDots
+                  scenarios={scenariosChangingInput(input.id, scenarios.active)}
+                />
+              </td>
               {definition.kind === "entered" ? (
                 <>
                   <td className="px-1 py-1.5 text-right">
@@ -240,7 +342,7 @@ function UsedInputs({
                           showActionToast({ title: `${text} isn't a number.` });
                           return;
                         }
-                        setInputValue({ collections, input, value, unit: definition.unit });
+                        setValue(input, { kind: "entered", value, unit: definition.unit });
                       }}
                     />
                   </td>
@@ -251,9 +353,8 @@ function UsedInputs({
                       placeholder="no unit"
                       value={definition.unit}
                       onCommit={(text) => {
-                        setInputValue({
-                          collections,
-                          input,
+                        setValue(input, {
+                          kind: "entered",
                           value: definition.value,
                           unit: UnitTextSchema.parse(text),
                         });

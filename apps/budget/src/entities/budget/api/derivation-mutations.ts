@@ -29,9 +29,10 @@ import type {
   MartinShare,
   UnitText,
 } from "../model/schemas.ts";
+import type { RowEdit } from "../model/row-change.ts";
+import { scenariosUsingInput } from "../model/scenario.ts";
+import type { Scenario } from "../model/scenario.ts";
 import type { BudgetCollections } from "./collections.ts";
-
-type RowEdit<Row> = { before?: Row | undefined; after?: Row | undefined };
 
 type EditableCollection<Row, Key extends string, Draft extends object> = {
   insert: (rows: Row[]) => unknown;
@@ -92,19 +93,22 @@ function editedRows<Row, Key extends string>(
 const inputKey = (input: Input) => input.id;
 const lineKey = (line: BudgetLine) => line.id;
 const categoryKey = (category: Category) => category.id;
+const scenarioKey = (scenario: Scenario) => scenario.id;
 
-function runUndoableDerivationEdit({
+export function runUndoableDerivationEdit({
   collections,
   message,
   inputs = [],
   lines = [],
   categories = [],
+  scenarios = [],
 }: {
   collections: BudgetCollections;
   message: string;
   inputs?: readonly RowEdit<Input>[];
   lines?: readonly RowEdit<BudgetLine>[];
   categories?: readonly RowEdit<Category>[];
+  scenarios?: readonly RowEdit<Scenario>[];
 }) {
   const nextCategories = editedRows(collections.categories.values(), categories, categoryKey);
   const budgetChanges = derivedBudgetChanges({
@@ -132,8 +136,10 @@ function runUndoableDerivationEdit({
       applyRowEdits(collections.inputs, inputs, inputKey);
       applyRowEdits(collections.budgetLines, lines, lineKey);
       applyRowEdits(collections.categories, categoryEdits, categoryKey);
+      applyRowEdits(collections.scenarios, scenarios, scenarioKey);
     },
     revert: () => {
+      applyRowEdits(collections.scenarios, reversed(scenarios), scenarioKey);
       applyRowEdits(collections.categories, reversed(categoryEdits), categoryKey);
       applyRowEdits(collections.budgetLines, reversed(lines), lineKey);
       applyRowEdits(collections.inputs, reversed(inputs), inputKey);
@@ -141,7 +147,7 @@ function runUndoableDerivationEdit({
   });
 }
 
-function nextFreeName(taken: readonly string[], base: string) {
+export function nextFreeName(taken: readonly string[], base: string) {
   const lower = new Set(taken.map((name) => name.toLowerCase()));
   let index = 1;
   while (lower.has(`${base} ${index}`.toLowerCase())) {
@@ -262,8 +268,15 @@ export function deleteInput({
   collections: BudgetCollections;
   input: Input;
 }) {
-  const inputs = inputsById([...collections.inputs.values()]);
-  if (isInputInUse(input.id, inputs, [...collections.budgetLines.values()])) {
+  const inputs = [...collections.inputs.values()];
+  if (
+    isInputInUse(input.id, inputsById(inputs), [...collections.budgetLines.values()]) ||
+    scenariosUsingInput({
+      inputId: input.id,
+      inputs,
+      scenarios: [...collections.scenarios.values()],
+    }).length > 0
+  ) {
     return;
   }
   runUndoableDerivationEdit({

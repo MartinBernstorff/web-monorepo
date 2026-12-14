@@ -3,29 +3,40 @@ import { Fragment, use } from "react";
 
 import {
   InputNameSchema,
+  ScenarioChangeDots,
   UnitTextSchema,
   addInput,
   circularReference,
   deleteInput,
+  formatFormula,
+  inputChangesOf,
   inputNameProblem,
   inputUsers,
   inputsById,
+  inputsWithScenarios,
   parseDecimalText,
   renameInput,
+  restoreScenarioInput,
+  scenariosChangingInput,
+  scenariosUsingInput,
   setInputFormula,
   setInputValue,
+  setScenarioInput,
   useBudgetCollections,
   useBudgetLines,
   useCategories,
   useInputs,
+  useScenarios,
 } from "../../../entities/budget/index.ts";
 import type {
+  ActiveScenarios,
   BudgetLine,
   CategoryId,
   Formula,
   Input,
   InputId,
   InputsById,
+  ScenarioId,
 } from "../../../entities/budget/index.ts";
 import {
   CommitField,
@@ -33,21 +44,39 @@ import {
   OpenInputContext,
   formatMagnitude,
 } from "../../../features/formula-editor/index.ts";
+import { ScenarioBar, resolveScenarioView } from "../../../widgets/scenario-bar/index.ts";
+import type { ScenarioView } from "../../../widgets/scenario-bar/index.ts";
 
 const NEW_INPUT_HOTKEY = "N";
-const NEW_COMPUTED_INPUT_HOTKEY = "Shift+N";
+const NEW_COMPUTED_INPUT_HOTKEY = "C";
+
+function definitionText(definition: Input["definition"], byId: InputsById) {
+  return definition.kind === "entered"
+    ? `${formatMagnitude(definition.value)} ${definition.unit}`.trim()
+    : formatFormula(definition.formula, byId);
+}
 
 export function InputsPage({
   focusedInputId,
+  scenarioView,
+  onScenarioViewChange,
   onOpenCategory,
+  onOpenScenario,
 }: {
   focusedInputId?: InputId | undefined;
+  scenarioView: ScenarioView;
+  onScenarioViewChange: (view: ScenarioView) => void;
   onOpenCategory: (categoryId: CategoryId) => void;
+  onOpenScenario: (scenarioId: ScenarioId) => void;
 }) {
+  const allScenarios = useScenarios();
+  const scenarios = resolveScenarioView(scenarioView, allScenarios);
   const collections = useBudgetCollections();
   const inputs = useInputs();
   const lines = useBudgetLines();
-  const byId = inputsById(inputs);
+  const shownInputs = inputsWithScenarios(inputs, scenarios.active);
+  const byId = inputsById(shownInputs);
+  const { target } = scenarios;
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -80,6 +109,17 @@ export function InputsPage({
           </HotkeyButton>
         </div>
       </header>
+      <ScenarioBar
+        scenarios={allScenarios}
+        resolved={scenarios}
+        onViewChange={onScenarioViewChange}
+      />
+      {target === undefined ? undefined : (
+        <p className="text-sm text-muted-foreground">
+          Showing values in {scenarios.active.map((scenario) => scenario.name).join(" + ")}. Changes
+          to values go to {target.name}; the real inputs stay as they are.
+        </p>
+      )}
       <div className="overflow-x-auto rounded-xl border bg-background p-3">
         <table className="w-full border-collapse text-sm tabular-nums">
           <thead>
@@ -100,12 +140,16 @@ export function InputsPage({
                 </td>
               </tr>
             ) : (
-              inputs.map((input) => (
+              inputs.map((input, index) => (
                 <InputRow
                   key={input.id}
                   input={input}
+                  shown={shownInputs[index] ?? input}
                   inputs={inputs}
+                  shownInputs={shownInputs}
                   byId={byId}
+                  scenarios={scenarios}
+                  onOpenScenario={onOpenScenario}
                   lines={lines}
                   isFocused={input.id === focusedInputId}
                   onOpenCategory={onOpenCategory}
@@ -121,23 +165,49 @@ export function InputsPage({
 
 function InputRow({
   input,
+  shown,
   inputs,
+  shownInputs,
   byId,
   lines,
+  scenarios,
   isFocused,
   onOpenCategory,
+  onOpenScenario,
 }: {
   input: Input;
+  shown: Input;
   inputs: readonly Input[];
+  shownInputs: readonly Input[];
   byId: InputsById;
   lines: readonly BudgetLine[];
+  scenarios: ActiveScenarios;
   isFocused: boolean;
   onOpenCategory: (categoryId: CategoryId) => void;
+  onOpenScenario: (scenarioId: ScenarioId) => void;
 }) {
   const collections = useBudgetCollections();
   const categories = useCategories();
   const users = inputUsers({ inputId: input.id, inputs: byId, lines });
+  const usingScenarios = scenariosUsingInput({
+    inputId: input.id,
+    inputs,
+    scenarios: useScenarios(),
+  });
   const openInput = use(OpenInputContext);
+  const { target } = scenarios;
+  const isChangedInTarget = target !== undefined && inputChangesOf(target)[input.id] !== undefined;
+  const setDefinition = (definition: Input["definition"]) => {
+    if (target === undefined) {
+      if (definition.kind === "entered") {
+        setInputValue({ collections, input, value: definition.value, unit: definition.unit });
+      } else {
+        setInputFormula({ collections, input, formula: definition.formula });
+      }
+    } else {
+      setScenarioInput({ collections, scenario: target, input, definition });
+    }
+  };
   const usedBy = [
     ...categories
       .filter((category) => users.categoryIds.has(category.id))
@@ -157,8 +227,16 @@ function InputRow({
         openInput?.(user.id);
       },
     })),
+    ...usingScenarios.map((scenario) => ({
+      key: scenario.id,
+      name: `${scenario.name} (scenario)`,
+      title: `Open ${scenario.name} on Budget`,
+      open: () => {
+        onOpenScenario(scenario.id);
+      },
+    })),
   ];
-  const { definition } = input;
+  const { definition } = shown;
   return (
     <tr
       ref={
@@ -187,6 +265,7 @@ function InputRow({
           }}
         />
         <span className="px-2 text-xs text-muted-foreground">{definition.kind}</span>
+        <ScenarioChangeDots scenarios={scenariosChangingInput(input.id, scenarios.active)} />
       </td>
       <td className="px-1 py-2">
         {definition.kind === "entered" ? (
@@ -202,7 +281,7 @@ function InputRow({
                   showActionToast({ title: `${text} isn't a number.` });
                   return;
                 }
-                setInputValue({ collections, input, value, unit: definition.unit });
+                setDefinition({ kind: "entered", value, unit: definition.unit });
               }}
             />
             <CommitField
@@ -211,9 +290,8 @@ function InputRow({
               placeholder="no unit"
               value={definition.unit}
               onCommit={(text) => {
-                setInputValue({
-                  collections,
-                  input,
+                setDefinition({
+                  kind: "entered",
                   value: definition.value,
                   unit: UnitTextSchema.parse(text),
                 });
@@ -221,8 +299,30 @@ function InputRow({
             />
           </div>
         ) : (
-          <ComputedValue input={input} formula={definition.formula} inputs={inputs} byId={byId} />
+          <ComputedValue
+            input={input}
+            formula={definition.formula}
+            inputs={shownInputs}
+            byId={byId}
+            onCommit={(formula) => {
+              setDefinition({ kind: "computed", formula });
+            }}
+          />
         )}
+        {isChangedInTarget ? (
+          <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+            Real: {definitionText(input.definition, inputsById(inputs))}
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => {
+                restoreScenarioInput({ collections, scenario: target, input });
+              }}
+            >
+              Restore
+            </Button>
+          </div>
+        ) : undefined}
       </td>
       <td className="px-1 py-2 text-xs text-muted-foreground">
         {usedBy.length === 0
@@ -266,13 +366,14 @@ function ComputedValue({
   formula,
   inputs,
   byId,
+  onCommit,
 }: {
   input: Input;
   formula: Formula;
   inputs: readonly Input[];
   byId: InputsById;
+  onCommit: (formula: Formula) => void;
 }) {
-  const collections = useBudgetCollections();
   return (
     <FormulaField
       label={input.name}
@@ -286,9 +387,7 @@ function ComputedValue({
           ? undefined
           : `${circular.name} is computed from ${input.name}, so it can't be used here.`;
       }}
-      onCommit={(next) => {
-        setInputFormula({ collections, input, formula: next });
-      }}
+      onCommit={onCommit}
     />
   );
 }

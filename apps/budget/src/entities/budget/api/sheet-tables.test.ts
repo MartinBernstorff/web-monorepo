@@ -161,6 +161,7 @@ describe("app tables", () => {
           groceries: { kind: "change", amounts: { martin: 400, vibeke: -200 } },
           travel: { kind: "remove" },
         },
+        inputs: { "car-km": { kind: "entered", value: 1500, unit: "km/month" } },
         categories: [
           {
             id: "daycare",
@@ -168,11 +169,30 @@ describe("app tables", () => {
             parent: "Kids",
             type: "fixed",
             budgets: { martin: 1700, vibeke: 1700 },
+            derivedSplit: 0.5,
+            lines: [
+              {
+                id: "fee",
+                categoryId: "daycare",
+                name: "Fee",
+                order: 0,
+                formula: { kind: "constant", value: 3400, unit: "kr/month" },
+              },
+            ],
           },
         ],
       }),
     ];
     expect(roundTrip(scenariosTable, scenarios)).toMatchObject({ rows: scenarios, skipped: [] });
+  });
+
+  test("a scenario row from before input changes reads as changing no inputs", () => {
+    const { rows } = parseTableRows(scenariosTable, [
+      ["id", "name", "color", "overrides", "categories"],
+      ["kid", "Kid", "orange", "{}", "[]"],
+    ]);
+
+    expect(rows).toMatchObject([{ id: "kid", inputs: {}, categories: [] }]);
   });
 
   test("a formula cell that isn't a formula skips its row", () => {

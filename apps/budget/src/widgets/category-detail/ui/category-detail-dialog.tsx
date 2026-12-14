@@ -68,6 +68,7 @@ import {
   useTransactions,
 } from "../../../entities/budget/index.ts";
 import type {
+  ActiveScenarios,
   Category,
   CategoryId,
   OwnerWeights,
@@ -179,7 +180,9 @@ export function CategoryDetailDialog({
   chartView,
   onChartViewChange,
   onFinishReview,
+  scenarios,
 }: {
+  scenarios?: ActiveScenarios | undefined;
   categoryId: CategoryId | undefined;
   categoryOrder: readonly CategoryId[];
   scope: Scope;
@@ -226,6 +229,7 @@ export function CategoryDetailDialog({
               onTableViewChange={onTableViewChange}
               chartView={chartView}
               onChartViewChange={onChartViewChange}
+              scenarios={scenarios}
               review={
                 onFinishReview === undefined
                   ? undefined
@@ -261,7 +265,9 @@ function CategoryDetail({
   chartView,
   onChartViewChange,
   review,
+  scenarios,
 }: {
+  scenarios: ActiveScenarios | undefined;
   category: Category;
   scope: Scope;
   previousCategoryId: CategoryId | undefined;
@@ -674,7 +680,9 @@ function CategoryDetail({
           </tbody>
         </table>
 
-        {isDerivedCategory ? <DerivedBudgetSection category={category} /> : undefined}
+        {isDerivedCategory ? (
+          <DerivedBudgetSection category={category} scenarios={scenarios} />
+        ) : undefined}
 
         <figure>
           <figcaption className="mb-1 flex items-center justify-between gap-4 text-xs text-muted-foreground">

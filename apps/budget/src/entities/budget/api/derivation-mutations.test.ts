@@ -1,10 +1,13 @@
 import type { UndoableChange } from "@web-monorepo/ui-lib";
 import { expect, test, vi } from "vitest";
 
+import { ScenarioNameSchema } from "../model/scenario.ts";
+import type { ScenarioId } from "../model/scenario.ts";
 import { MagnitudeSchema, UnitTextSchema } from "../model/schemas.ts";
 import type { CategoryId } from "../model/schemas.ts";
 import { createBudgetCollections, seedSampleDataIfEmpty } from "./collections.ts";
 import {
+  addInput,
   deleteInput,
   makeCategoryDerived,
   makeCategoryPlain,
@@ -12,6 +15,7 @@ import {
   setInputValue,
 } from "./derivation-mutations.ts";
 import { deleteCategory } from "./mutations.ts";
+import { applyScenario, createScenario, setScenarioInput } from "./scenario-mutations.ts";
 import { createSampleData } from "./sample-data.ts";
 
 const undoables = vi.hoisted((): UndoableChange[] => []);
@@ -62,7 +66,21 @@ async function setup() {
     const budgets = collections.categories.get(id)?.budgets;
     return (budgets?.martin ?? Number.NaN) + (budgets?.vibeke ?? Number.NaN);
   };
-  return { collections, categoryNamed, inputNamed, totalOf, lastUndo: () => undoables.at(-1) };
+  const scenario = (id: ScenarioId) => {
+    const found = collections.scenarios.get(id);
+    if (found === undefined) {
+      throw new Error(`No scenario ${id}`);
+    }
+    return found;
+  };
+  return {
+    collections,
+    categoryNamed,
+    inputNamed,
+    scenario,
+    totalOf,
+    lastUndo: () => undoables.at(-1),
+  };
 }
 
 test("changing a shared input re-derives every category using it, and undo restores them", async () => {
@@ -161,4 +179,58 @@ test("deleting a derived category deletes its lines, and undo brings them back",
 
   lastUndo()?.revert();
   expect(carLines()).toEqual(lines);
+});
+
+test("applying a scenario's input change re-derives the real budgets, and undo brings the scenario back", async () => {
+  const { collections, categoryNamed, inputNamed, scenario, totalOf, lastUndo } = await setup();
+  const car = categoryNamed("Bil");
+  const electricity = categoryNamed("Strøm");
+  const price = inputNamed("Electricity price");
+  const before = { car: totalOf(car.id), electricity: totalOf(electricity.id) };
+  const { id } = createScenario({ collections, name: ScenarioNameSchema.parse("Dear power") });
+  setScenarioInput({
+    collections,
+    scenario: scenario(id),
+    input: price,
+    definition: {
+      kind: "entered",
+      value: MagnitudeSchema.parse(5),
+      unit: UnitTextSchema.parse("kr/kWh"),
+    },
+  });
+
+  expect({ car: totalOf(car.id), electricity: totalOf(electricity.id) }).toEqual(before);
+
+  applyScenario({ collections, scenario: scenario(id) });
+
+  expect(collections.inputs.get(price.id)?.definition).toMatchObject({ value: 5 });
+  expect(totalOf(car.id)).toBe(before.car + 360);
+  expect(totalOf(electricity.id)).toBe(before.electricity + 375);
+  expect(collections.scenarios.has(id)).toBe(false);
+
+  lastUndo()?.revert();
+
+  expect(collections.inputs.get(price.id)?.definition).toEqual(price.definition);
+  expect({ car: totalOf(car.id), electricity: totalOf(electricity.id) }).toEqual(before);
+  expect(collections.scenarios.has(id)).toBe(true);
+});
+
+test("an input that a scenario changes can't be deleted", async () => {
+  const { collections, scenario } = await setup();
+  const input = addInput({ collections, kind: "entered" });
+  const { id } = createScenario({ collections, name: ScenarioNameSchema.parse("What if") });
+  setScenarioInput({
+    collections,
+    scenario: scenario(id),
+    input,
+    definition: {
+      kind: "entered",
+      value: MagnitudeSchema.parse(3),
+      unit: UnitTextSchema.parse(""),
+    },
+  });
+
+  deleteInput({ collections, input });
+
+  expect(collections.inputs.has(input.id)).toBe(true);
 });

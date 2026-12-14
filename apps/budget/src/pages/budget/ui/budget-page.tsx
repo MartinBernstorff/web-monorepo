@@ -37,8 +37,10 @@ import {
   VarianceText,
   budgetFlows,
   inputsById,
+  inputsWithScenarios,
   invalidLineCount,
   combineScenarios,
+  scenarioLines,
   deleteScenarioCategory,
   jointTransferAmounts,
   peopleInScope,
@@ -58,6 +60,7 @@ import {
   useTransactions,
 } from "../../../entities/budget/index.ts";
 import type {
+  ActiveScenarios,
   BudgetableType,
   Category,
   CategoryId,
@@ -76,6 +79,8 @@ import type {
 } from "../../../features/transaction-table/index.ts";
 import { CategoryDetailDialog } from "../../../widgets/category-detail/index.ts";
 import type { ChartView, ChartViewChange } from "../../../widgets/category-detail/index.ts";
+import { ScenarioBar, resolveScenarioView } from "../../../widgets/scenario-bar/index.ts";
+import type { ScenarioView } from "../../../widgets/scenario-bar/index.ts";
 import { budgetRowMatchesSearch, buildBudgetRows } from "../model/budget-rows.ts";
 import type { BudgetRow } from "../model/budget-rows.ts";
 import {
@@ -86,10 +91,8 @@ import {
   viewToSorting,
 } from "../model/view.ts";
 import type { BudgetView, BudgetViewChange } from "../model/view.ts";
-import { resolveScenarioView } from "../model/scenario-view.ts";
-import type { ScenarioView } from "../model/scenario-view.ts";
 import { AddCategoryDialog } from "./add-category-dialog.tsx";
-import { ScenarioBar } from "./scenario-bar.tsx";
+import { ScenarioCategoryDialog } from "./scenario-category-dialog.tsx";
 import { EditGroupsDialog } from "./edit-groups-dialog.tsx";
 import { SummaryOperator, SummaryValue } from "./summary-value.tsx";
 
@@ -124,11 +127,7 @@ const COLUMN_LAYOUT: Partial<Record<string, ColumnLayout>> = {
 const OpenCategoryContext = createContext<(categoryId: CategoryId) => void>(() => {});
 const InvalidLineCountsContext = createContext<ReadonlyMap<CategoryId, number>>(new Map());
 
-type ScenarioContextValue = {
-  active: readonly Scenario[];
-  target: Scenario | undefined;
-};
-const ScenarioContext = createContext<ScenarioContextValue>({ active: [], target: undefined });
+const ScenarioContext = createContext<ActiveScenarios>({ active: [], target: undefined });
 
 function scenarioById(active: readonly Scenario[], id: ScenarioId) {
   return active.find((scenario) => scenario.id === id);
@@ -151,8 +150,7 @@ function includesValue(row: DataTableRow<BudgetRow>, columnId: string, selected:
 }
 
 function CategoryCell({ row }: { row: DataTableRow<BudgetRow> }) {
-  const onOpenCategory = use(OpenCategoryContext);
-  const { active } = use(ScenarioContext);
+  const { active, target } = use(ScenarioContext);
   const { category, combined } = row.original;
   const addedBy =
     combined.addedBy === undefined ? undefined : scenarioById(active, combined.addedBy);
@@ -160,22 +158,15 @@ function CategoryCell({ row }: { row: DataTableRow<BudgetRow> }) {
   if (addedBy !== undefined) {
     return (
       <>
-        {category.name}
+        {addedBy.id === target?.id ? <CategoryNameButton category={category} /> : category.name}
         <ScenarioTag color={addedBy.color}>New · {addedBy.name}</ScenarioTag>
+        {isDerived(category) ? <DerivedBadges category={category} /> : undefined}
       </>
     );
   }
   return (
     <>
-      <button
-        type="button"
-        className="cursor-pointer rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={() => {
-          onOpenCategory(category.id);
-        }}
-      >
-        <span className={cn(removedBy.length > 0 && "line-through")}>{category.name}</span>
-      </button>
+      <CategoryNameButton category={category} isStruck={removedBy.length > 0} />
       {removedBy.map((scenario) => (
         <ScenarioTag key={scenario.id} color={scenario.color}>
           Removed · {scenario.name}
@@ -188,6 +179,27 @@ function CategoryCell({ row }: { row: DataTableRow<BudgetRow> }) {
       ) : undefined}
       {isDerived(category) ? <DerivedBadges category={category} /> : undefined}
     </>
+  );
+}
+
+function CategoryNameButton({
+  category,
+  isStruck = false,
+}: {
+  category: Category;
+  isStruck?: boolean;
+}) {
+  const onOpenCategory = use(OpenCategoryContext);
+  return (
+    <button
+      type="button"
+      className="cursor-pointer rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={() => {
+        onOpenCategory(category.id);
+      }}
+    >
+      <span className={cn(isStruck && "line-through")}>{category.name}</span>
+    </button>
   );
 }
 
@@ -280,7 +292,7 @@ function BudgetCell({ row, person }: { row: DataTableRow<BudgetRow>; person: Per
   const collections = useBudgetCollections();
   const { active, target } = use(ScenarioContext);
   const { category, combined } = row.original;
-  if (target === undefined && isDerived(category)) {
+  if (isDerived(category) && (target === undefined || combined.addedBy !== undefined)) {
     return (
       <span
         className="inline-block w-20 px-2 text-right"
@@ -324,7 +336,6 @@ function BudgetCell({ row, person }: { row: DataTableRow<BudgetRow>; person: Per
             setScenarioBudget({
               collections,
               scenario: target,
-              activeScenarios: active,
               row: combined,
               person,
               total,
@@ -583,12 +594,7 @@ export function BudgetPage({
 }) {
   const categories = useCategories();
   const budgetLines = useBudgetLines();
-  const inputs = inputsById(useInputs());
-  const invalidLineCounts = new Map(
-    categories
-      .filter((category) => isDerived(category))
-      .map((category) => [category.id, invalidLineCount(category.id, budgetLines, inputs)]),
-  );
+  const inputs = useInputs();
   const transactions = useTransactions();
   const today = useToday();
   const [search, setSearch] = useSearchText(view.q);
@@ -600,7 +606,22 @@ export function BudgetPage({
   const resolvedScenarios = resolveScenarioView(scenarioView, scenarios);
   const { active, target } = resolvedScenarios;
   const inScenario = target !== undefined;
-  const combined = combineScenarios(categories, active);
+  const combined = combineScenarios({ categories, scenarios: active, inputs, lines: budgetLines });
+  const scenarioInputs = inputsById(inputsWithScenarios(inputs, active));
+  const allLines = [...budgetLines, ...scenarioLines(active)];
+  const invalidLineCounts = new Map(
+    combined
+      .filter((row) => isDerived(row.category))
+      .map((row) => [row.category.id, invalidLineCount(row.category.id, allLines, scenarioInputs)]),
+  );
+  const [scenarioCategory, setScenarioCategory] = useState<{ id: CategoryId; open: boolean }>();
+  const openCategory = (categoryId: CategoryId) => {
+    if (combined.some((row) => row.category.id === categoryId && row.addedBy !== undefined)) {
+      setScenarioCategory({ id: categoryId, open: true });
+    } else {
+      onDetailCategoryChange(categoryId);
+    }
+  };
 
   const jointTransfers = jointTransferAmounts(useJointTransfers());
   const realPlanned = budgetFlows({ categories, scope, jointTransfers });
@@ -821,7 +842,7 @@ export function BudgetPage({
             </HotkeyButton>
           </div>
         </DataTableToolbar>
-        <OpenCategoryContext value={onDetailCategoryChange}>
+        <OpenCategoryContext value={openCategory}>
           <InvalidLineCountsContext value={invalidLineCounts}>
             <ScenarioContext value={{ active, target }}>
               <DataTable
@@ -875,7 +896,18 @@ export function BudgetPage({
           }
         }}
       />
+      <ScenarioCategoryDialog
+        row={combined.find(
+          (row) => row.category.id === scenarioCategory?.id && row.addedBy === target?.id,
+        )}
+        open={scenarioCategory?.open === true}
+        scenarios={resolvedScenarios}
+        onClose={() => {
+          setScenarioCategory((current) => current && { ...current, open: false });
+        }}
+      />
       <CategoryDetailDialog
+        scenarios={resolvedScenarios}
         categoryId={detailCategoryId}
         categoryOrder={visibleRows
           .filter((row) => row.original.combined.addedBy === undefined)

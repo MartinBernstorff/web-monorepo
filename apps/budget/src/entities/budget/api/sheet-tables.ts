@@ -18,7 +18,7 @@ import type {
   JointTransfer,
   SheetRowNumber,
 } from "../model/schemas.ts";
-import { ScenarioSchema } from "../model/scenario.ts";
+import { ScenarioSchema, inputChangesOf } from "../model/scenario.ts";
 import type { Scenario } from "../model/scenario.ts";
 import { parseJson } from "../../../shared/lib/json.ts";
 
@@ -189,13 +189,14 @@ export const inputsTable: SheetTable<Input, Input["id"]> = {
 
 export const scenariosTable: SheetTable<Scenario, Scenario["id"]> = {
   title: SheetTitleSchema.parse("App: Scenarios"),
-  headers: ["id", "name", "color", "overrides", "categories"],
+  headers: ["id", "name", "color", "overrides", "categories", "inputs"],
   toCells: (row) => [
     row.id,
     row.name,
     row.color,
     JSON.stringify(row.overrides),
     JSON.stringify(row.categories),
+    JSON.stringify(inputChangesOf(row)),
   ],
   fromCells: (cells) =>
     ScenarioSchema.parse({
@@ -204,6 +205,7 @@ export const scenariosTable: SheetTable<Scenario, Scenario["id"]> = {
       color: text(cells, 2),
       overrides: parseJson(text(cells, 3) || "{}"),
       categories: parseJson(text(cells, 4) || "[]"),
+      inputs: parseJson(text(cells, 5) || "{}"),
     }),
   getKey: (row) => row.id,
 };
