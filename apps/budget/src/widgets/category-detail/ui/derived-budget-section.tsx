@@ -1,6 +1,7 @@
 import { Button, HotkeyButton, formatDkk, showActionToast } from "@web-monorepo/ui-lib";
 
 import {
+  derivedSplitOf,
   BudgetLineNameSchema,
   MartinShareSchema,
   UnitTextSchema,
@@ -46,7 +47,7 @@ export function DerivedBudgetSection({ category }: { category: Category }) {
   const byId = inputsById(inputs);
   const lines = linesOf(category.id, allLines);
   const invalidCount = invalidLineCount(category.id, allLines, byId);
-  const martinPercent = Math.round((category.derivedSplit ?? 0.5) * 100);
+  const martinPercent = Math.round((derivedSplitOf(category) ?? 0.5) * 100);
 
   return (
     <section aria-label="Budget lines" className="flex flex-col gap-3">

@@ -175,6 +175,14 @@ export function budgetLineAmount(formula: Formula, inputs: InputsById): LineAmou
     : { kind: "invalid", problem: evaluationProblem(evaluation) };
 }
 
+export function derivedSplitOf(category: Category): MartinShare | undefined {
+  return typeof category.derivedSplit === "number" ? category.derivedSplit : undefined;
+}
+
+export function isDerived(category: Category) {
+  return derivedSplitOf(category) !== undefined;
+}
+
 export function linesOf(categoryId: CategoryId, lines: readonly BudgetLine[]) {
   return lines
     .filter((line) => line.categoryId === categoryId)
@@ -220,11 +228,12 @@ export function derivedBudgetChanges({
   inputs: InputsById;
 }): RowChange<CategoryId, Category>[] {
   return categories.flatMap((category) => {
-    if (category.derivedSplit === null) {
+    const split = derivedSplitOf(category);
+    if (split === undefined) {
       return [];
     }
     const budgets = derivedBudgets({
-      split: category.derivedSplit,
+      split,
       lines: linesOf(category.id, lines),
       inputs,
     });

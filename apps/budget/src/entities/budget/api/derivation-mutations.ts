@@ -3,6 +3,7 @@ import { runUndoable } from "@web-monorepo/ui-lib";
 import {
   circularReference,
   derivedBudgetChanges,
+  isDerived,
   inputsById,
   isInputInUse,
   linesOf,
@@ -375,7 +376,7 @@ export function makeCategoryDerived({
   collections: BudgetCollections;
   category: Category;
 }) {
-  if (category.derivedSplit !== null) {
+  if (isDerived(category)) {
     return;
   }
   const total = category.budgets.martin + category.budgets.vibeke;
@@ -415,7 +416,7 @@ export function makeCategoryPlain({
   collections: BudgetCollections;
   category: Category;
 }) {
-  if (category.derivedSplit === null) {
+  if (!isDerived(category)) {
     return;
   }
   runUndoableDerivationEdit({

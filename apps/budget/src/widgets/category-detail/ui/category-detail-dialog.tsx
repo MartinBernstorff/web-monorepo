@@ -23,6 +23,7 @@ import { useState } from "react";
 import type { KeyboardEvent } from "react";
 
 import {
+  isDerived,
   BUDGETABLE_TYPES,
   BudgetableTypeSchema,
   CATEGORY_TYPE_LABELS,
@@ -269,7 +270,7 @@ function CategoryDetail({
   });
 
   const totalBudget = budgetFor(category, scope);
-  const isDerived = category.derivedSplit !== null;
+  const isDerivedCategory = isDerived(category);
   const totalActual = actualOf(weights);
 
   const selectionProps = {
@@ -309,7 +310,7 @@ function CategoryDetail({
           ) : (
             <DialogDescription>
               {category.parent} · {SCOPE_LABELS[scope]}
-              {isDerived ? " · Derived budget" : ""} · Last reviewed{" "}
+              {isDerivedCategory ? " · Derived budget" : ""} · Last reviewed{" "}
               {category.lastReviewed === undefined ? "never" : formatIsoDate(category.lastReviewed)}
             </DialogDescription>
           )}
@@ -414,14 +415,14 @@ function CategoryDetail({
               size="xs"
               variant="outline"
               onClick={() => {
-                if (isDerived) {
+                if (isDerivedCategory) {
                   makeCategoryPlain({ collections, category });
                 } else {
                   makeCategoryDerived({ collections, category });
                 }
               }}
             >
-              {isDerived ? "Make plain" : "Make derived"}
+              {isDerivedCategory ? "Make plain" : "Make derived"}
             </HotkeyButton>
             <DestructiveActionButton
               hotkey={DELETE_HOTKEY}
@@ -536,7 +537,7 @@ function CategoryDetail({
                     <span className="text-xs text-muted-foreground">share</span>
                   </td>
                   <td className="px-1 py-1.5 text-right">
-                    {isDerived ? (
+                    {isDerivedCategory ? (
                       <span aria-label={`${OWNER_LABELS[person]} budget for ${category.name}`}>
                         {formatDkk(budget)}
                       </span>
@@ -568,7 +569,7 @@ function CategoryDetail({
                     />
                   </td>
                   <td className="px-1 py-1.5 text-right">
-                    {isDerived || suggestion.amount === budget ? undefined : (
+                    {isDerivedCategory || suggestion.amount === budget ? undefined : (
                       <HotkeyButton
                         hotkey={USE_AVERAGE_HOTKEYS[person]}
                         size="sm"
@@ -606,7 +607,7 @@ function CategoryDetail({
           </tbody>
         </table>
 
-        {isDerived ? <DerivedBudgetSection category={category} /> : undefined}
+        {isDerivedCategory ? <DerivedBudgetSection category={category} /> : undefined}
 
         <figure>
           <figcaption className="mb-1 flex items-center justify-between gap-4 text-xs text-muted-foreground">

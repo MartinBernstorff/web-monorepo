@@ -21,6 +21,7 @@ import type { KeyboardEvent } from "react";
 import { createContext, use, useState } from "react";
 
 import {
+  isDerived,
   BUDGETABLE_TYPES,
   BudgetableTypeSchema,
   CATEGORY_TYPE_LABELS,
@@ -141,7 +142,7 @@ function CategoryCell({ row }: { row: DataTableRow<BudgetRow> }) {
           Archived
         </Badge>
       ) : undefined}
-      {category.derivedSplit === null ? undefined : <DerivedBadges category={category} />}
+      {isDerived(category) ? <DerivedBadges category={category} /> : undefined}
     </>
   );
 }
@@ -204,7 +205,7 @@ function HorizonCell({ row }: { row: DataTableRow<BudgetRow> }) {
 function BudgetCell({ row, person }: { row: DataTableRow<BudgetRow>; person: Person }) {
   const collections = useBudgetCollections();
   const { category } = row.original;
-  if (category.derivedSplit !== null) {
+  if (isDerived(category)) {
     return (
       <span
         className="inline-block w-20 px-2 text-right"
@@ -347,7 +348,7 @@ export function BudgetPage({
   const inputs = inputsById(useInputs());
   const invalidLineCounts = new Map(
     categories
-      .filter((category) => category.derivedSplit !== null)
+      .filter((category) => isDerived(category))
       .map((category) => [category.id, invalidLineCount(category.id, budgetLines, inputs)]),
   );
   const transactions = useTransactions();

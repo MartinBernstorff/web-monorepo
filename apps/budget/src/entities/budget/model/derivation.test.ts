@@ -156,6 +156,14 @@ describe("derivedBudgetChanges", () => {
   });
 });
 
+test("derivedBudgetChanges treats a category stored before derivedSplit existed as plain", () => {
+  const stored = category("rent", null, { martin: 1, vibeke: 1 });
+  Reflect.deleteProperty(stored, "derivedSplit");
+  expect(derivedBudgetChanges({ categories: [stored], lines: [], inputs: inputsById([]) })).toEqual(
+    [],
+  );
+});
+
 test("inputUsers finds categories that use an input through computed inputs", () => {
   const users = inputUsers({
     inputId: InputIdSchema.parse("km"),
