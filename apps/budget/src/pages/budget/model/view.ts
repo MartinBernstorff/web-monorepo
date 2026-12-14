@@ -23,12 +23,16 @@ const SortSchema = z.templateLiteral([z.enum(["", "-"]), SortableColumnSchema]);
 type Sort = z.infer<typeof SortSchema>;
 const DEFAULT_SORT: Sort = "-variance";
 
+export const BudgetGroupBySchema = z.enum(["none", "group", "type"]);
+export type BudgetGroupBy = z.infer<typeof BudgetGroupBySchema>;
+
 export const BudgetViewSchema = z.object({
   q: SearchQuerySchema.optional(),
   groups: z.array(ParentGroupSchema).optional(),
   types: z.array(BudgetableTypeSchema).optional(),
   horizons: z.array(HorizonSchema).optional(),
   sort: SortSchema.optional(),
+  groupBy: BudgetGroupBySchema.optional(),
 });
 export type BudgetView = z.infer<typeof BudgetViewSchema>;
 export type BudgetViewChange = (view: BudgetView, options?: { replace?: boolean }) => void;
@@ -53,6 +57,7 @@ export function columnFiltersToView(
   return cleanView({
     q: view.q,
     sort: view.sort,
+    groupBy: view.groupBy,
     groups: z.array(ParentGroupSchema).optional().parse(valueOf("group")),
     types: z.array(BudgetableTypeSchema).optional().parse(valueOf("type")),
     horizons: z.array(HorizonSchema).optional().parse(valueOf("horizon")),
@@ -84,9 +89,10 @@ export function cleanView(view: BudgetView): BudgetView {
     types: nonEmpty(view.types),
     horizons: nonEmpty(view.horizons),
     sort: view.sort === DEFAULT_SORT ? undefined : view.sort,
+    groupBy: view.groupBy === "none" ? undefined : view.groupBy,
   };
 }
 
 export function clearFilters(view: BudgetView): BudgetView {
-  return { q: view.q, sort: view.sort };
+  return { q: view.q, sort: view.sort, groupBy: view.groupBy };
 }

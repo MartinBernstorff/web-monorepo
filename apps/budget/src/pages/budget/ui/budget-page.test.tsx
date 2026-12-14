@@ -226,6 +226,35 @@ test("sorts by variance by default, and by any column on its header", async () =
   expect(categoryNames()).toStrictEqual(["Dagligvarer", "Gaver", "Løn", "Take-away"]);
 });
 
+test("grouping puts each group's categories under a header with its budget subtotal", async () => {
+  const { user } = await renderBudgetPage();
+
+  await user.click(
+    within(screen.getByRole("group", { name: "Group by" })).getByRole("button", { name: "Group" }),
+  );
+
+  const headers = screen
+    .getAllByRole("rowheader")
+    .map((header) => header.closest("tr")?.textContent);
+  expect(headers).toStrictEqual([
+    expect.stringMatching(/^Indtægter1.*kr 30\.000/u),
+    expect.stringMatching(/^Mad2.*kr 3\.400.*kr 3\.100/u),
+    expect.stringMatching(/^Andet1/u),
+  ]);
+  expect(
+    screen.getAllByRole("row").map((row) => within(row).queryAllByRole("button")[0]?.textContent),
+  ).toStrictEqual([
+    "Category",
+    undefined,
+    "Løn",
+    undefined,
+    "Dagligvarer",
+    "Take-away",
+    undefined,
+    "Gaver",
+  ]);
+});
+
 test("column filters narrow the rows, and clearing them restores every category", async () => {
   const { user } = await renderBudgetPage();
 

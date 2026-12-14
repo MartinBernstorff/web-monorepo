@@ -85,6 +85,7 @@ export {
 export type {
   ColumnFilter,
   ColumnLayout,
+  DataTableGrouping,
   DataTableColumn,
   DataTableInstance,
   DataTableRow,
