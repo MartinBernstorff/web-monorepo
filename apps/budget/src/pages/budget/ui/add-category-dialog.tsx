@@ -124,7 +124,7 @@ function AddCategoryForm({
             <DialogDescription>
               {scenario === undefined
                 ? "It starts with no budget. Set one in the category's details."
-                : "It only exists in this scenario until you apply it to the real budget. Set its budget in the table."}
+                : "It only exists in this scenario until you apply it to the real budget. Set its budget in the table, or open it to derive the budget from inputs."}
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-3">

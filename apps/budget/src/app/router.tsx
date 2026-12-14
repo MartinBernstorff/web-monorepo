@@ -11,9 +11,10 @@ import { z } from "zod";
 import { CategoryIdSchema, InputIdSchema } from "../entities/budget/index.ts";
 import type { SheetSync } from "../entities/budget/index.ts";
 import { TransactionViewSchema } from "../features/transaction-table/index.ts";
-import { BudgetViewSchema, ReviewViewSchema, ScenarioViewSchema } from "../pages/budget/index.ts";
+import { BudgetViewSchema, ReviewViewSchema } from "../pages/budget/index.ts";
 import { CompareViewSchema } from "../pages/compare/index.ts";
 import { ChartViewSchema } from "../widgets/category-detail/index.ts";
+import { ScenarioViewSchema } from "../widgets/scenario-bar/index.ts";
 import { AppShell } from "./app-shell.tsx";
 
 const rootRoute = createRootRouteWithContext<{ sync: SheetSync | undefined }>()({
@@ -78,7 +79,7 @@ const compareRoute = createRoute({
 const inputsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/inputs",
-  validateSearch: z.object({ input: InputIdSchema.optional() }),
+  validateSearch: z.object({ input: InputIdSchema.optional() }).extend(ScenarioViewSchema.shape),
 }).lazy(async () => (await import("./routes/inputs.lazy.tsx")).Route);
 
 const routeTree = rootRoute.addChildren([

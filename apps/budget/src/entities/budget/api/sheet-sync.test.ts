@@ -21,6 +21,7 @@ import {
   budgetLinesTable,
   categoriesTable,
   inputsTable,
+  scenariosTable,
 } from "./sheet-tables.ts";
 
 function memoryStorage() {
@@ -139,19 +140,21 @@ describe("syncWithSheet", () => {
     expect(cachedCategories(storage)).toContain("internet");
     expect(cachedCategories(storage)).not.toContain("dagligvarer");
   });
-  test("a categories tab from before archiving gets the archived header", async () => {
+  test("categories and scenarios tabs from older versions get their new headers", async () => {
     const { fake, collections } = setup({
       tabs: {
         [categoriesTable.title]: [
           categoriesTable.headers.slice(0, -1),
           ["husleje", "Husleje", "Hjemshusleje", "fixed", "1m", 5000, 0, 0, 0],
         ],
+        [scenariosTable.title]: [scenariosTable.headers.slice(0, -1)],
       },
     });
 
     await syncWithSheet(collections, fake.client, []);
 
     expect(fake.rows(categoriesTable.title)?.[0]).toEqual(categoriesTable.headers);
+    expect(fake.rows(scenariosTable.title)?.[0]).toEqual(scenariosTable.headers);
     expect(collections.categories.get(CategorySchema.shape.id.parse("husleje"))?.archived).toBe(
       false,
     );

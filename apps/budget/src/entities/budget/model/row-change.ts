@@ -6,6 +6,8 @@ export type RowChange<Key extends string, Row extends object> = {
   after: Partial<Row>;
 };
 
+export type RowEdit<Row> = { before?: Row | undefined; after?: Row | undefined };
+
 export function invertRowChanges<Key extends string, Row extends object>(
   changes: readonly RowChange<Key, Row>[],
 ): RowChange<Key, Row>[] {

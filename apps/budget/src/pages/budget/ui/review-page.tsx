@@ -64,7 +64,7 @@ export function ReviewPage({
   const step = view.step ?? "inbox";
 
   const rows = buildBudgetRows({
-    combined: combineScenarios(categories, []),
+    combined: combineScenarios({ categories, scenarios: [], inputs: [], lines: [] }),
     transactions,
     scope,
     today,

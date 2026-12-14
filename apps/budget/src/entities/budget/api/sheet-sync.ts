@@ -163,12 +163,22 @@ export async function syncWithSheet(
       await client.updateRows([{ range: a1Range(table.title, "A1"), rows: [table.headers] }]);
     }),
   );
-  const categoryRows = await client.readRows(a1Range(categoriesTable.title), "unformatted");
-  if (categoriesTable.headers.some((header, index) => categoryRows[0]?.[index] !== header)) {
-    await client.updateRows([
-      { range: a1Range(categoriesTable.title, "A1"), rows: [categoriesTable.headers] },
-    ]);
-  }
+  const [categoryRows, scenarioHeaders] = await Promise.all([
+    client.readRows(a1Range(categoriesTable.title), "unformatted"),
+    client.readRows(a1Range(scenariosTable.title, "1:1"), "unformatted"),
+  ]);
+  await Promise.all(
+    [
+      { table: categoriesTable, headers: categoryRows[0] },
+      { table: scenariosTable, headers: scenarioHeaders[0] },
+    ]
+      .filter(({ table, headers }) =>
+        table.headers.some((header, index) => headers?.[index] !== header),
+      )
+      .map(({ table }) =>
+        client.updateRows([{ range: a1Range(table.title, "A1"), rows: [table.headers] }]),
+      ),
+  );
   if (!hasDataRows(categoryRows) && titles.has(MONTHLY_TAB_TITLE)) {
     const monthly = await client.readRows(a1Range(MONTHLY_TAB_TITLE), "formatted");
     await client.appendRows(

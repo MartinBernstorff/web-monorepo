@@ -20,6 +20,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import { ScopeSwitch, nextScope } from "../entities/budget/index.ts";
+import { ScenarioViewSchema } from "../widgets/scenario-bar/index.ts";
 import { OpenInputContext } from "../features/formula-editor/index.ts";
 import type { Scope, SheetSync } from "../entities/budget/index.ts";
 import { DataSourcePanel } from "./data-source-panel.tsx";
@@ -48,7 +49,8 @@ export function AppShell({ sync, children }: { sync: SheetSync | undefined; chil
   return (
     <OpenInputContext
       value={(inputId) => {
-        void navigate({ to: "/inputs", search: { input: inputId } });
+        const scenarioView = ScenarioViewSchema.safeParse(router.state.location.search).data;
+        void navigate({ to: "/inputs", search: { ...scenarioView, input: inputId } });
       }}
     >
       <SidebarProvider className="text-foreground">
