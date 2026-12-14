@@ -90,6 +90,23 @@ export {
 } from "./model/budget-math.ts";
 export type { BudgetableType, Flows, JointTransfers, RawFlows } from "./model/budget-math.ts";
 export { transactionMatchesSearch } from "./model/search.ts";
+export {
+  ScenarioColorSchema,
+  ScenarioIdSchema,
+  ScenarioNameSchema,
+  ScenarioSchema,
+  combineScenarios,
+  scenarioChangeCount,
+  scenarioNameProblem,
+} from "./model/scenario.ts";
+export type {
+  CombinedCategory,
+  Scenario,
+  ScenarioChange,
+  ScenarioColor,
+  ScenarioId,
+  ScenarioName,
+} from "./model/scenario.ts";
 export { invertRowChanges, recategorizeChanges } from "./model/row-change.ts";
 export type { RowChange } from "./model/row-change.ts";
 
@@ -101,8 +118,21 @@ export {
   useBudgetCollections,
   useCategories,
   useJointTransfers,
+  useScenarios,
   useTransactions,
 } from "./api/collections.ts";
+export {
+  addScenarioCategory,
+  applyScenario,
+  applyScenarioProblem,
+  createScenario,
+  deleteScenario,
+  deleteScenarioCategory,
+  removeInScenario,
+  renameScenario,
+  restoreInScenario,
+  setScenarioBudget,
+} from "./api/scenario-mutations.ts";
 export type { BudgetCollections } from "./api/collections.ts";
 export {
   addCategory,
@@ -134,5 +164,6 @@ export type { SheetConnection } from "./api/sheet-writes.ts";
 
 export { CategorySelect } from "./ui/category-select.tsx";
 export { OwnerTag } from "./ui/owner-tag.tsx";
+export { ScenarioDot, ScenarioTag } from "./ui/scenario-tag.tsx";
 export { ScopeSwitch } from "./ui/scope-switch.tsx";
 export { VarianceText } from "./ui/variance.tsx";

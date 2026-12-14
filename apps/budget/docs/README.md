@@ -37,6 +37,14 @@ Add a category from the budget view (N); its detail dialog opens so you can set 
 
 A group is the `parent` text its categories share, not a record of its own: it exists while it has categories, so you create one by adding or moving a category into it. Group names match ignoring case, so typing `mad` reuses `Mad`. Edit groups (E) renames a group (renaming to another group's name merges them) or deletes it with its categories, which is only allowed while none of them is in use.
 
+## Scenarios
+
+A scenario is a possible future, such as a new car or a kid, shown as a chip above the budget table. It stores overrides on top of the real budget, not a copy of it, so later edits to the real budget flow into every scenario. An override is either a change per person (`+1.500`) or a removal (the category becomes 0, which beats any change). A scenario can also hold categories of its own, which have no horizon and exist nowhere else.
+
+Clicking a chip (Alt+1…9) turns the scenario on or off. Its pencil (Alt+Shift+1…9) makes it the one you edit, turning it on if needed; with none picked, the last one turned on is edited. The edited scenario's chip is outlined and holds its actions: a ⋯ menu and delete. Real budget (Alt+0) turns them all off. Applied scenarios add up, and are kept in the URL (`?scenarios=…&editing=…`). While any is applied, the table shows the combined budget: you type the total you want and the edited scenario stores the difference, dots mark which scenarios changed a cell (hover for the breakdown), and Actual / vs. budget become Real / Δ vs real. Review and Compare always use the real budget.
+
+Apply to real budget (Shift+A) adds the scenario's changes to the real budget, archives what it removes, turns its own categories into real ones (horizon Monthly) and deletes the scenario; it refuses while one of its categories' names is taken. New scenario (Shift+N), Rename (Shift+R), Duplicate (Shift+D) and Delete (Mod+Backspace) round it out; Rename, Duplicate and Apply act on the edited scenario.
+
 ## Review
 
 Review (`/review`) walks through three steps; Mod+Enter moves on. First the To categorize table. Then every unarchived category, ranked by absolute deviation between actual and budget (over and under alike), opened one by one in the category dialog, where J on the last one finishes. The ranking is frozen when this step starts, so fixing a budget doesn't reshuffle the list. Last a summary: transactions categorized, budgets changed and budgeted cashflow before and after. The "before" snapshot lives in the page, so a reload starts it over.
