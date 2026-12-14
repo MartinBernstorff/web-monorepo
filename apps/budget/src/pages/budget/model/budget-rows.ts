@@ -6,7 +6,7 @@ import {
   scopeWeights,
 } from "../../../entities/budget/index.ts";
 import type {
-  Category,
+  CombinedCategory,
   IsoDate,
   Scope,
   SearchQuery,
@@ -14,27 +14,39 @@ import type {
 } from "../../../entities/budget/index.ts";
 
 export function buildBudgetRows({
-  categories,
+  combined,
   transactions,
   scope,
   today,
   showArchived,
 }: {
-  categories: readonly Category[];
+  combined: readonly CombinedCategory[];
   transactions: readonly Transaction[];
   scope: Scope;
   today: IsoDate;
   showArchived: boolean;
 }) {
   const weights = scopeWeights(scope);
-  return categories
-    .filter((category) => isBudgetable(category))
-    .filter((category) => showArchived || !category.archived)
-    .map((category) => {
-      const actual = actualFor({ category, transactions, weights, today });
-      const budget = budgetFor(category, scope);
-      return { category, actual, budget, badness: badness(category.type, actual, budget) };
-    });
+  return combined.flatMap((row) => {
+    const { category } = row;
+    if (!isBudgetable(category) || (!showArchived && category.archived)) {
+      return [];
+    }
+    const actual = actualFor({ category, transactions, weights, today });
+    const budget = budgetFor(category, scope);
+    const real = row.realBudgets === undefined ? 0 : budgetFor({ budgets: row.realBudgets }, scope);
+    return [
+      {
+        category,
+        combined: row,
+        actual,
+        budget,
+        badness: badness(category.type, actual, budget),
+        real,
+        changeBadness: badness(category.type, budget, real),
+      },
+    ];
+  });
 }
 
 export type BudgetRow = ReturnType<typeof buildBudgetRows>[number];

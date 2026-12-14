@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 
+import { ScenarioSchema } from "../model/scenario.ts";
 import { IsoDateSchema } from "../model/schemas.ts";
 import { createSampleData } from "./sample-data.ts";
 import { categoriesFromMonthlyRows, parseKroner } from "./monthly-tab.ts";
@@ -10,6 +11,7 @@ import {
   inputsTable,
   jointTransfersTable,
   parseTableRows,
+  scenariosTable,
 } from "./sheet-tables.ts";
 import type { SheetTable } from "./sheet-tables.ts";
 
@@ -150,6 +152,27 @@ describe("app tables", () => {
       rows: sample.budgetLines,
       skipped: [],
     });
+    const scenarios = [
+      ScenarioSchema.parse({
+        id: "kid",
+        name: "Kid",
+        color: "orange",
+        overrides: {
+          groceries: { kind: "change", amounts: { martin: 400, vibeke: -200 } },
+          travel: { kind: "remove" },
+        },
+        categories: [
+          {
+            id: "daycare",
+            name: "Daycare",
+            parent: "Kids",
+            type: "fixed",
+            budgets: { martin: 1700, vibeke: 1700 },
+          },
+        ],
+      }),
+    ];
+    expect(roundTrip(scenariosTable, scenarios)).toMatchObject({ rows: scenarios, skipped: [] });
   });
 
   test("a formula cell that isn't a formula skips its row", () => {

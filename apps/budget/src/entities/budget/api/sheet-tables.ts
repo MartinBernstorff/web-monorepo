@@ -18,6 +18,9 @@ import type {
   JointTransfer,
   SheetRowNumber,
 } from "../model/schemas.ts";
+import { ScenarioSchema } from "../model/scenario.ts";
+import type { Scenario } from "../model/scenario.ts";
+import { parseJson } from "../../../shared/lib/json.ts";
 
 export type SkippedRow = {
   tab: SheetTitle;
@@ -184,6 +187,27 @@ export const inputsTable: SheetTable<Input, Input["id"]> = {
   getKey: (row) => row.id,
 };
 
+export const scenariosTable: SheetTable<Scenario, Scenario["id"]> = {
+  title: SheetTitleSchema.parse("App: Scenarios"),
+  headers: ["id", "name", "color", "overrides", "categories"],
+  toCells: (row) => [
+    row.id,
+    row.name,
+    row.color,
+    JSON.stringify(row.overrides),
+    JSON.stringify(row.categories),
+  ],
+  fromCells: (cells) =>
+    ScenarioSchema.parse({
+      id: text(cells, 0),
+      name: text(cells, 1),
+      color: text(cells, 2),
+      overrides: parseJson(text(cells, 3) || "{}"),
+      categories: parseJson(text(cells, 4) || "[]"),
+    }),
+  getKey: (row) => row.id,
+};
+
 export const budgetLinesTable: SheetTable<BudgetLine, BudgetLine["id"]> = {
   title: SheetTitleSchema.parse("App: Budget lines"),
   headers: ["id", "categoryId", "name", "order", "formula"],
@@ -205,6 +229,7 @@ export const APP_TABLES = [
   jointTransfersTable,
   inputsTable,
   budgetLinesTable,
+  scenariosTable,
 ];
 
 const isBlankRow = (cells: readonly string[]) => cells.every((cell) => cell.trim() === "");

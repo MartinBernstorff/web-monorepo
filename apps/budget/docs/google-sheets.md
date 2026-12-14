@@ -48,7 +48,8 @@ The access token lasts about an hour and is kept in `sessionStorage`, so each ta
 
 ## What the app does to the sheet
 
-- It owns five tabs and creates them with a header row if they are missing: `App: Accounts` (bank accounts, the home's value as an `asset`, loans as `debt`), `App: Categories`, `App: Joint transfers`, `App: Inputs` and `App: Budget lines`. Column A is each row's key. Do not reorder the columns; adding rows by hand is fine. Earlier versions also created `App: Transactions`; it is no longer read and can be deleted.
+- It owns six tabs and creates them with a header row if they are missing: `App: Accounts` (bank accounts, the home's value as an `asset`, loans as `debt`), `App: Categories`, `App: Joint transfers`, `App: Scenarios` (one row per scenario; its overrides and own categories are JSON cells), `App: Inputs` and `App: Budget lines`. Column A is each row's key. Do not reorder the columns; adding rows by hand is fine. Earlier versions also created `App: Transactions`; it is no longer read and can be deleted.
+
 - Transactions come from your own ledger tabs (see below). The app never adds, deletes or reorders ledger rows.
 - When `App: Categories` has no data rows, it is seeded from the `Monthly` tab: category name (column A), budget (column D, written to Martin's budget) and parent group (column E). Type is guessed from the parent group and sign, and horizon defaults to 1 month; fix both in the budget view. The app never writes the `Monthly` tab.
 - Renaming a category rewrites the `Category` cell of every ledger row in it, with the same checks as recategorizing. `App: Categories` has an `archived` column (`TRUE` or blank) and a `lastReviewed` date column (`yyyy-mm-dd` or blank); the app adds the headers to older sheets.

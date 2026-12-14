@@ -11,6 +11,7 @@ import { useState } from "react";
 
 import {
   VarianceText,
+  combineScenarios,
   jointTransferAmounts,
   markCategoryReviewed,
   useBudgetCollections,
@@ -62,7 +63,13 @@ export function ReviewPage({
   const [frozenOrder, setFrozenOrder] = useState<CategoryId[]>();
   const step = view.step ?? "inbox";
 
-  const rows = buildBudgetRows({ categories, transactions, scope, today, showArchived: false });
+  const rows = buildBudgetRows({
+    combined: combineScenarios(categories, []),
+    transactions,
+    scope,
+    today,
+    showArchived: false,
+  });
   const order = frozenOrder ?? reviewOrder(rows);
   const reviewed = new Set(
     categories.filter((category) => category.lastReviewed === today).map((category) => category.id),

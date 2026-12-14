@@ -62,15 +62,22 @@ export function useHotkeyPress(hotkey: HotkeyChord, enabled: boolean) {
 
 export type HotkeyButtonProps = Omit<ComponentProps<typeof Button>, "ref"> & {
   hotkey: HotkeyChord;
+  showHint?: boolean;
 };
 
-export function HotkeyButton({ hotkey, children, disabled, ...props }: HotkeyButtonProps) {
+export function HotkeyButton({
+  hotkey,
+  showHint = true,
+  children,
+  disabled,
+  ...props
+}: HotkeyButtonProps) {
   const { buttonProps, hint } = useHotkeyPress(hotkey, disabled !== true);
 
   return (
     <Button disabled={disabled} {...buttonProps} {...props}>
       {children}
-      {hint}
+      {showHint ? hint : undefined}
     </Button>
   );
 }

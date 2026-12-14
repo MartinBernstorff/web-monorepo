@@ -84,6 +84,8 @@ function BudgetPageWithDetailState() {
       scope="all"
       view={view}
       onViewChange={setView}
+      scenarioView={{}}
+      onScenarioViewChange={() => {}}
       detailCategoryId={detailCategoryId}
       onDetailCategoryChange={setDetailCategoryId}
       onShowTransactions={() => {}}

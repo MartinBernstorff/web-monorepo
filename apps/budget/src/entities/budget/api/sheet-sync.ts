@@ -20,6 +20,7 @@ import {
   inputsTable,
   jointTransfersTable,
   parseTableRows,
+  scenariosTable,
 } from "./sheet-tables.ts";
 import type { SheetTable, SkippedRow } from "./sheet-tables.ts";
 import { upsertSheetRows } from "./sheet-writes.ts";
@@ -185,18 +186,20 @@ export async function syncWithSheet(
     categories: [...collections.categories.values()],
   });
   await appendMissingAccounts(client, ledger.accountOwners);
-  const [skippedAccounts, skippedJointTransfers, skippedInputs, skippedLines] = await Promise.all([
-    pullTable(client, accountsTable, collections.accounts),
-    pullTable(client, jointTransfersTable, collections.jointTransfers),
-    pullTable(client, inputsTable, collections.inputs),
-    pullTable(client, budgetLinesTable, collections.budgetLines),
-    replaceCache(
-      collections.transactions,
-      ledger.transactions,
-      (transaction) => transaction.id,
-      (a, b) => JSON.stringify(a) === JSON.stringify(b),
-    ),
-  ]);
+  const [skippedAccounts, skippedJointTransfers, skippedInputs, skippedLines, skippedScenarios] =
+    await Promise.all([
+      pullTable(client, accountsTable, collections.accounts),
+      pullTable(client, jointTransfersTable, collections.jointTransfers),
+      pullTable(client, inputsTable, collections.inputs),
+      pullTable(client, budgetLinesTable, collections.budgetLines),
+      pullTable(client, scenariosTable, collections.scenarios),
+      replaceCache(
+        collections.transactions,
+        ledger.transactions,
+        (transaction) => transaction.id,
+        (a, b) => JSON.stringify(a) === JSON.stringify(b),
+      ),
+    ]);
   await recomputeStaleDerivedBudgets(collections, client);
   const skippedRows: SkippedRow[] = [
     ...skippedCategories,
@@ -204,6 +207,7 @@ export async function syncWithSheet(
     ...skippedJointTransfers,
     ...skippedInputs,
     ...skippedLines,
+    ...skippedScenarios,
     ...ledger.skippedRows,
   ];
   return { skippedRows, unknownCategories: ledger.unknownCategories };

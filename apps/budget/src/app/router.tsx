@@ -11,7 +11,7 @@ import { z } from "zod";
 import { CategoryIdSchema, InputIdSchema } from "../entities/budget/index.ts";
 import type { SheetSync } from "../entities/budget/index.ts";
 import { TransactionViewSchema } from "../features/transaction-table/index.ts";
-import { BudgetViewSchema, ReviewViewSchema } from "../pages/budget/index.ts";
+import { BudgetViewSchema, ReviewViewSchema, ScenarioViewSchema } from "../pages/budget/index.ts";
 import { CompareViewSchema } from "../pages/compare/index.ts";
 import { ChartViewSchema } from "../widgets/category-detail/index.ts";
 import { AppShell } from "./app-shell.tsx";
@@ -40,7 +40,7 @@ const indexRoute = createRoute({
 const budgetRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/budget",
-  validateSearch: BudgetViewSchema.extend({
+  validateSearch: BudgetViewSchema.extend(ScenarioViewSchema.shape).extend({
     category: CategoryIdSchema.optional(),
     detail: TransactionViewSchema.optional(),
     chart: ChartViewSchema.optional(),

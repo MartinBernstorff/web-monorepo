@@ -131,6 +131,23 @@ export {
 export type { FormulaParse, FormulaStep, FormulaToken } from "./model/formula-text.ts";
 export { formatUnit } from "./model/units.ts";
 export type { Quantity } from "./model/units.ts";
+export {
+  ScenarioColorSchema,
+  ScenarioIdSchema,
+  ScenarioNameSchema,
+  ScenarioSchema,
+  combineScenarios,
+  scenarioChangeCount,
+  scenarioNameProblem,
+} from "./model/scenario.ts";
+export type {
+  CombinedCategory,
+  Scenario,
+  ScenarioChange,
+  ScenarioColor,
+  ScenarioId,
+  ScenarioName,
+} from "./model/scenario.ts";
 export { invertRowChanges, recategorizeChanges } from "./model/row-change.ts";
 export type { RowChange } from "./model/row-change.ts";
 
@@ -144,8 +161,21 @@ export {
   useCategories,
   useInputs,
   useJointTransfers,
+  useScenarios,
   useTransactions,
 } from "./api/collections.ts";
+export {
+  addScenarioCategory,
+  applyScenario,
+  applyScenarioProblem,
+  createScenario,
+  deleteScenario,
+  deleteScenarioCategory,
+  removeInScenario,
+  renameScenario,
+  restoreInScenario,
+  setScenarioBudget,
+} from "./api/scenario-mutations.ts";
 export type { BudgetCollections } from "./api/collections.ts";
 export {
   addCategory,
@@ -192,5 +222,6 @@ export type { SheetConnection } from "./api/sheet-writes.ts";
 
 export { CategorySelect } from "./ui/category-select.tsx";
 export { OwnerTag } from "./ui/owner-tag.tsx";
+export { ScenarioDot, ScenarioTag } from "./ui/scenario-tag.tsx";
 export { ScopeSwitch } from "./ui/scope-switch.tsx";
 export { VarianceText } from "./ui/variance.tsx";

@@ -25,12 +25,14 @@ import {
   sheetWriteHandlers,
 } from "./sheet-writes.ts";
 import type { SheetConnection } from "./sheet-writes.ts";
+import { ScenarioSchema } from "../model/scenario.ts";
 import {
   accountsTable,
   budgetLinesTable,
   categoriesTable,
   inputsTable,
   jointTransfersTable,
+  scenariosTable,
 } from "./sheet-tables.ts";
 
 export function createBudgetCollections({
@@ -105,6 +107,16 @@ export function createBudgetCollections({
         schema: BudgetLineSchema,
         getKey: (line) => line.id,
         ...sheetWriteHandlers(sheet, budgetLinesTable),
+      }),
+    ),
+    scenarios: createCollection(
+      localStorageCollectionOptions({
+        id: `${storageKeyPrefix}:scenarios`,
+        storageKey: `${storageKeyPrefix}:scenarios`,
+        storage,
+        schema: ScenarioSchema,
+        getKey: (scenario) => scenario.id,
+        ...sheetWriteHandlers(sheet, scenariosTable),
       }),
     ),
   };
@@ -204,5 +216,12 @@ export function useBudgetLines() {
   const { budgetLines } = useBudgetCollections();
   return useLiveQuery({
     query: (q) => q.from({ line: budgetLines }).orderBy(({ line }) => line.order),
+  }).data;
+}
+
+export function useScenarios() {
+  const { scenarios } = useBudgetCollections();
+  return useLiveQuery({
+    query: (q) => q.from({ scenario: scenarios }).orderBy(({ scenario }) => scenario.name),
   }).data;
 }
