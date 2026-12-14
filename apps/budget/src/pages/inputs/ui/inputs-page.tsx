@@ -18,7 +18,13 @@ import {
   useCategories,
   useInputs,
 } from "../../../entities/budget/index.ts";
-import type { BudgetLine, Formula, Input, InputsById } from "../../../entities/budget/index.ts";
+import type {
+  BudgetLine,
+  Formula,
+  Input,
+  InputId,
+  InputsById,
+} from "../../../entities/budget/index.ts";
 import {
   CommitField,
   FormulaField,
@@ -28,7 +34,7 @@ import {
 const NEW_INPUT_HOTKEY = "N";
 const NEW_COMPUTED_INPUT_HOTKEY = "Shift+N";
 
-export function InputsPage() {
+export function InputsPage({ focusedInputId }: { focusedInputId?: InputId | undefined }) {
   const collections = useBudgetCollections();
   const inputs = useInputs();
   const lines = useBudgetLines();
@@ -86,7 +92,14 @@ export function InputsPage() {
               </tr>
             ) : (
               inputs.map((input) => (
-                <InputRow key={input.id} input={input} inputs={inputs} byId={byId} lines={lines} />
+                <InputRow
+                  key={input.id}
+                  input={input}
+                  inputs={inputs}
+                  byId={byId}
+                  lines={lines}
+                  isFocused={input.id === focusedInputId}
+                />
               ))
             )}
           </tbody>
@@ -101,11 +114,13 @@ function InputRow({
   inputs,
   byId,
   lines,
+  isFocused,
 }: {
   input: Input;
   inputs: readonly Input[];
   byId: InputsById;
   lines: readonly BudgetLine[];
+  isFocused: boolean;
 }) {
   const collections = useBudgetCollections();
   const categories = useCategories();
@@ -116,7 +131,17 @@ function InputRow({
   ];
   const { definition } = input;
   return (
-    <tr className="border-b border-border/50 align-top">
+    <tr
+      ref={
+        isFocused
+          ? (row) => {
+              row?.scrollIntoView({ block: "center" });
+            }
+          : undefined
+      }
+      aria-current={isFocused ? "true" : undefined}
+      className="border-b border-border/50 align-top aria-[current]:bg-info/8"
+    >
       <td className="px-1 py-2">
         <CommitField
           className="w-56 font-medium"

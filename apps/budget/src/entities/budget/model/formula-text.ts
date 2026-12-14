@@ -1,7 +1,7 @@
 import { evaluateFormula, formatDecimalText, parseDecimalText } from "./derivation.ts";
 import type { Evaluation, InputsById } from "./derivation.ts";
 import { MagnitudeSchema, UnitTextSchema } from "./schemas.ts";
-import type { Expression, Formula, FormulaOperator, Input } from "./schemas.ts";
+import type { Expression, Formula, FormulaOperator, Input, InputId } from "./schemas.ts";
 
 type Span = { start: number; end: number };
 
@@ -356,6 +356,7 @@ export type FormulaStep = Span & {
   value: Evaluation | undefined;
   running: Evaluation | undefined;
   isInsideGroup: boolean;
+  inputId: InputId | undefined;
 };
 
 function innermostOpenGroup(tokens: readonly FormulaToken[], end: number) {
@@ -400,6 +401,7 @@ export function formulaSteps(
         ? evaluatePrefix(text.slice(groupStart, token.end), inputs, byId)
         : running,
       isInsideGroup,
+      inputId: token.kind === "reference" ? findInputByName(token.name, inputs)?.id : undefined,
     };
   });
 }

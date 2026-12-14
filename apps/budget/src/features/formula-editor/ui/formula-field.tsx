@@ -1,5 +1,5 @@
 import { Input as TextInput } from "@web-monorepo/ui-lib";
-import { useId, useRef, useState } from "react";
+import { use, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import {
@@ -23,6 +23,7 @@ import type {
 import { formatMagnitude, formatQuantity } from "./format.ts";
 import { FormulaSteps } from "./formula-steps.tsx";
 import { InputPicker, pickerOptions } from "./input-picker.tsx";
+import { OpenInputContext } from "./open-input.ts";
 
 const TEXT_INSET = "calc(var(--spacing) * 3 - 1px)";
 
@@ -166,6 +167,7 @@ export function FormulaField({
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [commitProblem, setCommitProblem] = useState<string>();
   const field = useRef<HTMLInputElement>(null);
+  const openInput = use(OpenInputContext);
   const listId = useId();
 
   const text = draft ?? stored;
@@ -250,6 +252,24 @@ export function FormulaField({
           }}
           onScroll={(event) => {
             setScrollLeft(event.currentTarget.scrollLeft);
+          }}
+          onClick={(event) => {
+            if (openInput === undefined || !(event.metaKey || event.ctrlKey)) {
+              return;
+            }
+            const at = event.currentTarget.selectionStart ?? 0;
+            const clicked = tokenizeFormula(text).find(
+              (token) =>
+                token.kind === "reference" && token.closed && at > token.start && at < token.end,
+            );
+            const target =
+              clicked === undefined
+                ? undefined
+                : parseFormulaText(text.slice(clicked.start, clicked.end), inputs);
+            if (target?.kind === "formula" && target.formula?.kind === "input") {
+              commit();
+              openInput(target.formula.inputId);
+            }
           }}
           onFocus={(event) => {
             track(event.currentTarget);

@@ -20,6 +20,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import { ScopeSwitch, nextScope } from "../entities/budget/index.ts";
+import { OpenInputContext } from "../features/formula-editor/index.ts";
 import type { Scope, SheetSync } from "../entities/budget/index.ts";
 import { DataSourcePanel } from "./data-source-panel.tsx";
 import { ScopeContext } from "./scope.ts";
@@ -32,6 +33,7 @@ export function AppShell({ sync, children }: { sync: SheetSync | undefined; chil
   const [scope, setScope] = useState<Scope>("all");
   const isMobile = useIsMobile();
   const router = useRouter();
+  const navigate = useNavigate();
 
   useEffect(() => {
     for (const view of VIEWS) {
@@ -44,44 +46,50 @@ export function AppShell({ sync, children }: { sync: SheetSync | undefined; chil
   });
 
   return (
-    <SidebarProvider className="text-foreground">
-      <Sidebar>
-        <SidebarHeader>
-          <div className="flex items-center gap-2 px-2 pt-1 font-semibold">
-            <span className="size-2.5 rounded-sm bg-primary" />
-            Budget
-          </div>
-        </SidebarHeader>
-        <SidebarContent>
-          <SidebarGroup>
-            <nav aria-label="Views">
-              <ViewMenu />
-            </nav>
-          </SidebarGroup>
-          <SidebarGroup>
-            <div className="flex items-center gap-2 px-1">
-              <ScopeSwitch scope={scope} onScopeChange={setScope} />
-              {isMobile ? undefined : <Kbd aria-hidden="true">{NEXT_SCOPE_HOTKEY}</Kbd>}
+    <OpenInputContext
+      value={(inputId) => {
+        void navigate({ to: "/inputs", search: { input: inputId } });
+      }}
+    >
+      <SidebarProvider className="text-foreground">
+        <Sidebar>
+          <SidebarHeader>
+            <div className="flex items-center gap-2 px-2 pt-1 font-semibold">
+              <span className="size-2.5 rounded-sm bg-primary" />
+              Budget
             </div>
-          </SidebarGroup>
-        </SidebarContent>
-        <SidebarFooter>
-          <DataSourcePanel sync={sync} />
-        </SidebarFooter>
-      </Sidebar>
-      <SidebarInset className="h-svh overflow-y-auto bg-muted/40">
-        <MobileHeader />
-        <div className="flex min-h-0 w-full max-w-6xl flex-1 flex-col p-5">
-          {sync === undefined ? (
-            <p className="mb-4 rounded-lg border border-warning/30 bg-warning/8 px-2.5 py-1.5 text-xs text-warning-foreground">
-              Sample data: categories and budgets are shaped on the “Monthly” tab. Accounts,
-              balances and transactions are invented. Nothing is written to the sheet.
-            </p>
-          ) : undefined}
-          <ScopeContext value={scope}>{children}</ScopeContext>
-        </div>
-      </SidebarInset>
-    </SidebarProvider>
+          </SidebarHeader>
+          <SidebarContent>
+            <SidebarGroup>
+              <nav aria-label="Views">
+                <ViewMenu />
+              </nav>
+            </SidebarGroup>
+            <SidebarGroup>
+              <div className="flex items-center gap-2 px-1">
+                <ScopeSwitch scope={scope} onScopeChange={setScope} />
+                {isMobile ? undefined : <Kbd aria-hidden="true">{NEXT_SCOPE_HOTKEY}</Kbd>}
+              </div>
+            </SidebarGroup>
+          </SidebarContent>
+          <SidebarFooter>
+            <DataSourcePanel sync={sync} />
+          </SidebarFooter>
+        </Sidebar>
+        <SidebarInset className="h-svh overflow-y-auto bg-muted/40">
+          <MobileHeader />
+          <div className="flex min-h-0 w-full max-w-6xl flex-1 flex-col p-5">
+            {sync === undefined ? (
+              <p className="mb-4 rounded-lg border border-warning/30 bg-warning/8 px-2.5 py-1.5 text-xs text-warning-foreground">
+                Sample data: categories and budgets are shaped on the “Monthly” tab. Accounts,
+                balances and transactions are invented. Nothing is written to the sheet.
+              </p>
+            ) : undefined}
+            <ScopeContext value={scope}>{children}</ScopeContext>
+          </div>
+        </SidebarInset>
+      </SidebarProvider>
+    </OpenInputContext>
   );
 }
 

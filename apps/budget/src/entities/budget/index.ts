@@ -24,6 +24,7 @@ export {
   PersonSchema,
   NO_NOTE,
   BudgetLineNameSchema,
+  InputIdSchema,
   InputNameSchema,
   InputSchema,
   MartinShareSchema,

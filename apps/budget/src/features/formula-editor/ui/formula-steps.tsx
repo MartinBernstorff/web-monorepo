@@ -1,6 +1,9 @@
+import { use } from "react";
+
 import { evaluationProblem } from "../../../entities/budget/index.ts";
 import type { Evaluation, FormulaStep } from "../../../entities/budget/index.ts";
 import { formatQuantity } from "./format.ts";
+import { OpenInputContext } from "./open-input.ts";
 
 function describe(evaluation: Evaluation | undefined) {
   if (evaluation === undefined) {
@@ -11,11 +14,27 @@ function describe(evaluation: Evaluation | undefined) {
     : evaluationProblem(evaluation);
 }
 
-function Operand({ text }: { text: string }) {
-  return text.startsWith("{") ? (
-    <span className="rounded-sm bg-info/12 px-1.5 text-info-foreground">{text.slice(1, -1)}</span>
-  ) : (
-    <span className="rounded-sm bg-muted px-1.5 font-mono">{text}</span>
+function Operand({ text, step }: { text: string; step: FormulaStep }) {
+  const openInput = use(OpenInputContext);
+  const { inputId } = step;
+  if (!text.startsWith("{")) {
+    return <span className="rounded-sm bg-muted px-1.5 font-mono">{text}</span>;
+  }
+  const name = text.slice(1, -1);
+  if (openInput === undefined || inputId === undefined) {
+    return <span className="rounded-sm bg-info/12 px-1.5 text-info-foreground">{name}</span>;
+  }
+  return (
+    <button
+      type="button"
+      title={`Open ${name} under Inputs`}
+      className="cursor-pointer rounded-sm bg-info/12 px-1.5 text-info-foreground hover:underline"
+      onClick={() => {
+        openInput(inputId);
+      }}
+    >
+      {name}
+    </button>
   );
 }
 
@@ -43,7 +62,7 @@ export function FormulaSteps({
                 {step.operators}
               </td>
               <td className="px-1 py-0.5">
-                <Operand text={text.slice(step.start, step.end)} />
+                <Operand text={text.slice(step.start, step.end)} step={step} />
               </td>
               <td className="px-1 py-0.5 font-mono text-muted-foreground">
                 {describe(step.value)}

@@ -6,8 +6,9 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import type { RouterHistory } from "@tanstack/react-router";
+import { z } from "zod";
 
-import { CategoryIdSchema } from "../entities/budget/index.ts";
+import { CategoryIdSchema, InputIdSchema } from "../entities/budget/index.ts";
 import type { SheetSync } from "../entities/budget/index.ts";
 import { TransactionViewSchema } from "../features/transaction-table/index.ts";
 import { BudgetViewSchema, ReviewViewSchema } from "../pages/budget/index.ts";
@@ -77,6 +78,7 @@ const compareRoute = createRoute({
 const inputsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/inputs",
+  validateSearch: z.object({ input: InputIdSchema.optional() }),
 }).lazy(async () => (await import("./routes/inputs.lazy.tsx")).Route);
 
 const routeTree = rootRoute.addChildren([
