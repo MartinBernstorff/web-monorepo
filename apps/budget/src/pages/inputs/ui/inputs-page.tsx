@@ -1,4 +1,5 @@
 import { Button, HotkeyButton, showActionToast } from "@web-monorepo/ui-lib";
+import { Fragment, use } from "react";
 
 import {
   InputNameSchema,
@@ -20,6 +21,7 @@ import {
 } from "../../../entities/budget/index.ts";
 import type {
   BudgetLine,
+  CategoryId,
   Formula,
   Input,
   InputId,
@@ -28,13 +30,20 @@ import type {
 import {
   CommitField,
   FormulaField,
+  OpenInputContext,
   formatMagnitude,
 } from "../../../features/formula-editor/index.ts";
 
 const NEW_INPUT_HOTKEY = "N";
 const NEW_COMPUTED_INPUT_HOTKEY = "Shift+N";
 
-export function InputsPage({ focusedInputId }: { focusedInputId?: InputId | undefined }) {
+export function InputsPage({
+  focusedInputId,
+  onOpenCategory,
+}: {
+  focusedInputId?: InputId | undefined;
+  onOpenCategory: (categoryId: CategoryId) => void;
+}) {
   const collections = useBudgetCollections();
   const inputs = useInputs();
   const lines = useBudgetLines();
@@ -99,6 +108,7 @@ export function InputsPage({ focusedInputId }: { focusedInputId?: InputId | unde
                   byId={byId}
                   lines={lines}
                   isFocused={input.id === focusedInputId}
+                  onOpenCategory={onOpenCategory}
                 />
               ))
             )}
@@ -115,19 +125,38 @@ function InputRow({
   byId,
   lines,
   isFocused,
+  onOpenCategory,
 }: {
   input: Input;
   inputs: readonly Input[];
   byId: InputsById;
   lines: readonly BudgetLine[];
   isFocused: boolean;
+  onOpenCategory: (categoryId: CategoryId) => void;
 }) {
   const collections = useBudgetCollections();
   const categories = useCategories();
   const users = inputUsers({ inputId: input.id, inputs: byId, lines });
-  const userNames = [
-    ...categories.filter((category) => users.categoryIds.has(category.id)).map(({ name }) => name),
-    ...users.inputs.map(({ name }) => name),
+  const openInput = use(OpenInputContext);
+  const usedBy = [
+    ...categories
+      .filter((category) => users.categoryIds.has(category.id))
+      .map((category) => ({
+        key: category.id,
+        name: category.name,
+        title: `Open ${category.name} on Budget`,
+        open: () => {
+          onOpenCategory(category.id);
+        },
+      })),
+    ...users.inputs.map((user) => ({
+      key: user.id,
+      name: user.name,
+      title: `Go to ${user.name}`,
+      open: () => {
+        openInput?.(user.id);
+      },
+    })),
   ];
   const { definition } = input;
   return (
@@ -196,16 +225,30 @@ function InputRow({
         )}
       </td>
       <td className="px-1 py-2 text-xs text-muted-foreground">
-        {userNames.length === 0 ? "Unused" : userNames.join(", ")}
+        {usedBy.length === 0
+          ? "Unused"
+          : usedBy.map((user, index) => (
+              <Fragment key={user.key}>
+                {index === 0 ? "" : ", "}
+                <button
+                  type="button"
+                  title={user.title}
+                  className="cursor-pointer underline-offset-2 hover:text-foreground hover:underline"
+                  onClick={user.open}
+                >
+                  {user.name}
+                </button>
+              </Fragment>
+            ))}
       </td>
       <td className="px-1 py-2 text-right">
         <Button
           size="xs"
           variant="destructive-outline"
           aria-label={`Delete ${input.name}`}
-          disabled={userNames.length > 0}
+          disabled={usedBy.length > 0}
           title={
-            userNames.length > 0 ? "In use. Remove it from its lines and inputs first." : undefined
+            usedBy.length > 0 ? "In use. Remove it from its lines and inputs first." : undefined
           }
           onClick={() => {
             deleteInput({ collections, input });

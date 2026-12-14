@@ -1,4 +1,4 @@
-import { createLazyRoute, getRouteApi } from "@tanstack/react-router";
+import { createLazyRoute, getRouteApi, useNavigate } from "@tanstack/react-router";
 
 import { InputsPage } from "../../pages/inputs/index.ts";
 
@@ -8,5 +8,13 @@ export const Route = createLazyRoute("/inputs")({ component: InputsRoute });
 
 function InputsRoute() {
   const { input } = route.useSearch();
-  return <InputsPage focusedInputId={input} />;
+  const navigate = useNavigate();
+  return (
+    <InputsPage
+      focusedInputId={input}
+      onOpenCategory={(categoryId) => {
+        void navigate({ to: "/budget", search: { category: categoryId } });
+      }}
+    />
+  );
 }
