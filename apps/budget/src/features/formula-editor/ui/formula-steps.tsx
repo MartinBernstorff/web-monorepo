@@ -38,6 +38,26 @@ function Operand({ text, step }: { text: string; step: FormulaStep }) {
   );
 }
 
+export function InlineSteps({ text, steps }: { text: string; steps: readonly FormulaStep[] }) {
+  const last = steps.at(-1);
+  const usesInput = steps.some((step) => text[step.start] === "{");
+  if (steps.length < 2 || last === undefined || !usesInput) {
+    return;
+  }
+  const parts = steps.flatMap((step) => [
+    step.operators,
+    step.value?.kind === "ok"
+      ? formatQuantity(step.value.quantity)
+      : text.slice(step.start, step.end),
+  ]);
+  const closing = text.slice(last.end).replaceAll(/[^)]/gu, "");
+  return (
+    <span className="min-w-0 truncate font-mono">
+      {[...parts, closing].filter((part) => part !== "").join(" ")}
+    </span>
+  );
+}
+
 export function FormulaSteps({
   text,
   steps,

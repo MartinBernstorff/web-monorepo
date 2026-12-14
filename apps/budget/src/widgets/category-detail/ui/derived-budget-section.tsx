@@ -1,4 +1,5 @@
 import { Button, HotkeyButton, formatDkk, showActionToast } from "@web-monorepo/ui-lib";
+import { useState } from "react";
 
 import {
   derivedSplitOf,
@@ -48,6 +49,7 @@ export function DerivedBudgetSection({ category }: { category: Category }) {
   const lines = linesOf(category.id, allLines);
   const invalidCount = invalidLineCount(category.id, allLines, byId);
   const martinPercent = Math.round((derivedSplitOf(category) ?? 0.5) * 100);
+  const [addedLineId, setAddedLineId] = useState<BudgetLine["id"]>();
 
   return (
     <section aria-label="Budget lines" className="flex flex-col gap-3">
@@ -88,7 +90,13 @@ export function DerivedBudgetSection({ category }: { category: Category }) {
       )}
       <ul className="flex flex-col gap-2">
         {lines.map((line) => (
-          <BudgetLineItem key={line.id} line={line} inputs={inputs} byId={byId} />
+          <BudgetLineItem
+            key={line.id}
+            line={line}
+            inputs={inputs}
+            byId={byId}
+            isJustAdded={line.id === addedLineId}
+          />
         ))}
       </ul>
       <div>
@@ -97,7 +105,7 @@ export function DerivedBudgetSection({ category }: { category: Category }) {
           size="sm"
           variant="outline"
           onClick={() => {
-            addBudgetLine({ collections, category });
+            setAddedLineId(addBudgetLine({ collections, category }).id);
           }}
         >
           Add line
@@ -108,57 +116,66 @@ export function DerivedBudgetSection({ category }: { category: Category }) {
   );
 }
 
+function focusAndSelect(field: HTMLInputElement | null) {
+  field?.focus();
+  field?.select();
+}
+
 function BudgetLineItem({
   line,
   inputs,
   byId,
+  isJustAdded,
 }: {
   line: BudgetLine;
   inputs: readonly Input[];
   byId: InputsById;
+  isJustAdded: boolean;
 }) {
   const collections = useBudgetCollections();
   const amount = budgetLineAmount(line.formula, byId);
   return (
-    <li className="flex flex-col gap-2 rounded-lg border p-3">
-      <div className="flex items-center justify-between gap-3">
-        <CommitField
-          className="w-72 font-medium"
-          aria-label={`Name of ${line.name}`}
-          value={line.name}
-          onCommit={(text) => {
-            const name = BudgetLineNameSchema.safeParse(text).data;
-            if (name !== undefined) {
-              renameBudgetLine({ collections, line, name });
-            }
-          }}
-        />
-        <div className="flex items-center gap-3">
-          <span className="text-sm font-medium whitespace-nowrap tabular-nums">
-            {amount.kind === "valid" ? formatDkk(amount.monthly) : formatDkk(0)}
-            <span className="font-normal text-muted-foreground"> / mth</span>
-          </span>
-          <Button
-            size="xs"
-            variant="destructive-outline"
-            aria-label={`Delete ${line.name}`}
-            onClick={() => {
-              deleteBudgetLine({ collections, line });
-            }}
-          >
-            Delete
-          </Button>
-        </div>
-      </div>
-      <FormulaField
-        label={line.name}
-        formula={line.formula}
-        inputs={inputs}
-        mustBeKrPerTime
-        onCommit={(formula) => {
-          setBudgetLineFormula({ collections, line, formula });
+    <li className="flex items-start gap-2 border-b border-border/50 pb-2">
+      <CommitField
+        size="default"
+        className="w-48 shrink-0 font-medium"
+        aria-label={`Name of ${line.name}`}
+        value={line.name}
+        ref={isJustAdded ? focusAndSelect : undefined}
+        onCommit={(text) => {
+          const name = BudgetLineNameSchema.safeParse(text).data;
+          if (name !== undefined) {
+            renameBudgetLine({ collections, line, name });
+          }
         }}
       />
+      <div className="min-w-0 flex-1">
+        <FormulaField
+          label={line.name}
+          formula={line.formula}
+          inputs={inputs}
+          mustBeKrPerTime
+          compact
+          onCommit={(formula) => {
+            setBudgetLineFormula({ collections, line, formula });
+          }}
+        />
+      </div>
+      <span className="w-28 shrink-0 pt-2 text-right text-sm font-medium whitespace-nowrap tabular-nums">
+        {amount.kind === "valid" ? formatDkk(amount.monthly) : formatDkk(0)}
+        <span className="font-normal text-muted-foreground"> / mth</span>
+      </span>
+      <Button
+        size="xs"
+        variant="destructive-outline"
+        className="mt-1.5"
+        aria-label={`Delete ${line.name}`}
+        onClick={() => {
+          deleteBudgetLine({ collections, line });
+        }}
+      >
+        Delete
+      </Button>
     </li>
   );
 }
