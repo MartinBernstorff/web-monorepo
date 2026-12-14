@@ -17,6 +17,7 @@ import {
   hasDataRows,
   jointTransfersTable,
   parseTableRows,
+  scenariosTable,
 } from "./sheet-tables.ts";
 import type { SheetTable, SkippedRow } from "./sheet-tables.ts";
 import type { SheetConnection } from "./sheet-writes.ts";
@@ -158,9 +159,10 @@ export async function syncWithSheet(
     categories: [...collections.categories.values()],
   });
   await appendMissingAccounts(client, ledger.accountOwners);
-  const [skippedAccounts, skippedJointTransfers] = await Promise.all([
+  const [skippedAccounts, skippedJointTransfers, skippedScenarios] = await Promise.all([
     pullTable(client, accountsTable, collections.accounts),
     pullTable(client, jointTransfersTable, collections.jointTransfers),
+    pullTable(client, scenariosTable, collections.scenarios),
     replaceCache(
       collections.transactions,
       ledger.transactions,
@@ -172,6 +174,7 @@ export async function syncWithSheet(
     ...skippedCategories,
     ...skippedAccounts,
     ...skippedJointTransfers,
+    ...skippedScenarios,
     ...ledger.skippedRows,
   ];
   return { skippedRows, unknownCategories: ledger.unknownCategories };

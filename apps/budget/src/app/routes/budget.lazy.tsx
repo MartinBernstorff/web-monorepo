@@ -9,7 +9,8 @@ const route = getRouteApi("/budget");
 export const Route = createLazyRoute("/budget")({ component: BudgetRoute });
 
 function BudgetRoute() {
-  const { category, detail, chart, ...view } = route.useSearch();
+  const { category, detail, chart, scenarios, editing, ...view } = route.useSearch();
+  const scenarioView = { scenarios, editing };
   const navigate = useNavigate();
   return (
     <BudgetPage
@@ -18,13 +19,13 @@ function BudgetRoute() {
       onViewChange={(next, options) => {
         void navigate({
           to: "/budget",
-          search: { ...next, category, detail, chart },
+          search: { ...next, ...scenarioView, category, detail, chart },
           replace: options?.replace === true,
         });
       }}
       detailCategoryId={category}
       onDetailCategoryChange={(next) => {
-        void navigate({ to: "/budget", search: { ...view, category: next } });
+        void navigate({ to: "/budget", search: { ...view, ...scenarioView, category: next } });
       }}
       detailTableView={detail ?? {}}
       onDetailTableViewChange={(next, options) => {
@@ -32,6 +33,7 @@ function BudgetRoute() {
           to: "/budget",
           search: {
             ...view,
+            ...scenarioView,
             category,
             detail: Object.values(next).some((value) => value !== undefined) ? next : undefined,
             chart,
@@ -45,6 +47,7 @@ function BudgetRoute() {
           to: "/budget",
           search: {
             ...view,
+            ...scenarioView,
             category,
             detail,
             chart: Object.values(next).some((value) => value !== undefined) ? next : undefined,
@@ -52,6 +55,10 @@ function BudgetRoute() {
         });
       }}
       onShowTransactions={useShowTransactions()}
+      scenarioView={scenarioView}
+      onScenarioViewChange={(next) => {
+        void navigate({ to: "/budget", search: { ...view, ...next, category, detail, chart } });
+      }}
     />
   );
 }

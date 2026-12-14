@@ -22,24 +22,28 @@ import {
   BudgetableTypeSchema,
   CATEGORY_TYPE_LABELS,
   CategoryNameSchema,
+  DkkSchema,
   addCategory,
+  addScenarioCategory,
   categoryNameProblem,
   groupNames,
   resolveGroup,
   useBudgetCollections,
   useCategories,
 } from "../../../entities/budget/index.ts";
-import type { BudgetableType, CategoryId } from "../../../entities/budget/index.ts";
+import type { BudgetableType, CategoryId, Scenario } from "../../../entities/budget/index.ts";
 
 const ADD_HOTKEY = "Mod+Enter";
 const GROUPS_LIST_ID = "category-groups";
 
 export function AddCategoryDialog({
   open,
+  scenario,
   onClose,
   onAdded,
 }: {
   open: boolean;
+  scenario: Scenario | undefined;
   onClose: () => void;
   onAdded: (categoryId: CategoryId) => void;
 }) {
@@ -52,20 +56,27 @@ export function AddCategoryDialog({
         }
       }}
     >
-      {open ? <AddCategoryForm onClose={onClose} onAdded={onAdded} /> : undefined}
+      {open ? (
+        <AddCategoryForm scenario={scenario} onClose={onClose} onAdded={onAdded} />
+      ) : undefined}
     </Dialog>
   );
 }
 
+const ZERO = DkkSchema.parse(0);
+
 function AddCategoryForm({
+  scenario,
   onClose,
   onAdded,
 }: {
+  scenario: Scenario | undefined;
   onClose: () => void;
   onAdded: (categoryId: CategoryId) => void;
 }) {
   const collections = useBudgetCollections();
-  const categories = useCategories();
+  const realCategories = useCategories();
+  const categories = [...realCategories, ...(scenario?.categories ?? [])];
   const isMobile = useIsMobile();
   const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
@@ -74,6 +85,7 @@ function AddCategoryForm({
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   const nameProblem = categoryNameProblem(categories, name);
+  const groups = [...new Set([...groupNames(realCategories), ...categories.map((c) => c.parent)])];
   const resolvedParent = resolveGroup(categories, parent);
   const parentProblem = resolvedParent === undefined ? "Enter a group." : undefined;
   const problem = nameProblem ?? parentProblem;
@@ -89,19 +101,30 @@ function AddCategoryForm({
             if (problem !== undefined || resolvedParent === undefined) {
               return;
             }
-            const category = addCategory({
-              collections,
+            const fields = {
               name: CategoryNameSchema.parse(name.trim()),
               parent: resolvedParent,
               type,
-            });
+            };
+            const category =
+              scenario === undefined
+                ? addCategory({ collections, ...fields })
+                : addScenarioCategory({
+                    collections,
+                    scenario,
+                    category: { ...fields, budgets: { martin: ZERO, vibeke: ZERO } },
+                  });
             onAdded(category.id);
           }}
         >
           <DialogHeader>
-            <DialogTitle>Add category</DialogTitle>
+            <DialogTitle>
+              {scenario === undefined ? "Add category" : `Add category to ${scenario.name}`}
+            </DialogTitle>
             <DialogDescription>
-              It starts with no budget. Set one in the category's details.
+              {scenario === undefined
+                ? "It starts with no budget. Set one in the category's details."
+                : "It only exists in this scenario until you apply it to the real budget. Set its budget in the table."}
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-3">
@@ -131,7 +154,7 @@ function AddCategoryForm({
                 }}
               />
               <datalist id={GROUPS_LIST_ID}>
-                {groupNames(categories).map((group) => (
+                {groups.map((group) => (
                   <option key={group} value={group} aria-label={group} />
                 ))}
               </datalist>

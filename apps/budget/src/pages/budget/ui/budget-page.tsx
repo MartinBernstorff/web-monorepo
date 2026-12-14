@@ -1,6 +1,7 @@
 import { functionalUpdate, useTable } from "@tanstack/react-table";
 import {
   Badge,
+  Button,
   DataTable,
   DataTableToolbar,
   HotkeyButton,
@@ -29,26 +30,37 @@ import {
   HorizonSchema,
   OWNER_LABELS,
   OwnerTag,
+  ScenarioDot,
+  ScenarioTag,
   SearchQuerySchema,
   VarianceText,
   budgetFlows,
+  combineScenarios,
+  deleteScenarioCategory,
   jointTransferAmounts,
   peopleInScope,
+  removeInScenario,
+  restoreInScenario,
   setCategoryBudget,
   setCategoryHorizon,
   setCategoryType,
+  setScenarioBudget,
   useBudgetCollections,
   useCategories,
   useJointTransfers,
+  useScenarios,
   useToday,
   useTransactions,
 } from "../../../entities/budget/index.ts";
 import type {
   BudgetableType,
   CategoryId,
+  Flows,
   Horizon,
   ParentGroup,
   Person,
+  Scenario,
+  ScenarioId,
   Scope,
 } from "../../../entities/budget/index.ts";
 import type {
@@ -68,7 +80,10 @@ import {
   viewToSorting,
 } from "../model/view.ts";
 import type { BudgetView, BudgetViewChange } from "../model/view.ts";
+import { resolveScenarioView } from "../model/scenario-view.ts";
+import type { ScenarioView } from "../model/scenario-view.ts";
 import { AddCategoryDialog } from "./add-category-dialog.tsx";
+import { ScenarioBar } from "./scenario-bar.tsx";
 import { EditGroupsDialog } from "./edit-groups-dialog.tsx";
 import { SummaryOperator, SummaryValue } from "./summary-value.tsx";
 
@@ -96,9 +111,21 @@ const COLUMN_LAYOUT: Partial<Record<string, ColumnLayout>> = {
   vibeke: { alignEnd: true },
   total: { alignEnd: true },
   actual: { alignEnd: true },
+  variance: { alignEnd: true },
+  actions: { alignEnd: true },
 };
 
 const OpenCategoryContext = createContext<(categoryId: CategoryId) => void>(() => {});
+
+type ScenarioContextValue = {
+  active: readonly Scenario[];
+  target: Scenario | undefined;
+};
+const ScenarioContext = createContext<ScenarioContextValue>({ active: [], target: undefined });
+
+function scenarioById(active: readonly Scenario[], id: ScenarioId) {
+  return active.find((scenario) => scenario.id === id);
+}
 
 function focusNextBudgetField(event: KeyboardEvent<HTMLInputElement>) {
   if (event.key !== "Enter") {
@@ -118,7 +145,19 @@ function includesValue(row: DataTableRow<BudgetRow>, columnId: string, selected:
 
 function CategoryCell({ row }: { row: DataTableRow<BudgetRow> }) {
   const onOpenCategory = use(OpenCategoryContext);
-  const { category } = row.original;
+  const { active } = use(ScenarioContext);
+  const { category, combined } = row.original;
+  const addedBy =
+    combined.addedBy === undefined ? undefined : scenarioById(active, combined.addedBy);
+  const removedBy = combined.removedBy.flatMap((id) => scenarioById(active, id) ?? []);
+  if (addedBy !== undefined) {
+    return (
+      <>
+        {category.name}
+        <ScenarioTag color={addedBy.color}>New · {addedBy.name}</ScenarioTag>
+      </>
+    );
+  }
   return (
     <>
       <button
@@ -128,8 +167,13 @@ function CategoryCell({ row }: { row: DataTableRow<BudgetRow> }) {
           onOpenCategory(category.id);
         }}
       >
-        {category.name}
+        <span className={cn(removedBy.length > 0 && "line-through")}>{category.name}</span>
       </button>
+      {removedBy.map((scenario) => (
+        <ScenarioTag key={scenario.id} color={scenario.color}>
+          Removed · {scenario.name}
+        </ScenarioTag>
+      ))}
       {category.archived ? (
         <Badge variant="outline" className="ml-1.5">
           Archived
@@ -141,7 +185,10 @@ function CategoryCell({ row }: { row: DataTableRow<BudgetRow> }) {
 
 function TypeCell({ row }: { row: DataTableRow<BudgetRow> }) {
   const collections = useBudgetCollections();
-  const { category } = row.original;
+  const { category, combined } = row.original;
+  if (combined.addedBy !== undefined) {
+    return <span className="px-2.5 text-sm">{SHORT_TYPE_LABELS[category.type]}</span>;
+  }
   return (
     <SelectCombobox
       size="sm"
@@ -159,7 +206,10 @@ function TypeCell({ row }: { row: DataTableRow<BudgetRow> }) {
 
 function HorizonCell({ row }: { row: DataTableRow<BudgetRow> }) {
   const collections = useBudgetCollections();
-  const { category } = row.original;
+  const { category, combined } = row.original;
+  if (combined.addedBy !== undefined) {
+    return <span className="px-2.5 text-muted-foreground">—</span>;
+  }
   return (
     <SelectCombobox
       size="sm"
@@ -178,25 +228,148 @@ function HorizonCell({ row }: { row: DataTableRow<BudgetRow> }) {
   );
 }
 
+function budgetBreakdown(row: BudgetRow, person: Person, active: readonly Scenario[]) {
+  const { combined } = row;
+  const realBudget = combined.realBudgets?.[person];
+  if (realBudget === undefined) {
+    const owner =
+      combined.addedBy === undefined ? undefined : scenarioById(active, combined.addedBy);
+    return owner === undefined ? undefined : `New in ${owner.name}`;
+  }
+  const lines = [
+    ...combined.changes[person].map(
+      ({ scenarioId, amount }) =>
+        `${scenarioById(active, scenarioId)?.name ?? "?"} ${formatDkkSigned(amount)}`,
+    ),
+    ...combined.removedBy.map((id) => `${scenarioById(active, id)?.name ?? "?"} removes it`),
+  ];
+  return lines.length === 0
+    ? undefined
+    : [
+        `Real ${formatDkk(realBudget)}`,
+        ...lines,
+        `= ${formatDkk(row.category.budgets[person])}`,
+      ].join("\n");
+}
+
 function BudgetCell({ row, person }: { row: DataTableRow<BudgetRow>; person: Person }) {
   const collections = useBudgetCollections();
-  const { category } = row.original;
+  const { active, target } = use(ScenarioContext);
+  const { category, combined } = row.original;
+  const isEditable =
+    target === undefined ||
+    (combined.removedBy.length === 0 &&
+      (combined.addedBy === undefined || combined.addedBy === target.id));
   return (
-    <MoneyField
-      size="sm"
-      className="w-20"
-      data-budget-field=""
-      aria-label={`${OWNER_LABELS[person]} budget for ${category.name}`}
-      value={category.budgets[person]}
-      onValueChange={(next) => {
-        setCategoryBudget({ collections, category, owner: person, budget: DkkSchema.parse(next) });
-      }}
-      onKeyDown={focusNextBudgetField}
-    />
+    <span
+      className="inline-flex items-center justify-end gap-1"
+      title={budgetBreakdown(row.original, person, active)}
+    >
+      {target === undefined ? undefined : (
+        <span className="flex w-5 justify-end gap-0.5">
+          {combined.changes[person].map(({ scenarioId }) => {
+            const scenario = scenarioById(active, scenarioId);
+            return scenario === undefined ? undefined : (
+              <ScenarioDot key={scenarioId} color={scenario.color} />
+            );
+          })}
+        </span>
+      )}
+      <MoneyField
+        size="sm"
+        className="w-20"
+        data-budget-field=""
+        aria-label={`${OWNER_LABELS[person]} budget for ${category.name}`}
+        value={category.budgets[person]}
+        disabled={!isEditable}
+        onValueChange={(next) => {
+          const total = DkkSchema.parse(next);
+          if (target === undefined) {
+            setCategoryBudget({ collections, category, owner: person, budget: total });
+          } else {
+            setScenarioBudget({
+              collections,
+              scenario: target,
+              activeScenarios: active,
+              row: combined,
+              person,
+              total,
+            });
+          }
+        }}
+        onKeyDown={focusNextBudgetField}
+      />
+    </span>
   );
 }
 
-function budgetColumns(people: readonly Person[]) {
+function ChangeText({ row }: { row: BudgetRow }) {
+  const diff = row.budget - row.real;
+  if (diff === 0) {
+    return <span className="text-xs text-muted-foreground">±0</span>;
+  }
+  return (
+    <span
+      className={cn(
+        "text-xs whitespace-nowrap",
+        row.changeBadness > 0 ? "text-destructive-foreground" : "text-info-foreground",
+      )}
+    >
+      {formatDkkSigned(diff)}
+    </span>
+  );
+}
+
+function ScenarioActionCell({ row }: { row: DataTableRow<BudgetRow> }) {
+  const collections = useBudgetCollections();
+  const { target } = use(ScenarioContext);
+  const { category, combined } = row.original;
+  if (target === undefined) {
+    return;
+  }
+  if (combined.addedBy === target.id) {
+    return (
+      <Button
+        size="xs"
+        variant="ghost"
+        onClick={() => {
+          deleteScenarioCategory({ collections, scenario: target, category });
+        }}
+      >
+        Delete
+      </Button>
+    );
+  }
+  if (combined.addedBy !== undefined) {
+    return;
+  }
+  if (target.overrides[category.id]?.kind === "remove") {
+    return (
+      <Button
+        size="xs"
+        variant="ghost"
+        onClick={() => {
+          restoreInScenario({ collections, scenario: target, category });
+        }}
+      >
+        Restore
+      </Button>
+    );
+  }
+  return combined.removedBy.length > 0 ? undefined : (
+    <Button
+      size="xs"
+      variant="ghost"
+      onClick={() => {
+        removeInScenario({ collections, scenario: target, category });
+      }}
+    >
+      Remove
+    </Button>
+  );
+}
+
+function budgetColumns(people: readonly Person[], inScenario: boolean) {
   const helper = dataTableColumnHelper<BudgetRow>();
   return helper.columns([
     helper.accessor((row) => row.category.name, {
@@ -248,33 +421,90 @@ function budgetColumns(people: readonly Person[]) {
       cell: (info) => formatDkk(info.getValue()),
       sortDescFirst: true,
     }),
-    helper.accessor((row) => row.actual, {
-      id: "actual",
-      header: "Actual / mth",
-      cell: (info) => formatDkk(info.getValue()),
-      sortDescFirst: true,
-    }),
-    helper.accessor((row) => row.badness, {
-      id: "variance",
-      header: "vs. budget",
-      cell: ({ row }) => (
-        <VarianceText
-          actual={row.original.actual}
-          budget={row.original.budget}
-          badness={row.original.badness}
-          compact
-        />
-      ),
-      sortDescFirst: true,
-    }),
+    ...(inScenario
+      ? [
+          helper.accessor((row) => row.real, {
+            id: "actual",
+            header: "Real / mth",
+            cell: ({ row }) =>
+              row.original.combined.realBudgets === undefined ? (
+                <span className="text-muted-foreground">—</span>
+              ) : (
+                formatDkk(row.original.real)
+              ),
+            sortDescFirst: true,
+          }),
+          helper.accessor((row) => row.changeBadness, {
+            id: "variance",
+            header: "Δ vs real",
+            cell: ({ row }) => <ChangeText row={row.original} />,
+            sortDescFirst: true,
+          }),
+          helper.display({ id: "actions", header: "", cell: ScenarioActionCell }),
+        ]
+      : [
+          helper.accessor((row) => row.actual, {
+            id: "actual",
+            header: "Actual / mth",
+            cell: (info) => formatDkk(info.getValue()),
+            sortDescFirst: true,
+          }),
+          helper.accessor((row) => row.badness, {
+            id: "variance",
+            header: "vs. budget",
+            cell: ({ row }) => (
+              <VarianceText
+                actual={row.original.actual}
+                budget={row.original.budget}
+                badness={row.original.badness}
+                compact
+              />
+            ),
+            sortDescFirst: true,
+          }),
+        ]),
   ]);
 }
 
 const COLUMNS_BY_SCOPE = {
-  all: budgetColumns(peopleInScope("all")),
-  martin: budgetColumns(peopleInScope("martin")),
-  vibeke: budgetColumns(peopleInScope("vibeke")),
-} satisfies Record<Scope, unknown>;
+  real: {
+    all: budgetColumns(peopleInScope("all"), false),
+    martin: budgetColumns(peopleInScope("martin"), false),
+    vibeke: budgetColumns(peopleInScope("vibeke"), false),
+  },
+  scenario: {
+    all: budgetColumns(peopleInScope("all"), true),
+    martin: budgetColumns(peopleInScope("martin"), true),
+    vibeke: budgetColumns(peopleInScope("vibeke"), true),
+  },
+} satisfies Record<"real" | "scenario", Record<Scope, unknown>>;
+
+function SummaryComparison({
+  planned,
+  real,
+  pick,
+  isGoodUp,
+}: {
+  planned: Flows;
+  real: Flows;
+  pick: (flows: Flows) => number;
+  isGoodUp: boolean;
+}) {
+  const diff = pick(planned) - pick(real);
+  return (
+    <>
+      real {formatDkk(pick(real))}{" "}
+      <span
+        className={cn(
+          diff !== 0 &&
+            (diff > 0 === isGoodUp ? "text-info-foreground" : "text-destructive-foreground"),
+        )}
+      >
+        {diff === 0 ? "±0" : formatDkkSigned(diff)}
+      </span>
+    </>
+  );
+}
 
 function facetOptions<Value extends string>(
   facets: Map<unknown, number>,
@@ -297,7 +527,11 @@ export function BudgetPage({
   onDetailTableViewChange,
   detailChartView,
   onDetailChartViewChange,
+  scenarioView,
+  onScenarioViewChange,
 }: {
+  scenarioView: ScenarioView;
+  onScenarioViewChange: (view: ScenarioView) => void;
   scope: Scope;
   view: BudgetView;
   onViewChange: BudgetViewChange;
@@ -317,9 +551,24 @@ export function BudgetPage({
   const [isAdding, setIsAdding] = useState(false);
   const [isEditingGroups, setIsEditingGroups] = useState(false);
 
+  const scenarios = useScenarios();
+  const resolvedScenarios = resolveScenarioView(scenarioView, scenarios);
+  const { active, target } = resolvedScenarios;
+  const inScenario = target !== undefined;
+  const combined = combineScenarios(categories, active);
+
   const jointTransfers = jointTransferAmounts(useJointTransfers());
-  const planned = budgetFlows({ categories, scope, jointTransfers });
-  const rows = buildBudgetRows({ categories, transactions, scope, today, showArchived });
+  const realPlanned = budgetFlows({ categories, scope, jointTransfers });
+  const planned = budgetFlows({
+    categories: combined.map((row) => row.category),
+    scope,
+    jointTransfers,
+  });
+  const comparison = (pick: (flows: Flows) => number, isGoodUp: boolean) =>
+    inScenario ? (
+      <SummaryComparison planned={planned} real={realPlanned} pick={pick} isGoodUp={isGoodUp} />
+    ) : undefined;
+  const rows = buildBudgetRows({ combined, transactions, scope, today, showArchived });
   const shownRows = rows.filter((row) =>
     budgetRowMatchesSearch(row, SearchQuerySchema.parse(search)),
   );
@@ -328,7 +577,7 @@ export function BudgetPage({
   const sorting = viewToSorting(view);
   const table = useTable({
     features: dataTableFeatures,
-    columns: COLUMNS_BY_SCOPE[scope],
+    columns: COLUMNS_BY_SCOPE[inScenario ? "scenario" : "real"][scope],
     data: shownRows,
     getRowId: (row) => row.category.id,
     state: { columnFilters, sorting },
@@ -438,21 +687,40 @@ export function BudgetPage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <ScenarioBar
+        scenarios={scenarios}
+        resolved={resolvedScenarios}
+        onViewChange={onScenarioViewChange}
+      />
       <section
         aria-label="Budgeted month"
         className="flex flex-wrap items-center rounded-xl border bg-card"
       >
-        <SummaryValue label={scope === "all" ? "Income" : "Income + transfers in"}>
+        <SummaryValue
+          label={scope === "all" ? "Income" : "Income + transfers in"}
+          comparison={comparison((flows) => flows.income + flows.transfersIn, true)}
+        >
           {formatDkk(planned.income + planned.transfersIn)}
         </SummaryValue>
         <SummaryOperator>−</SummaryOperator>
-        <SummaryValue label="Consumption">{formatDkk(planned.consumption)}</SummaryValue>
+        <SummaryValue
+          label="Consumption"
+          comparison={comparison((flows) => flows.consumption, false)}
+        >
+          {formatDkk(planned.consumption)}
+        </SummaryValue>
         <SummaryOperator>−</SummaryOperator>
-        <SummaryValue label="Savings + debt paydown">
+        <SummaryValue
+          label="Savings + debt paydown"
+          comparison={comparison((flows) => flows.netWorthChange, true)}
+        >
           {formatDkk(planned.netWorthChange)}
         </SummaryValue>
         <SummaryOperator>=</SummaryOperator>
-        <SummaryValue label="Budgeted cashflow / mth">
+        <SummaryValue
+          label={inScenario ? "Budgeted cashflow / mth · scenarios" : "Budgeted cashflow / mth"}
+          comparison={comparison((flows) => flows.cashflow, true)}
+        >
           <span className={cn(planned.cashflow < 0 && "text-destructive-foreground")}>
             {formatDkkSigned(planned.cashflow)}
           </span>
@@ -494,7 +762,7 @@ export function BudgetPage({
                 setIsAdding(true);
               }}
             >
-              Add category
+              {target === undefined ? "Add category" : `Add category to ${target.name}`}
             </HotkeyButton>
             <HotkeyButton
               hotkey={EDIT_GROUPS_HOTKEY}
@@ -509,23 +777,36 @@ export function BudgetPage({
           </div>
         </DataTableToolbar>
         <OpenCategoryContext value={onDetailCategoryChange}>
-          <DataTable
-            table={table}
-            columnLayout={COLUMN_LAYOUT}
-            filters={filters}
-            fixedLayout={false}
-            emptyText="No categories."
-            noMatchText="No categories match the filters."
-            isDimmed={(row) => row.category.archived}
-          />
+          <ScenarioContext value={{ active, target }}>
+            <DataTable
+              table={table}
+              columnLayout={COLUMN_LAYOUT}
+              filters={filters}
+              fixedLayout={false}
+              emptyText="No categories."
+              noMatchText="No categories match the filters."
+              isDimmed={(row) => row.category.archived || row.combined.removedBy.length > 0}
+            />
+          </ScenarioContext>
         </OpenCategoryContext>
         <p className="text-xs text-muted-foreground">
           {visibleRows.length === rows.length
             ? `${rows.length} categories`
             : `${visibleRows.length} of ${rows.length} categories`}{" "}
-          · Variance = actual − budget · <span className="text-destructive-foreground">red</span> is
-          bad (overspent, or behind on income/savings) ·{" "}
-          <span className="text-info-foreground">blue</span> is good
+          {inScenario ? (
+            <>
+              · Edits go to {target.name}: type the total you want and the scenario stores the
+              difference from the real budget · Δ = scenario − real ·{" "}
+              <span className="text-destructive-foreground">red</span> is bad ·{" "}
+              <span className="text-info-foreground">blue</span> is good
+            </>
+          ) : (
+            <>
+              · Variance = actual − budget ·{" "}
+              <span className="text-destructive-foreground">red</span> is bad (overspent, or behind
+              on income/savings) · <span className="text-info-foreground">blue</span> is good
+            </>
+          )}
         </p>
       </div>
       <EditGroupsDialog
@@ -536,17 +817,22 @@ export function BudgetPage({
       />
       <AddCategoryDialog
         open={isAdding}
+        scenario={target}
         onClose={() => {
           setIsAdding(false);
         }}
         onAdded={(categoryId) => {
           setIsAdding(false);
-          onDetailCategoryChange(categoryId);
+          if (target === undefined) {
+            onDetailCategoryChange(categoryId);
+          }
         }}
       />
       <CategoryDetailDialog
         categoryId={detailCategoryId}
-        categoryOrder={visibleRows.map((row) => row.original.category.id)}
+        categoryOrder={visibleRows
+          .filter((row) => row.original.combined.addedBy === undefined)
+          .map((row) => row.original.category.id)}
         scope={scope}
         onOpenCategory={onDetailCategoryChange}
         onClose={() => {

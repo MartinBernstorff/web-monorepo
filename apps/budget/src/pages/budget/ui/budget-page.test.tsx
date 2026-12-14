@@ -14,16 +14,20 @@ import {
   createBudgetCollections,
   seedSampleDataIfEmpty,
 } from "../../../entities/budget/index.ts";
+import type { ScenarioView } from "../model/scenario-view.ts";
 import type { BudgetView } from "../model/view.ts";
 import { BudgetPage } from "./budget-page.tsx";
 
 function StatefulBudgetPage() {
   const [view, setView] = useState<BudgetView>({});
+  const [scenarioView, setScenarioView] = useState<ScenarioView>({});
   return (
     <BudgetPage
       scope="all"
       view={view}
       onViewChange={setView}
+      scenarioView={scenarioView}
+      onScenarioViewChange={setScenarioView}
       detailCategoryId={undefined}
       onDetailCategoryChange={() => {}}
       onShowTransactions={() => {}}
@@ -154,6 +158,35 @@ test("editing a budget updates the totals, and Undo restores the old budget", as
     expect(groceriesBudget).toHaveProperty("value", "2.900");
   });
   expect(within(summary).getByText("+kr 26.600")).toBeDefined();
+});
+
+const groceriesBudget = () =>
+  screen.getByRole("textbox", { name: "Martin budget for Dagligvarer" });
+
+test("budget edits in a scenario leave the real budget alone, and turning it off shows the real budget", async () => {
+  const { user, summary } = await renderBudgetPage();
+
+  await user.click(screen.getByRole("button", { name: /^New scenario/u }));
+  await user.type(await screen.findByRole("textbox", { name: "Scenario name" }), "Kid");
+  await user.click(screen.getByRole("button", { name: /^Create/u }));
+  await screen.findByRole("button", { name: "Delete Kid" });
+  await user.click(groceriesBudget());
+  await user.keyboard("3.500{Enter}");
+
+  await screen.findByText("Dagligvarer · Martin kr 2.900 → kr 3.500 in Kid");
+  expect(within(summary).getByText("+kr 26.000")).toBeDefined();
+  expect(within(summary).getByText(/^[−-]kr 600$/u)).toBeDefined();
+
+  await user.click(screen.getByRole("button", { name: /^Real budget/u }));
+  await waitFor(() => {
+    expect(groceriesBudget()).toHaveProperty("value", "2.900");
+  });
+  expect(within(summary).getByText("+kr 26.600")).toBeDefined();
+
+  await user.click(screen.getByRole("button", { name: /^Kid/u }));
+  await waitFor(() => {
+    expect(groceriesBudget()).toHaveProperty("value", "3.500");
+  });
 });
 
 test("sorts by variance by default, and by any column on its header", async () => {

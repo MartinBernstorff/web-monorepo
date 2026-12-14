@@ -13,10 +13,8 @@ import {
   AlertDialogTitle,
 } from "#ui/components/ui/alert-dialog.tsx";
 
-export type DestructiveActionButtonProps = Omit<
-  HotkeyButtonProps,
-  "variant" | "onClick" | "title"
-> & {
+export type DestructiveActionButtonProps = Omit<HotkeyButtonProps, "variant" | "onClick"> & {
+  variant?: "destructive" | "destructive-ghost";
   confirmTitle: ReactNode;
   confirmDescription: ReactNode;
   confirmLabel: ReactNode;
@@ -28,6 +26,7 @@ export function DestructiveActionButton({
   confirmDescription,
   confirmLabel,
   onConfirm,
+  variant = "destructive",
   ...props
 }: DestructiveActionButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -35,7 +34,7 @@ export function DestructiveActionButton({
   return (
     <>
       <HotkeyButton
-        variant="destructive"
+        variant={variant}
         onClick={() => {
           setIsOpen(true);
         }}
