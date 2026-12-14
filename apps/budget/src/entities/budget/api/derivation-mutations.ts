@@ -178,7 +178,7 @@ export function addInput({
     definition:
       kind === "entered"
         ? { kind, value: MagnitudeSchema.parse(0), unit: UnitTextSchema.parse("") }
-        : { kind, formula: [] },
+        : { kind, formula: null },
   };
   runUndoableDerivationEdit({
     collections,
@@ -290,7 +290,7 @@ export function addBudgetLine({
       ),
     ),
     order: SheetOrderSchema.parse(Math.max(-1, ...existing.map(({ order }) => order)) + 1),
-    formula: [],
+    formula: null,
   };
   runUndoableDerivationEdit({
     collections,
@@ -397,16 +397,11 @@ export function makeCategoryDerived({
           categoryId: category.id,
           name: BudgetLineNameSchema.parse("Budget"),
           order: SheetOrderSchema.parse(0),
-          formula: [
-            {
-              operation: "multiply",
-              term: {
-                kind: "constant",
-                value: MagnitudeSchema.parse(total),
-                unit: UnitTextSchema.parse("kr/month"),
-              },
-            },
-          ],
+          formula: {
+            kind: "constant",
+            value: MagnitudeSchema.parse(total),
+            unit: UnitTextSchema.parse("kr/month"),
+          },
         },
       },
     ],

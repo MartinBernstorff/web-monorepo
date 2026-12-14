@@ -7,7 +7,6 @@ import {
   inputUsers,
   inputsById,
   parseDecimalText,
-  parseFactorText,
   splitFromBudgets,
 } from "./derivation.ts";
 import {
@@ -16,7 +15,6 @@ import {
   CategorySchema,
   FormulaSchema,
   InputIdSchema,
-  InputNameSchema,
   InputSchema,
   MartinShareSchema,
 } from "./schemas.ts";
@@ -26,12 +24,19 @@ const entered = (id: string, value: number, unit: string) =>
   InputSchema.parse({ id, name: id, definition: { kind: "entered", value, unit } });
 const computed = (id: string, formula: Formula) =>
   InputSchema.parse({ id, name: id, definition: { kind: "computed", formula } });
+const inputRef = (inputId: string) => ({ kind: "input", inputId });
+const constant = (value: number, unit: string) => ({ kind: "constant", value, unit });
+const binary = (operator: string, left: object, right: object) => ({
+  kind: "binary",
+  operator,
+  left,
+  right,
+});
+const asFormula = (expression: object) => FormulaSchema.parse(expression);
 const times = (...ids: string[]) =>
-  FormulaSchema.parse(
-    ids.map((inputId) => ({ operation: "multiply", term: { kind: "input", inputId } })),
+  asFormula(
+    ids.map((id): object => inputRef(id)).reduce((left, right) => binary("multiply", left, right)),
   );
-const constant = (value: number, unit: string) =>
-  FormulaSchema.parse([{ operation: "multiply", term: { kind: "constant", value, unit } }]);
 
 const CAR_INPUTS = [
   entered("km", 15000, "km/year"),
@@ -64,27 +69,43 @@ describe("budgetLineAmount", () => {
   });
 
   test("divides", () => {
-    const formula = FormulaSchema.parse([
-      ...constant(1200, "kr"),
-      { operation: "divide", term: { kind: "constant", value: 2, unit: "year" } },
-    ]);
-    expect(budgetLineAmount(formula, inputsById([]))).toMatchObject({ kind: "valid", monthly: 50 });
+    const divided = asFormula(binary("divide", constant(1200, "kr"), constant(2, "year")));
+    expect(budgetLineAmount(divided, inputsById([]))).toMatchObject({ kind: "valid", monthly: 50 });
+  });
+
+  test("adds and subtracts amounts over different time units in kr per month", () => {
+    const sum = asFormula(
+      binary(
+        "subtract",
+        binary("add", constant(1200, "kr/year"), constant(300, "kr/quarter")),
+        constant(50, "kr/month"),
+      ),
+    );
+    expect(budgetLineAmount(sum, inputsById([]))).toMatchObject({ kind: "valid", monthly: 150 });
+  });
+
+  test("negates", () => {
+    const negated = asFormula({ kind: "negate", operand: constant(30, "kr/month") });
+    expect(budgetLineAmount(negated, inputsById([]))).toMatchObject({ monthly: -30 });
   });
 
   test.each([
     ["a unit that isn't kr per time", times("kwh"), "Gives kWh/year"],
-    ["kr without a time", constant(100, "kr"), "Gives kr,"],
+    ["kr without a time", asFormula(constant(100, "kr")), "Gives kr,"],
     ["a missing input", times("gone"), "no longer exists"],
     [
       "division by zero",
-      [
-        ...constant(1, "kr/month"),
-        { operation: "divide", term: { kind: "constant", value: 0, unit: "" } },
-      ],
+      asFormula(binary("divide", constant(1, "kr/month"), constant(0, ""))),
       "Divides by zero",
     ],
-  ])("is invalid for %s", (_, formula, problem) => {
-    expect(budgetLineAmount(FormulaSchema.parse(formula), inputsById(CAR_INPUTS))).toMatchObject({
+    [
+      "adding different units",
+      asFormula(binary("add", constant(1, "kr/month"), inputRef("km"))),
+      "Can't add km/year to kr/month",
+    ],
+    ["an empty formula", null, "empty"],
+  ])("is invalid for %s", (_, invalid, problem) => {
+    expect(budgetLineAmount(invalid, inputsById(CAR_INPUTS))).toMatchObject({
       kind: "invalid",
       problem: expect.stringContaining(problem),
     });
@@ -102,7 +123,7 @@ describe("derivedBudgets", () => {
       split: MartinShareSchema.parse(0.3),
       lines: [
         { formula: times("kwh", "price") },
-        { formula: constant(6800, "kr/year") },
+        { formula: asFormula(constant(6800, "kr/year")) },
         { formula: times("kwh") },
       ],
       inputs: inputsById(CAR_INPUTS),
@@ -121,7 +142,7 @@ describe("derivedBudgetChanges", () => {
       ],
       lines: [
         line("charging", "car", times("kwh", "price")),
-        line("policy", "insurance", constant(100, "kr/month")),
+        line("policy", "insurance", asFormula(constant(100, "kr/month"))),
       ],
       inputs: inputsById(CAR_INPUTS),
     });
@@ -162,32 +183,4 @@ test.each([
   ["abc", undefined],
 ])("parseDecimalText(%j) is %s", (text, value) => {
   expect(parseDecimalText(text)).toBe(value);
-});
-
-test.each([
-  ["12 month/year", { kind: "constant", value: 12, unit: "month/year" }],
-  ["0,2", { kind: "constant", value: 0.2, unit: "" }],
-  ["PRICE", { kind: "input", inputId: "price" }],
-])("parseFactorText(%j)", (text, term) => {
-  expect(parseFactorText(text, CAR_INPUTS)).toEqual({
-    kind: "factor",
-    factor: { operation: "multiply", term },
-  });
-});
-
-test("parseFactorText prefers an input whose name starts with a number", () => {
-  const secondCar = entered("second-car", 5000, "km/year");
-  expect(
-    parseFactorText("2nd car km", [{ ...secondCar, name: InputNameSchema.parse("2nd car km") }]),
-  ).toEqual({
-    kind: "factor",
-    factor: { operation: "multiply", term: { kind: "input", inputId: "second-car" } },
-  });
-});
-
-test("parseFactorText names an unknown input", () => {
-  expect(parseFactorText("Petrol price", CAR_INPUTS)).toEqual({
-    kind: "problem",
-    problem: "No input named Petrol price.",
-  });
 });

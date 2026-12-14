@@ -399,34 +399,33 @@ const SAMPLE_INPUTS = [
   InputSchema.parse({ id, name, definition: { kind: "entered", value, unit } }),
 );
 
-const times = (inputId: string) => ({
-  operation: "multiply",
-  term: { kind: "input", inputId },
-});
-const constant = (value: number, unit: string) => ({
-  operation: "multiply",
-  term: { kind: "constant", value, unit },
-});
+const input = (inputId: string) => ({ kind: "input", inputId });
+const constant = (value: number, unit: string) => ({ kind: "constant", value, unit });
+const times = (...operands: object[]) =>
+  operands.reduce((left, right) => ({ kind: "binary", operator: "multiply", left, right }));
 
 const SAMPLE_COMPUTED_INPUTS = [
   InputSchema.parse({
     id: "car-kwh",
     name: "Car kWh",
-    definition: { kind: "computed", formula: [times("car-km"), times("car-consumption")] },
+    definition: { kind: "computed", formula: times(input("car-km"), input("car-consumption")) },
   }),
 ];
 
-const SAMPLE_LINES: Record<string, readonly (readonly [name: string, formula: unknown[]])[]> = {
+const SAMPLE_LINES: Record<string, readonly (readonly [name: string, formula: object])[]> = {
   Bil: [
-    ["Home charging", [times("car-kwh"), times("home-charging-share"), times("electricity-price")]],
-    ["Public charging", [times("car-kwh"), constant(0.2, ""), constant(4.5, "kr/kWh")]],
-    ["Insurance", [constant(6800, "kr/year")]],
-    ["Green tax", [constant(340, "kr/quarter")]],
-    ["Service", [constant(3000, "kr/year")]],
+    [
+      "Home charging",
+      times(input("car-kwh"), input("home-charging-share"), input("electricity-price")),
+    ],
+    ["Public charging", times(input("car-kwh"), constant(0.2, ""), constant(4.5, "kr/kWh"))],
+    ["Insurance", constant(6800, "kr/year")],
+    ["Green tax", constant(340, "kr/quarter")],
+    ["Service", constant(3000, "kr/year")],
   ],
   Strøm: [
-    ["Usage", [times("house-electricity"), times("electricity-price")]],
-    ["Grid subscription", [constant(39, "kr/month")]],
+    ["Usage", times(input("house-electricity"), input("electricity-price"))],
+    ["Grid subscription", constant(39, "kr/month")],
   ],
 };
 

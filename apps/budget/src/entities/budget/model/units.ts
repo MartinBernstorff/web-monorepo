@@ -47,6 +47,13 @@ export function parseUnit(text: UnitText): Unit {
   return baseUnits(numerator).reduce((product, unit) => multiplyUnits(product, unit), divided);
 }
 
+export function sameUnit(left: Unit, right: Unit) {
+  const names = Object.keys(left);
+  return (
+    names.length === Object.keys(right).length && names.every((name) => left[name] === right[name])
+  );
+}
+
 export function formatUnit(unit: Unit) {
   const part = (names: string[]) =>
     names

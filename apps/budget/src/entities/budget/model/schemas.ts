@@ -140,19 +140,32 @@ export type Magnitude = z.infer<typeof MagnitudeSchema>;
 export const UnitTextSchema = z.string().trim().brand<"UnitText">();
 export type UnitText = z.infer<typeof UnitTextSchema>;
 
-export const FactorOperationSchema = z.enum(["multiply", "divide"]);
-export type FactorOperation = z.infer<typeof FactorOperationSchema>;
+export const FormulaOperatorSchema = z.enum(["add", "subtract", "multiply", "divide"]);
+export type FormulaOperator = z.infer<typeof FormulaOperatorSchema>;
 
-export const FactorTermSchema = z.discriminatedUnion("kind", [
+export const ExpressionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("input"), inputId: InputIdSchema }),
   z.object({ kind: z.literal("constant"), value: MagnitudeSchema, unit: UnitTextSchema }),
+  z.object({
+    kind: z.literal("negate"),
+    get operand() {
+      return ExpressionSchema;
+    },
+  }),
+  z.object({
+    kind: z.literal("binary"),
+    operator: FormulaOperatorSchema,
+    get left() {
+      return ExpressionSchema;
+    },
+    get right() {
+      return ExpressionSchema;
+    },
+  }),
 ]);
-export type FactorTerm = z.infer<typeof FactorTermSchema>;
+export type Expression = z.infer<typeof ExpressionSchema>;
 
-export const FactorSchema = z.object({ operation: FactorOperationSchema, term: FactorTermSchema });
-export type Factor = z.infer<typeof FactorSchema>;
-
-export const FormulaSchema = z.array(FactorSchema);
+export const FormulaSchema = ExpressionSchema.nullable();
 export type Formula = z.infer<typeof FormulaSchema>;
 
 export const InputDefinitionSchema = z.discriminatedUnion("kind", [

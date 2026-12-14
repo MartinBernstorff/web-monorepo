@@ -6,8 +6,6 @@ import {
   addInput,
   circularReference,
   deleteInput,
-  evaluateInput,
-  evaluationProblem,
   inputNameProblem,
   inputUsers,
   inputsById,
@@ -23,8 +21,7 @@ import {
 import type { BudgetLine, Formula, Input, InputsById } from "../../../entities/budget/index.ts";
 import {
   CommitField,
-  FormulaEditor,
-  FormulaWorking,
+  FormulaField,
   formatMagnitude,
 } from "../../../features/formula-editor/index.ts";
 
@@ -208,28 +205,22 @@ function ComputedValue({
   byId: InputsById;
 }) {
   const collections = useBudgetCollections();
-  const evaluation = evaluateInput(input, byId);
   return (
-    <div className="flex flex-col gap-1">
-      <FormulaEditor
-        label={input.name}
-        formula={formula}
-        inputs={inputs.filter((candidate) => candidate.id !== input.id)}
-        problemFor={(next) => {
-          const circular = circularReference(input.id, next, byId);
-          return circular === undefined
-            ? undefined
-            : `${circular.name} is computed from ${input.name}, so it can't be used here.`;
-        }}
-        onFormulaChange={(next) => {
-          setInputFormula({ collections, input, formula: next });
-        }}
-      />
-      {formula.length === 0 ? undefined : evaluation.kind === "ok" ? (
-        <FormulaWorking formula={formula} inputs={inputs} result={evaluation.quantity} />
-      ) : (
-        <p className="text-xs text-warning-foreground">{evaluationProblem(evaluation)}</p>
-      )}
-    </div>
+    <FormulaField
+      label={input.name}
+      formula={formula}
+      inputs={inputs}
+      pickable={inputs.filter((candidate) => candidate.id !== input.id)}
+      mustBeKrPerTime={false}
+      problemFor={(next) => {
+        const circular = circularReference(input.id, next, byId);
+        return circular === undefined
+          ? undefined
+          : `${circular.name} is computed from ${input.name}, so it can't be used here.`;
+      }}
+      onCommit={(next) => {
+        setInputFormula({ collections, input, formula: next });
+      }}
+    />
   );
 }

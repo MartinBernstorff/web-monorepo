@@ -1,17 +1,18 @@
 import type { RowChange } from "./row-change.ts";
-import { DkkSchema, MagnitudeSchema, MartinShareSchema, UnitTextSchema } from "./schemas.ts";
+import { DkkSchema, MagnitudeSchema, MartinShareSchema } from "./schemas.ts";
 import type {
   BudgetLine,
   Category,
   CategoryId,
-  Factor,
+  Expression,
   Formula,
+  FormulaOperator,
   Input,
   InputId,
   MartinShare,
 } from "./schemas.ts";
-import { DIMENSIONLESS, formatUnit, krPerMonth, multiplyUnits, parseUnit } from "./units.ts";
-import type { Quantity } from "./units.ts";
+import { formatUnit, inMonths, krPerMonth, multiplyUnits, parseUnit, sameUnit } from "./units.ts";
+import type { Quantity, Unit } from "./units.ts";
 
 export type InputsById = ReadonlyMap<InputId, Input>;
 
@@ -21,9 +22,11 @@ export function inputsById(inputs: readonly Input[]): InputsById {
 
 export type Evaluation =
   | { kind: "ok"; quantity: Quantity }
+  | { kind: "empty" }
   | { kind: "missing-input" }
   | { kind: "circular"; input: Input }
-  | { kind: "not-a-number" };
+  | { kind: "not-a-number" }
+  | { kind: "unit-mismatch"; operator: "add" | "subtract"; left: Unit; right: Unit };
 
 function evaluateInputVisiting(
   input: Input,
@@ -43,34 +46,81 @@ function evaluateInputVisiting(
   return evaluateFormulaVisiting(definition.formula, inputs, new Set([...visiting, input.id]));
 }
 
+function combine(
+  operator: FormulaOperator,
+  left: Quantity,
+  right: Quantity,
+): Exclude<Evaluation, { kind: "empty" | "missing-input" | "circular" }> {
+  if (operator === "add" || operator === "subtract") {
+    const sign = operator === "add" ? 1 : -1;
+    if (sameUnit(left.unit, right.unit)) {
+      return {
+        kind: "ok",
+        quantity: { value: left.value + sign * right.value, unit: left.unit },
+      };
+    }
+    const leftInMonths = inMonths(left);
+    const rightInMonths = inMonths(right);
+    return sameUnit(leftInMonths.unit, rightInMonths.unit)
+      ? {
+          kind: "ok",
+          quantity: {
+            value: leftInMonths.value + sign * rightInMonths.value,
+            unit: leftInMonths.unit,
+          },
+        }
+      : { kind: "unit-mismatch", operator, left: left.unit, right: right.unit };
+  }
+  const power = operator === "divide" ? -1 : 1;
+  const value = power === 1 ? left.value * right.value : left.value / right.value;
+  return Number.isFinite(value)
+    ? { kind: "ok", quantity: { value, unit: multiplyUnits(left.unit, right.unit, power) } }
+    : { kind: "not-a-number" };
+}
+
+function evaluateExpression(
+  expression: Expression,
+  inputs: InputsById,
+  visiting: ReadonlySet<InputId>,
+): Evaluation {
+  switch (expression.kind) {
+    case "constant":
+      return {
+        kind: "ok",
+        quantity: { value: expression.value, unit: parseUnit(expression.unit) },
+      };
+    case "input": {
+      const input = inputs.get(expression.inputId);
+      return input === undefined
+        ? { kind: "missing-input" }
+        : evaluateInputVisiting(input, inputs, visiting);
+    }
+    case "negate": {
+      const operand = evaluateExpression(expression.operand, inputs, visiting);
+      return operand.kind === "ok"
+        ? { kind: "ok", quantity: { ...operand.quantity, value: -operand.quantity.value } }
+        : operand;
+    }
+    case "binary": {
+      const left = evaluateExpression(expression.left, inputs, visiting);
+      if (left.kind !== "ok") {
+        return left;
+      }
+      const right = evaluateExpression(expression.right, inputs, visiting);
+      if (right.kind !== "ok") {
+        return right;
+      }
+      return combine(expression.operator, left.quantity, right.quantity);
+    }
+  }
+}
+
 function evaluateFormulaVisiting(
   formula: Formula,
   inputs: InputsById,
   visiting: ReadonlySet<InputId>,
 ): Evaluation {
-  let quantity: Quantity = { value: 1, unit: DIMENSIONLESS };
-  for (const { operation, term } of formula) {
-    let factor: Quantity;
-    if (term.kind === "constant") {
-      factor = { value: term.value, unit: parseUnit(term.unit) };
-    } else {
-      const input = inputs.get(term.inputId);
-      if (input === undefined) {
-        return { kind: "missing-input" };
-      }
-      const evaluation = evaluateInputVisiting(input, inputs, visiting);
-      if (evaluation.kind !== "ok") {
-        return evaluation;
-      }
-      factor = evaluation.quantity;
-    }
-    const power = operation === "divide" ? -1 : 1;
-    quantity = {
-      value: power === 1 ? quantity.value * factor.value : quantity.value / factor.value,
-      unit: multiplyUnits(quantity.unit, factor.unit, power),
-    };
-  }
-  return Number.isFinite(quantity.value) ? { kind: "ok", quantity } : { kind: "not-a-number" };
+  return formula === null ? { kind: "empty" } : evaluateExpression(formula, inputs, visiting);
 }
 
 export function evaluateFormula(formula: Formula, inputs: InputsById) {
@@ -85,33 +135,44 @@ export type LineAmount =
   | { kind: "valid"; quantity: Quantity; monthly: number }
   | { kind: "invalid"; problem: string; quantity?: Quantity };
 
+function describeUnit(unit: Unit) {
+  const text = formatUnit(unit);
+  return text === "" ? "a number without a unit" : text;
+}
+
 export function evaluationProblem(evaluation: Exclude<Evaluation, { kind: "ok" }>) {
   switch (evaluation.kind) {
+    case "empty":
+      return "The formula is empty.";
     case "missing-input":
       return "Uses an input that no longer exists.";
     case "circular":
       return `${evaluation.input.name} is computed from itself.`;
     case "not-a-number":
       return "Divides by zero.";
+    case "unit-mismatch":
+      return evaluation.operator === "add"
+        ? `Can't add ${describeUnit(evaluation.right)} to ${describeUnit(evaluation.left)}.`
+        : `Can't subtract ${describeUnit(evaluation.right)} from ${describeUnit(evaluation.left)}.`;
   }
+}
+
+export function quantityAmount(quantity: Quantity): LineAmount {
+  const monthly = krPerMonth(quantity);
+  return monthly === undefined
+    ? {
+        kind: "invalid",
+        quantity,
+        problem: `Gives ${describeUnit(quantity.unit)}, needs kr per time, like kr/month or kr/year.`,
+      }
+    : { kind: "valid", quantity, monthly };
 }
 
 export function budgetLineAmount(formula: Formula, inputs: InputsById): LineAmount {
   const evaluation = evaluateFormula(formula, inputs);
-  if (evaluation.kind !== "ok") {
-    return { kind: "invalid", problem: evaluationProblem(evaluation) };
-  }
-  const { quantity } = evaluation;
-  const monthly = krPerMonth(quantity);
-  if (monthly === undefined) {
-    const unit = formatUnit(quantity.unit);
-    return {
-      kind: "invalid",
-      quantity,
-      problem: `Gives ${unit === "" ? "a number without a unit" : unit}, needs kr per time, like kr/month or kr/year.`,
-    };
-  }
-  return { kind: "valid", quantity, monthly };
+  return evaluation.kind === "ok"
+    ? quantityAmount(evaluation.quantity)
+    : { kind: "invalid", problem: evaluationProblem(evaluation) };
 }
 
 export function linesOf(categoryId: CategoryId, lines: readonly BudgetLine[]) {
@@ -206,8 +267,21 @@ export function circularReference(inputId: InputId, formula: Formula, inputs: In
     .find((used) => used !== undefined && inputDependsOn(used.id, inputId, inputs));
 }
 
+function expressionInputIds(expression: Expression): InputId[] {
+  switch (expression.kind) {
+    case "input":
+      return [expression.inputId];
+    case "constant":
+      return [];
+    case "negate":
+      return expressionInputIds(expression.operand);
+    case "binary":
+      return [...expressionInputIds(expression.left), ...expressionInputIds(expression.right)];
+  }
+}
+
 export function referencedInputIds(formula: Formula) {
-  return formula.flatMap(({ term }) => (term.kind === "input" ? [term.inputId] : []));
+  return formula === null ? [] : expressionInputIds(formula);
 }
 
 export function inputsUsedBy(formulas: readonly Formula[], inputs: InputsById) {
@@ -272,33 +346,8 @@ export function parseDecimalText(text: string) {
   return MagnitudeSchema.safeParse(Number(normalized)).data;
 }
 
-const CONSTANT_TEXT = /^(-?[\d.,\s]*\d)\s*(.*)$/u;
+const DECIMAL_TEXT_FORMAT = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 10 });
 
-export function parseFactorText(
-  text: string,
-  inputs: readonly Input[],
-): { kind: "factor"; factor: Factor } | { kind: "problem"; problem: string } {
-  const trimmed = text.trim();
-  const input = inputs.find((candidate) => candidate.name.toLowerCase() === trimmed.toLowerCase());
-  if (input !== undefined) {
-    return {
-      kind: "factor",
-      factor: { operation: "multiply", term: { kind: "input", inputId: input.id } },
-    };
-  }
-  const constant = CONSTANT_TEXT.exec(trimmed);
-  const value = constant === null ? undefined : parseDecimalText(constant[1] ?? "");
-  if (constant !== null && value !== undefined) {
-    return {
-      kind: "factor",
-      factor: {
-        operation: "multiply",
-        term: { kind: "constant", value, unit: UnitTextSchema.parse(constant[2] ?? "") },
-      },
-    };
-  }
-  return {
-    kind: "problem",
-    problem: trimmed === "" ? "Type an input's name or a number." : `No input named ${trimmed}.`,
-  };
+export function formatDecimalText(value: number) {
+  return DECIMAL_TEXT_FORMAT.format(value);
 }

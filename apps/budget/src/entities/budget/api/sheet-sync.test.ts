@@ -237,13 +237,7 @@ describe("syncWithSheet", () => {
         [inputsTable.title]: [inputsTable.headers, ["price", "Price", 3000, "kr/year", ""]],
         [budgetLinesTable.title]: [
           budgetLinesTable.headers,
-          [
-            "insurance",
-            "car",
-            "Insurance",
-            0,
-            JSON.stringify([{ operation: "multiply", term: { kind: "input", inputId: "price" } }]),
-          ],
+          ["insurance", "car", "Insurance", 0, JSON.stringify({ kind: "input", inputId: "price" })],
         ],
       },
     });

@@ -140,7 +140,7 @@ test("an input that something uses can't be deleted, and a formula can't make an
   const problem = setInputFormula({
     collections,
     input: carKm,
-    formula: [{ operation: "multiply", term: { kind: "input", inputId: carKwh.id } }],
+    formula: { kind: "input", inputId: carKwh.id },
   });
   expect(problem).toEqual({ kind: "circular", input: carKwh });
   expect(collections.inputs.get(carKm.id)).toEqual(carKm);

@@ -25,6 +25,7 @@ export {
   NO_NOTE,
   BudgetLineNameSchema,
   InputNameSchema,
+  InputSchema,
   MartinShareSchema,
   UnitTextSchema,
 } from "./model/schemas.ts";
@@ -51,7 +52,8 @@ export type {
   TransactionNote,
   Person,
   BudgetLine,
-  Factor,
+  Expression,
+  FormulaOperator,
   Formula,
   Input,
   InputId,
@@ -103,6 +105,7 @@ export { transactionMatchesSearch } from "./model/search.ts";
 export {
   budgetLineAmount,
   circularReference,
+  evaluateFormula,
   evaluateInput,
   evaluationProblem,
   inputUsers,
@@ -111,9 +114,18 @@ export {
   invalidLineCount,
   linesOf,
   parseDecimalText,
-  parseFactorText,
+  formatDecimalText,
+  quantityAmount,
 } from "./model/derivation.ts";
-export type { InputsById } from "./model/derivation.ts";
+export type { Evaluation, InputsById } from "./model/derivation.ts";
+export {
+  evaluatePrefix,
+  formatFormula,
+  formulaSteps,
+  parseFormulaText,
+  tokenizeFormula,
+} from "./model/formula-text.ts";
+export type { FormulaParse, FormulaStep, FormulaToken } from "./model/formula-text.ts";
 export { formatUnit } from "./model/units.ts";
 export type { Quantity } from "./model/units.ts";
 export { invertRowChanges, recategorizeChanges } from "./model/row-change.ts";

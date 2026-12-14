@@ -1,3 +1,3 @@
 export { CommitField } from "./ui/commit-field.tsx";
-export { FormulaEditor } from "./ui/formula-editor.tsx";
-export { FormulaWorking, formatMagnitude, formatQuantity } from "./ui/formula-working.tsx";
+export { FormulaField } from "./ui/formula-field.tsx";
+export { formatMagnitude, formatQuantity } from "./ui/format.ts";

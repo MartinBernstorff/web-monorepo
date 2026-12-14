@@ -8,6 +8,7 @@ import {
   budgetLineAmount,
   deleteBudgetLine,
   evaluateInput,
+  formatFormula,
   inputUsers,
   inputsById,
   invalidLineCount,
@@ -23,17 +24,10 @@ import {
   useCategories,
   useInputs,
 } from "../../../entities/budget/index.ts";
-import type {
-  BudgetLine,
-  Category,
-  Formula,
-  Input,
-  InputsById,
-} from "../../../entities/budget/index.ts";
+import type { BudgetLine, Category, Input, InputsById } from "../../../entities/budget/index.ts";
 import {
   CommitField,
-  FormulaEditor,
-  FormulaWorking,
+  FormulaField,
   formatMagnitude,
   formatQuantity,
 } from "../../../features/formula-editor/index.ts";
@@ -43,19 +37,6 @@ const ADD_LINE_HOTKEY = "N";
 function computedValue(input: Input, byId: InputsById) {
   const evaluation = evaluateInput(input, byId);
   return evaluation.kind === "ok" ? formatQuantity(evaluation.quantity) : "?";
-}
-
-function formulaNames(formula: Formula, byId: InputsById) {
-  return formula
-    .map(({ operation, term }, index) => {
-      const symbol = index === 0 ? "" : operation === "divide" ? " ÷ " : " × ";
-      const name =
-        term.kind === "input"
-          ? (byId.get(term.inputId)?.name ?? "?")
-          : `${formatMagnitude(term.value)} ${term.unit}`.trim();
-      return `${symbol}${name}`;
-    })
-    .join("");
 }
 
 export function DerivedBudgetSection({ category }: { category: Category }) {
@@ -168,25 +149,15 @@ function BudgetLineItem({
           </Button>
         </div>
       </div>
-      <FormulaEditor
+      <FormulaField
         label={line.name}
         formula={line.formula}
         inputs={inputs}
-        onFormulaChange={(formula) => {
+        mustBeKrPerTime
+        onCommit={(formula) => {
           setBudgetLineFormula({ collections, line, formula });
         }}
       />
-      {line.formula.length === 0 ? undefined : (
-        <FormulaWorking
-          formula={line.formula}
-          inputs={inputs}
-          result={amount.quantity}
-          monthly={amount.kind === "valid" ? amount.monthly : undefined}
-        />
-      )}
-      {amount.kind === "invalid" ? (
-        <p className="text-xs text-warning-foreground">{amount.problem} Counts as 0.</p>
-      ) : undefined}
     </li>
   );
 }
@@ -274,7 +245,7 @@ function UsedInputs({
                 </>
               ) : (
                 <td className="px-1 py-1.5 text-xs text-muted-foreground" colSpan={2}>
-                  {computedValue(input, byId)} = {formulaNames(definition.formula, byId)}
+                  {computedValue(input, byId)} = {formatFormula(definition.formula, byId)}
                 </td>
               )}
               <td className="px-1 py-1.5 text-xs text-muted-foreground">

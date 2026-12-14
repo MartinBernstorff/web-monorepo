@@ -8,6 +8,7 @@ import {
   AccountSchema,
   BudgetCollectionsProvider,
   CategorySchema,
+  InputSchema,
   IsoDateSchema,
   TodayProvider,
   TransactionSchema,
@@ -32,6 +33,13 @@ function memoryStorage() {
 }
 
 const sample = {
+  inputs: [
+    InputSchema.parse({
+      id: "share",
+      name: "Home charging share",
+      definition: { kind: "entered", value: 0.8, unit: "" },
+    }),
+  ],
   categories: [
     { id: "groceries", name: "Dagligvarer", budgets: { martin: 2900, vibeke: 0 } },
     { id: "takeaway", name: "Take-away", budgets: { martin: 500, vibeke: 0 } },
@@ -169,8 +177,8 @@ test("a derived budget is read-only and follows its lines, and making it plain k
     expect(martinBudget()).toBeNull();
   });
   await user.type(
-    within(dialog).getByRole("combobox", { name: "Add a factor to Budget" }),
-    "2{Enter}",
+    within(dialog).getByRole("combobox", { name: "Formula for Budget" }),
+    " * 2{Enter}",
   );
   await waitFor(() => {
     expect(totalRow()?.textContent).toContain("kr 5.800");
@@ -183,6 +191,23 @@ test("a derived budget is read-only and follows its lines, and making it plain k
     expect(martinBudget()).toHaveProperty("value", "5.800");
   });
   expect(within(dialog).queryByRole("region", { name: "Budget lines" })).toBeNull();
+});
+
+test("typing { in a formula picks an input by name", async () => {
+  const { user, dialog } = await openGroceriesDetail();
+  await user.click(within(dialog).getByRole("heading", { name: "Dagligvarer" }));
+  await user.keyboard("d");
+  const formula = await within(dialog).findByRole("combobox", { name: "Formula for Budget" });
+
+  await user.clear(formula);
+  await user.type(formula, "{{home ch");
+  expect(within(dialog).getByRole("option", { name: /Home charging share/u })).toBeDefined();
+  await user.keyboard("{Enter}* 1.000 kr/month{Enter}");
+
+  expect(formula).toHaveProperty("value", "{Home charging share} * 1.000 kr/month");
+  await waitFor(() => {
+    expect(within(dialog).getByText("Total").closest("tr")?.textContent).toContain("kr 800");
+  });
 });
 
 test("k and j step through the categories in the page's order", async () => {
