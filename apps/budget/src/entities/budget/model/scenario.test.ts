@@ -4,6 +4,7 @@ import {
   ScenarioSchema,
   applyScenarioToCategories,
   combineScenarios,
+  scenarioWithMovedCategory,
   scenarioWithTotal,
 } from "./scenario.ts";
 import type { Scenario } from "./scenario.ts";
@@ -161,6 +162,26 @@ describe("scenarioWithTotal", () => {
     });
 
     expect(updated.categories.map((entry) => entry.budgets)).toEqual([{ martin: 1700, vibeke: 2 }]);
+  });
+});
+
+describe("scenarioWithMovedCategory", () => {
+  test("keeps the scenario's own change in the moved budget and drops its override", () => {
+    const moved = scenarioWithMovedCategory(
+      scenario("car", { overrides: { fuel: change(600, -100), bus: { kind: "remove" } } }),
+      category("fuel"),
+    );
+
+    expect(moved.overrides).toEqual({ bus: { kind: "remove" } });
+    expect(moved.categories).toEqual([
+      {
+        id: "fuel",
+        name: "fuel",
+        parent: "Group",
+        type: "variable",
+        budgets: { martin: 1600, vibeke: 400 },
+      },
+    ]);
   });
 });
 

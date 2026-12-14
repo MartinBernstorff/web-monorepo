@@ -12,6 +12,8 @@ import {
   InlineTextForm,
   Kbd,
   MoneyField,
+  Popover,
+  PopoverPopup,
   SelectCombobox,
   cn,
   formatDkk,
@@ -19,7 +21,7 @@ import {
   useIsMobile,
 } from "@web-monorepo/ui-lib";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 
 import {
@@ -35,6 +37,7 @@ import {
   OWNER_LABELS,
   OwnerTag,
   SCOPE_LABELS,
+  ScenarioDot,
   VarianceText,
   actualFor,
   addDays,
@@ -47,6 +50,7 @@ import {
   groupNames,
   makeCategoryDerived,
   makeCategoryPlain,
+  moveToScenario,
   renameCategory,
   resolveGroup,
   setCategoryArchived,
@@ -59,6 +63,7 @@ import {
   useAccounts,
   useBudgetCollections,
   useCategories,
+  useScenarios,
   useToday,
   useTransactions,
 } from "../../../entities/budget/index.ts";
@@ -91,6 +96,7 @@ const CHANGE_GROUP_HOTKEY = "G";
 const ARCHIVE_HOTKEY = "A";
 const DELETE_HOTKEY = "Mod+Backspace";
 const DERIVE_HOTKEY = "D";
+const MOVE_TO_SCENARIO_HOTKEY = "M";
 
 const USE_AVERAGE_HOTKEYS = {
   martin: "1",
@@ -98,6 +104,62 @@ const USE_AVERAGE_HOTKEYS = {
 } as const satisfies Record<Person, HotkeyChord>;
 const MIN_HISTORY_MONTHS = 24;
 const columns = transactionColumns<TransactionRow>();
+
+function MoveToScenarioButton({
+  category,
+  disabled,
+  onMoved,
+}: {
+  category: Category;
+  disabled: boolean;
+  onMoved: () => void;
+}) {
+  const collections = useBudgetCollections();
+  const scenarios = useScenarios();
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  if (scenarios.length === 0) {
+    return;
+  }
+  return (
+    <span ref={anchor} className="inline-flex">
+      <HotkeyButton
+        hotkey={MOVE_TO_SCENARIO_HOTKEY}
+        size="xs"
+        variant="outline"
+        disabled={disabled}
+        aria-expanded={isOpen}
+        onClick={() => {
+          setIsOpen(!isOpen);
+        }}
+      >
+        Move to scenario
+      </HotkeyButton>
+      <Popover open={isOpen} onOpenChange={setIsOpen}>
+        <PopoverPopup anchor={anchor} align="start" className="w-56">
+          <fieldset aria-label="Move to scenario" className="flex flex-col">
+            {scenarios.map((scenario) => (
+              <Button
+                key={scenario.id}
+                size="sm"
+                variant="ghost"
+                className="justify-start"
+                onClick={() => {
+                  setIsOpen(false);
+                  onMoved();
+                  moveToScenario({ collections, scenario, category });
+                }}
+              >
+                <ScenarioDot color={scenario.color} />
+                {scenario.name}
+              </Button>
+            ))}
+          </fieldset>
+        </PopoverPopup>
+      </Popover>
+    </span>
+  );
+}
 
 function keepDialogOpenOnEscape(event: KeyboardEvent<HTMLInputElement>) {
   if (event.key === "Escape") {
@@ -438,12 +500,17 @@ function CategoryDetail({
             >
               Delete
             </DestructiveActionButton>
+            <MoveToScenarioButton
+              category={category}
+              disabled={usage > 0 || category.archived}
+              onMoved={onClose}
+            />
             {usage > 0 ? (
               <span>
                 {usage === 1
                   ? "1 transaction or account uses"
                   : `${usage} transactions and accounts use`}{" "}
-                it, so it can only be archived.
+                it, so it can only be archived, not deleted or moved to a scenario.
               </span>
             ) : undefined}
           </div>

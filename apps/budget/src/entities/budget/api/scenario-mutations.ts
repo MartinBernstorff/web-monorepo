@@ -6,6 +6,7 @@ import {
   ScenarioIdSchema,
   applyScenarioToCategories,
   nextScenarioColor,
+  scenarioWithMovedCategory,
   scenarioWithRemoval,
   scenarioWithTotal,
   scenarioWithoutCategory,
@@ -23,6 +24,14 @@ import type { Category, Dkk, Person } from "../model/schemas.ts";
 import type { BudgetCollections } from "./collections.ts";
 import { commitRowChanges, runUndoableRowChanges } from "./mutations.ts";
 
+function scenarioContentChange(before: Scenario, after: Scenario) {
+  return {
+    key: before.id,
+    before: { name: before.name, overrides: before.overrides, categories: before.categories },
+    after: { name: after.name, overrides: after.overrides, categories: after.categories },
+  };
+}
+
 function updateScenario({
   collections,
   before,
@@ -36,13 +45,7 @@ function updateScenario({
 }) {
   runUndoableRowChanges({
     collection: collections.scenarios,
-    changes: [
-      {
-        key: before.id,
-        before: { name: before.name, overrides: before.overrides, categories: before.categories },
-        after: { name: after.name, overrides: after.overrides, categories: after.categories },
-      },
-    ],
+    changes: [scenarioContentChange(before, after)],
     message,
   });
 }
@@ -213,6 +216,38 @@ export function deleteScenarioCategory({
     before: scenario,
     after: scenarioWithoutCategory(scenario, category.id),
     message: `Deleted ${category.name} from ${scenario.name}`,
+  });
+}
+
+export function moveToScenario({
+  collections,
+  scenario,
+  category,
+}: {
+  collections: BudgetCollections;
+  scenario: Scenario;
+  category: Category;
+}) {
+  const changes = [scenarioContentChange(scenario, scenarioWithMovedCategory(scenario, category))];
+  const lines = [...collections.budgetLines.values()].filter(
+    (line) => line.categoryId === category.id,
+  );
+  runUndoable({
+    message: `Moved ${category.name} to ${scenario.name}`,
+    apply: () => {
+      if (lines.length > 0) {
+        collections.budgetLines.delete(lines.map((line) => line.id));
+      }
+      collections.categories.delete(category.id);
+      commitRowChanges(collections.scenarios, changes);
+    },
+    revert: () => {
+      commitRowChanges(collections.scenarios, invertRowChanges(changes));
+      collections.categories.insert(category);
+      if (lines.length > 0) {
+        collections.budgetLines.insert(lines);
+      }
+    },
   });
 }
 

@@ -258,6 +258,37 @@ async function openTakeawayDetail() {
   return { ...context, dialog: await screen.findByRole("dialog", { name: "Take-away" }) };
 }
 
+test("an unused category moves to a scenario, leaving the real budget, and Undo brings it back", async () => {
+  const { user, dialog } = await openGroceriesDetail();
+  await user.click(within(dialog).getByRole("heading", { name: "Dagligvarer" }));
+  await user.keyboard("{Escape}");
+  await waitForDetailToClose();
+  await user.click(screen.getByRole("button", { name: /^New scenario/u }));
+  await user.type(await screen.findByRole("textbox", { name: "Scenario name" }), "Kid");
+  await user.click(screen.getByRole("button", { name: /^Create/u }));
+  await screen.findByText("Created Kid");
+
+  await user.click(screen.getByRole("button", { name: "Dagligvarer" }));
+  const groceries = await screen.findByRole("dialog", { name: "Dagligvarer" });
+  expect(within(groceries).getByRole("button", { name: /^Move to scenario/u })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  await user.click(within(groceries).getByRole("heading", { name: "Dagligvarer" }));
+  await user.keyboard("k");
+  const takeaway = await screen.findByRole("dialog", { name: "Take-away" });
+  await user.click(within(takeaway).getByRole("button", { name: /^Move to scenario/u }));
+  const scenarios = await screen.findByRole("group", { name: "Move to scenario" });
+  await user.click(within(scenarios).getByRole("button", { name: "Kid" }));
+
+  await screen.findByText("Moved Take-away to Kid");
+  await waitForDetailToClose();
+  expect(screen.queryByRole("button", { name: "Take-away" })).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Undo" }));
+  await screen.findByRole("button", { name: "Take-away" });
+});
+
 test("renaming checks the name is free, and Undo restores the old name", async () => {
   const { user, dialog } = await openGroceriesDetail();
 

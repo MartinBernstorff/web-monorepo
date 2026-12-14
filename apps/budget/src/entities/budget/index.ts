@@ -171,6 +171,7 @@ export {
   createScenario,
   deleteScenario,
   deleteScenarioCategory,
+  moveToScenario,
   removeInScenario,
   renameScenario,
   restoreInScenario,
