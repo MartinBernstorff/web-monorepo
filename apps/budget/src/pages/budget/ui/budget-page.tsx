@@ -513,6 +513,10 @@ const COLUMNS_BY_SCOPE = {
   },
 } satisfies Record<"real" | "scenario", Record<Scope, unknown>>;
 
+const inflow = (flows: Flows) => flows.income + flows.transfersIn;
+const disposable = (flows: Flows) => inflow(flows) - flows.fixed;
+const profit = (flows: Flows) => disposable(flows) - flows.variable;
+
 function SummaryComparison({
   planned,
   real,
@@ -735,37 +739,37 @@ export function BudgetPage({
       />
       <section
         aria-label="Budgeted month"
-        className="flex flex-wrap items-center rounded-xl border bg-card"
+        className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center rounded-xl border bg-card pb-2.5"
       >
         <SummaryValue
           label={scope === "all" ? "Income" : "Income + transfers in"}
-          comparison={comparison((flows) => flows.income + flows.transfersIn, true)}
+          comparison={comparison(inflow, true)}
         >
-          {formatDkk(planned.income + planned.transfersIn)}
+          {formatDkk(inflow(planned))}
         </SummaryValue>
         <SummaryOperator>−</SummaryOperator>
-        <SummaryValue
-          label="Consumption"
-          comparison={comparison((flows) => flows.consumption, false)}
-        >
-          {formatDkk(planned.consumption)}
+        <SummaryValue label="Fixed" comparison={comparison((flows) => flows.fixed, false)}>
+          {formatDkk(planned.fixed)}
         </SummaryValue>
         <SummaryOperator>−</SummaryOperator>
-        <SummaryValue
-          label="Savings + debt paydown"
-          comparison={comparison((flows) => flows.netWorthChange, true)}
-        >
-          {formatDkk(planned.netWorthChange)}
+        <SummaryValue label="Variable" comparison={comparison((flows) => flows.variable, false)}>
+          {formatDkk(planned.variable)}
         </SummaryValue>
-        <SummaryOperator>=</SummaryOperator>
-        <SummaryValue
-          label={inScenario ? "Budgeted cashflow / mth · scenarios" : "Budgeted cashflow / mth"}
-          comparison={comparison((flows) => flows.cashflow, true)}
-        >
-          <span className={cn(planned.cashflow < 0 && "text-destructive-foreground")}>
-            {formatDkkSigned(planned.cashflow)}
-          </span>
-        </SummaryValue>
+        <div className="col-start-3 mx-2 rounded-lg border bg-muted">
+          <SummaryValue label="Disposable" comparison={comparison(disposable, true)}>
+            {formatDkkSigned(disposable(planned))}
+          </SummaryValue>
+        </div>
+        <div className="col-start-5 mx-2 rounded-lg border bg-muted">
+          <SummaryValue
+            label={inScenario ? "Budgeted profit / mth · scenarios" : "Budgeted profit / mth"}
+            comparison={comparison(profit, true)}
+          >
+            <span className={cn(profit(planned) < 0 && "text-destructive-foreground")}>
+              {formatDkkSigned(profit(planned))}
+            </span>
+          </SummaryValue>
+        </div>
       </section>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2">
