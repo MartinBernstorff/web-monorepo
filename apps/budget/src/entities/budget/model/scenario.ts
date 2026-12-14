@@ -181,6 +181,28 @@ export function scenarioWithoutCategory(scenario: Scenario, categoryId: Category
   };
 }
 
+export function scenarioWithMovedCategory(scenario: Scenario, category: Category): Scenario {
+  const override = scenario.overrides[category.id];
+  const change = override?.kind === "change" ? override.amounts : NO_AMOUNTS;
+  return {
+    ...scenario,
+    overrides: withoutOverride(scenario.overrides, category.id),
+    categories: [
+      ...scenario.categories,
+      ScenarioCategorySchema.parse({
+        id: category.id,
+        name: category.name,
+        parent: category.parent,
+        type: category.type,
+        budgets: {
+          martin: category.budgets.martin + change.martin,
+          vibeke: category.budgets.vibeke + change.vibeke,
+        },
+      }),
+    ],
+  };
+}
+
 export function scenarioChangeCount(scenario: Scenario) {
   return Object.keys(scenario.overrides).length + scenario.categories.length;
 }
