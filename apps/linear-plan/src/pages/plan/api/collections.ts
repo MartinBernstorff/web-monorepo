@@ -39,6 +39,19 @@ export function retryDelay(failureCount: number, error: Error) {
   return Math.min(1000 * 2 ** failureCount, 30_000);
 }
 
+export function loadErrorTitle(error: Error, now: Date = new Date()) {
+  if (!(error instanceof LinearRequestError) || !error.rateLimited) {
+    return `Couldn’t load from Linear: ${error.message}`;
+  }
+  if (error.retryAfterMs === null) {
+    return "Rate limited by Linear. Try again in a few minutes.";
+  }
+  const until = new Date(now.getTime() + error.retryAfterMs);
+  const time = until.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const minutes = Math.max(1, Math.ceil(error.retryAfterMs / 60_000));
+  return `Rate limited by Linear until ${time} (in ${minutes} min)`;
+}
+
 type IssueWriter = Pick<LinearClient, "updateIssue" | "createBlocksRelation" | "deleteRelation">;
 
 function issueUpdateInput(before: Issue, after: Issue) {
@@ -190,7 +203,7 @@ export function createPlanCollections(client: LinearClient) {
     },
     queryCache: new QueryCache({
       onError: (error) => {
-        showActionToast({ title: `Couldn’t load from Linear: ${error.message}` });
+        showActionToast({ title: loadErrorTitle(error) });
       },
     }),
   });
