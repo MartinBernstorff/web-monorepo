@@ -17,7 +17,7 @@ import {
   UserIdSchema,
 } from "../../../shared/api/index.ts";
 import type { Issue } from "../../../shared/api/index.ts";
-import { persistIssueChange, retryDelay, shouldRetry } from "./collections.ts";
+import { loadErrorTitle, persistIssueChange, retryDelay, shouldRetry } from "./collections.ts";
 
 const A = IssueIdSchema.parse("a");
 const B = IssueIdSchema.parse("b");
@@ -186,4 +186,28 @@ test("does not retry an unauthorized query", () => {
     retryAfterMs: null,
   });
   expect(shouldRetry(0, unauthorized)).toBe(false);
+});
+
+test("says when a rate limit lifts", () => {
+  const now = new Date(2026, 0, 1, 14, 0, 0);
+  const until = new Date(2026, 0, 1, 14, 12, 0).toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  expect(loadErrorTitle(rateLimited(720_000), now)).toBe(
+    `Rate limited by Linear until ${until} (in 12 min)`,
+  );
+  expect(loadErrorTitle(rateLimited(5_000), now)).toContain("(in 1 min)");
+});
+
+test("says a rate limit without Retry-After lifts later", () => {
+  expect(loadErrorTitle(rateLimited(null))).toBe(
+    "Rate limited by Linear. Try again in a few minutes.",
+  );
+});
+
+test("shows other load errors as is", () => {
+  expect(loadErrorTitle(new Error("Linear responded 500"))).toBe(
+    "Couldn’t load from Linear: Linear responded 500",
+  );
 });
