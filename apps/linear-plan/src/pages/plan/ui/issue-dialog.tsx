@@ -210,9 +210,18 @@ function IssueForm({
         >
           <DialogHeader>
             <DialogTitle>
-              {request.kind === "edit"
-                ? `Edit ${request.issue.identifier}`
-                : `New issue ${request.direction} ${request.reference.identifier}`}
+              {request.kind === "edit" ? (
+                <a
+                  href={request.issue.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:underline"
+                >
+                  Edit {request.issue.identifier}
+                </a>
+              ) : (
+                `New issue ${request.direction} ${request.reference.identifier}`
+              )}
             </DialogTitle>
             <DialogDescription>
               {request.kind === "edit"
