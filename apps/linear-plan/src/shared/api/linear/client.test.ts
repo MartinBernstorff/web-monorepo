@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { z } from "zod";
 
 import { LinearRequestError, createLinearClient } from "./client.ts";
 import { LinearApiKeySchema, ProjectIdSchema } from "./schemas.ts";
@@ -23,30 +24,23 @@ function rawIssue(id: string) {
   };
 }
 
-function fakeFetch(respond: (query: string, variables: Record<string, unknown>) => unknown) {
-  const requests: { query: string; variables: Record<string, unknown> }[] = [];
-  const fetchImpl: typeof fetch = async (_input, init) => {
-    const body: unknown = JSON.parse(String(init?.body));
-    const query = String(Reflect.get(Object(body), "query"));
-    const variables: Record<string, unknown> = Object(Reflect.get(Object(body), "variables"));
-    requests.push({ query, variables });
-    return new Response(JSON.stringify(respond(query, variables)));
+const RequestSchema = z.object({
+  query: z.string(),
+  variables: z.record(z.string(), z.unknown()),
+});
+
+function fakeFetch(responses: unknown[]) {
+  const requests: z.infer<typeof RequestSchema>[] = [];
+  const fetchImpl: typeof fetch = (_input, init) => {
+    requests.push(RequestSchema.parse(JSON.parse(String(init?.body))));
+    return Promise.resolve(new Response(JSON.stringify(responses[requests.length - 1])));
   };
   return { requests, fetchImpl };
 }
 
 test("fetches blocking issues outside the project in one batch", async () => {
-  const { requests, fetchImpl } = fakeFetch((query) =>
-    query.includes("IssuesById")
-      ? {
-          data: {
-            issues: {
-              pageInfo: { hasNextPage: false, endCursor: null },
-              nodes: [rawIssue("outside-blocker"), rawIssue("outside-blocked")],
-            },
-          },
-        }
-      : {
+  const { requests, fetchImpl } = fakeFetch([
+    {
           data: {
             project: {
               issues: {
@@ -76,11 +70,20 @@ test("fetches blocking issues outside the project in one batch", async () => {
               },
             },
           },
+    },
+    {
+      data: {
+        issues: {
+          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: [rawIssue("outside-blocker"), rawIssue("outside-blocked")],
         },
-  );
+      },
+    },
+  ]);
 
   const issues = await createLinearClient(API_KEY, fetchImpl).projectIssues(PROJECT);
 
+  expect(requests[1]?.query).toContain("IssuesById");
   expect(requests[1]?.variables["ids"]).toEqual(["outside-blocked", "outside-blocker"]);
   expect(
     Object.fromEntries(
@@ -95,7 +98,8 @@ test("fetches blocking issues outside the project in one batch", async () => {
 });
 
 test("skips the batch request when no blocking issue is outside the project", async () => {
-  const { requests, fetchImpl } = fakeFetch(() => ({
+  const { requests, fetchImpl } = fakeFetch([
+    {
     data: {
       project: {
         issues: {
@@ -104,7 +108,8 @@ test("skips the batch request when no blocking issue is outside the project", as
         },
       },
     },
-  }));
+    },
+  ]);
 
   await createLinearClient(API_KEY, fetchImpl).projectIssues(PROJECT);
 
@@ -112,14 +117,12 @@ test("skips the batch request when no blocking issue is outside the project", as
 });
 
 test("flags rate-limit errors", async () => {
-  const { fetchImpl } = fakeFetch(() => ({
-    errors: [{ message: "Rate limit exceeded", extensions: { code: "RATELIMITED" } }],
-  }));
+  const { fetchImpl } = fakeFetch([
+    { errors: [{ message: "Rate limit exceeded", extensions: { code: "RATELIMITED" } }] },
+  ]);
 
-  const error = await createLinearClient(API_KEY, fetchImpl)
-    .viewerId()
-    .catch((caught: unknown) => caught);
+  const viewer = createLinearClient(API_KEY, fetchImpl).viewerId();
 
-  expect(error).toBeInstanceOf(LinearRequestError);
-  expect(error instanceof LinearRequestError && error.rateLimited).toBe(true);
+  await expect(viewer).rejects.toBeInstanceOf(LinearRequestError);
+  await expect(viewer).rejects.toMatchObject({ rateLimited: true });
 });
