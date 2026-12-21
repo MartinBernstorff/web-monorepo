@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import {
   Combobox,
@@ -12,10 +12,12 @@ import {
   ComboboxList,
   ComboboxPopup,
 } from "#ui/components/ui/combobox.tsx";
+import { cn } from "#ui/lib/utils.ts";
 
 export type SelectComboboxOption<Value extends string> = {
   value: Value;
   label: string;
+  leading?: ReactNode;
   group?: string;
 };
 
@@ -53,12 +55,14 @@ export function SelectCombobox<Value extends string>({
   onValueChange,
   onFocus,
   onBlur,
+  className,
   ...inputProps
 }: SelectComboboxProps<Value>) {
   const [query, setQuery] = useState<string | undefined>();
   const groups = groupConsecutive(options);
   const selected = options.find((option) => option.value === value);
   const selectedLabel = selected?.label ?? "";
+  const showLeading = selected?.leading !== undefined && query === undefined;
 
   return (
     <Combobox
@@ -85,18 +89,26 @@ export function SelectCombobox<Value extends string>({
         }
       }}
     >
-      <ComboboxInput
-        placeholder={selectedLabel}
-        onFocus={(event) => {
-          setQuery("");
-          onFocus?.(event);
-        }}
-        onBlur={(event) => {
-          setQuery(undefined);
-          onBlur?.(event);
-        }}
-        {...inputProps}
-      />
+      <div className="relative w-full">
+        {showLeading ? (
+          <span className="pointer-events-none absolute start-2.5 top-1/2 z-1 flex -translate-y-1/2">
+            {selected?.leading}
+          </span>
+        ) : undefined}
+        <ComboboxInput
+          className={cn(showLeading && "**:data-[slot=combobox-input]:ps-8", className)}
+          placeholder={selectedLabel}
+          onFocus={(event) => {
+            setQuery("");
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setQuery(undefined);
+            onBlur?.(event);
+          }}
+          {...inputProps}
+        />
+      </div>
       <ComboboxPopup>
         <ComboboxEmpty>No matches</ComboboxEmpty>
         <ComboboxList>
@@ -108,7 +120,14 @@ export function SelectCombobox<Value extends string>({
               <ComboboxCollection>
                 {(option: SelectComboboxOption<Value>) => (
                   <ComboboxItem key={option.value} value={option}>
-                    {option.label}
+                    {option.leading === undefined ? (
+                      option.label
+                    ) : (
+                      <span className="flex min-w-0 items-center gap-2">
+                        {option.leading}
+                        <span className="truncate">{option.label}</span>
+                      </span>
+                    )}
                   </ComboboxItem>
                 )}
               </ComboboxCollection>

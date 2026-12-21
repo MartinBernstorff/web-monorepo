@@ -3,7 +3,13 @@ import { queryCollectionOptions } from "@tanstack/query-db-collection";
 import { createCollection, createOptimisticAction } from "@tanstack/react-db";
 import { showActionToast } from "@web-monorepo/ui-lib";
 
-import type { Issue, LinearClient, ProjectId, RelationId } from "../../../shared/api/index.ts";
+import type {
+  Issue,
+  LinearClient,
+  ProjectId,
+  RelationId,
+  StateId,
+} from "../../../shared/api/index.ts";
 
 const REFRESH_INTERVAL_MS = 30_000;
 
@@ -18,6 +24,7 @@ function issueUpdateInput(before: Issue, after: Issue) {
     ...(before.title === after.title ? {} : { title: after.title }),
     ...(before.description === after.description ? {} : { description: after.description }),
     ...(before.assigneeId === after.assigneeId ? {} : { assigneeId: after.assigneeId }),
+    ...(before.stateId === after.stateId ? {} : { stateId: after.stateId }),
     ...(sameLabels ? {} : { labelIds: after.labelIds }),
     ...(sameProject ? {} : { projectId: after.projectId }),
     ...(sameProject && before.milestoneId === after.milestoneId
@@ -51,6 +58,7 @@ export async function persistIssueChange(client: IssueWriter, before: Issue, aft
 
 export type NewIssue = {
   issue: Issue;
+  stateId: StateId | null;
   blockedBy: { issueId: Issue["id"]; relationId: RelationId } | null;
 };
 
@@ -92,12 +100,13 @@ function createProjectCollections(
         });
       }
     },
-    mutationFn: async ({ issue, blockedBy }) => {
+    mutationFn: async ({ issue, stateId, blockedBy }) => {
       await client.createIssue({
         id: issue.id,
         teamId: issue.teamId,
         title: issue.title,
         description: issue.description,
+        ...(stateId === null ? {} : { stateId }),
         labelIds: issue.labelIds,
         projectId: issue.projectId,
         projectMilestoneId: issue.milestoneId,
@@ -164,6 +173,15 @@ export function createPlanCollections(client: LinearClient) {
         queryFn: () => client.labels(),
         queryClient,
         getKey: (label) => label.id,
+      }),
+    ),
+    states: createCollection(
+      queryCollectionOptions({
+        id: "states",
+        queryKey: ["states"],
+        queryFn: () => client.workflowStates(),
+        queryClient,
+        getKey: (state) => state.id,
       }),
     ),
     users: createCollection(

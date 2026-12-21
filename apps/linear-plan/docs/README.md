@@ -21,6 +21,7 @@ Pick a project with P. The project is remembered, as are the filters you set in 
 - Milestone (Shift+M), Assignee (Shift+U), Labels (Shift+L), Priority (Shift+R) and Status (Shift+S) open a picker. Milestone includes "No milestone" and Assignee includes "No assignee". Picking a value includes it, picking it again excludes it, and a third pick clears it. Within one filter, an issue matches if it has any included value and no excluded one. All filters must match. Status filters by workflow state name, so same-named states across teams filter together.
 - Clear filters (0) resets all of them.
 - A filtered-out issue that still blocks a shown one, directly or through others, stays in the graph dashed, along with its arrows, so the chain through it isn't lost. Its "Filtered: …" pill names the filters that hide it; hover it for the details (which values are excluded, or which included values it lacks).
+- Setting an issue to a completed or canceled status removes it from the graph; Undo (Z) brings it back.
 - Issues from other projects show greyed, with their project name, when they block a shown issue (directly or transitively) or are directly blocked by one. Only relations of the project's own issues are fetched, so relations between two outside issues are not shown.
 - A cycle of blocks relations is drawn but ignored when measuring chains.
 
@@ -33,6 +34,7 @@ The hotkeys follow Linear and act on whatever is under the mouse:
 | issue | I        | Assign to me (again to unassign)                             |
 | issue | W        | Assign to me and add the "workspace" label                   |
 | issue | Shift+A  | Pick the assignee                                            |
+| issue | S        | Pick the status (1–9 picks the nth of the team's states)     |
 | issue | L        | Toggle labels (the issue's team labels and workspace labels) |
 | issue | Shift+P  | Move to another project (clears the milestone)               |
 | issue | M then B | Pick an issue that blocks it                                 |
@@ -41,7 +43,7 @@ The hotkeys follow Linear and act on whatever is under the mouse:
 | issue | E, Enter | Edit (or click the issue)                                    |
 | arrow | D        | Remove the relation                                          |
 
-B and A open the issue dialog. The new issue goes in the hovered issue's team, and starts with its labels, project and milestone, which you can change. Clicking an issue, or E or Enter while hovering it, opens the same dialog to edit its title, description, project, milestone and labels. The identifier link still opens the issue in Linear. Mod+Shift+L opens the labels and Mod+Enter creates or saves.
+B and A open the issue dialog. The new issue goes in the hovered issue's team, and starts with its labels, project and milestone, which you can change. Clicking an issue, or E or Enter while hovering it, opens the same dialog to edit its title, description, status, project, milestone and labels. A new issue's status defaults to its team's default; pick one to override it. The identifier link still opens the issue in Linear. Mod+Shift+L opens the labels and Mod+Enter creates or saves.
 
 Every change applies at once and shows a toast with Undo (Z). Undoing a removed relation creates a new one. Undoing a created issue deletes it (Linear keeps it in the trash). The pick list for M B offers the issues in the graph's data, minus the issue itself, issues it already blocks (directly or transitively, which would make a cycle) and its existing blockers.
 
@@ -49,7 +51,7 @@ The hover hotkeys find their target with the CSS `:hover` state at keypress time
 
 ## Data
 
-TanStack DB query collections (`src/pages/plan/api/collections.ts`) hold projects, labels, users, the viewer, and per project its issues and milestones. Issues refetch every 30 s. Edits are optimistic `issues.update` calls; the collection's `onUpdate` turns the difference into Linear writes (`persistIssueChange`: `issueUpdate` for assignee and labels, `issueRelationCreate`/`issueRelationDelete` for blocks) and then refetches. If Linear rejects a write, TanStack DB rolls the change back and a toast says so.
+TanStack DB query collections (`src/pages/plan/api/collections.ts`) hold projects, labels, workflow states, users, the viewer, and per project its issues and milestones. Issues refetch every 30 s. Edits are optimistic `issues.update` calls; the collection's `onUpdate` turns the difference into Linear writes (`persistIssueChange`: `issueUpdate` for assignee, status and labels, `issueRelationCreate`/`issueRelationDelete` for blocks) and then refetches. If Linear rejects a write, TanStack DB rolls the change back and a toast says so.
 
 Each issue carries the relations it blocks (`blocks`), built from both its own `relations` and the `inverseRelations` of the project's issues (`issuesFromProjectPages` in `src/shared/api/linear/client.ts`). New relations get a client-generated id, so the optimistic one and Linear's match.
 

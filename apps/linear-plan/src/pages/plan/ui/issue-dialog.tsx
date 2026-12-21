@@ -18,6 +18,7 @@ import {
   Textarea,
   useIsMobile,
 } from "@web-monorepo/ui-lib";
+import type { SelectComboboxOption } from "@web-monorepo/ui-lib";
 import { useRef, useState } from "react";
 
 import type {
@@ -27,8 +28,12 @@ import type {
   MilestoneId,
   Project,
   ProjectId,
+  StateId,
+  WorkflowState,
 } from "../../../shared/api/index.ts";
 import type { PlanCollections } from "../api/collections.ts";
+import { teamStates } from "../model/workflow-states.ts";
+import { StatusIcon } from "./status-icon.tsx";
 
 export type NewIssueDirection = "before" | "after";
 
@@ -40,12 +45,15 @@ export type IssueFields = {
   title: string;
   description: string | null;
   labelIds: LabelId[];
+  stateId: StateId | null;
   projectId: ProjectId | null;
   milestoneId: MilestoneId | null;
 };
 
 const NO_PROJECT = "none";
 const NO_MILESTONE = "none";
+const DEFAULT_STATE = "default";
+const DEFAULT_STATE_OPTION = { value: DEFAULT_STATE, label: "Team default" } as const;
 const SUBMIT_HOTKEY = "Mod+Enter";
 const LABELS_HOTKEY = "Mod+Shift+L";
 
@@ -142,6 +150,7 @@ function IssueForm({
   request,
   projects,
   labels,
+  states,
   onClose,
   onSubmit,
 }: {
@@ -149,6 +158,7 @@ function IssueForm({
   request: IssueDialogRequest;
   projects: readonly Project[];
   labels: readonly Label[];
+  states: readonly WorkflowState[];
   onClose: () => void;
   onSubmit: (request: IssueDialogRequest, fields: IssueFields) => void;
 }) {
@@ -162,8 +172,17 @@ function IssueForm({
   const [projectId, setProjectId] = useState(source.projectId);
   const [milestoneId, setMilestoneId] = useState(source.milestoneId);
   const [labelIds, setLabelIds] = useState(source.labelIds);
+  const [stateId, setStateId] = useState(request.kind === "edit" ? request.issue.stateId : null);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const titleProblem = title.trim() === "" ? "Enter a title." : undefined;
+  const statusOptions: SelectComboboxOption<StateId | typeof DEFAULT_STATE>[] = [
+    ...(request.kind === "create" ? [DEFAULT_STATE_OPTION] : []),
+    ...teamStates(states, source.teamId).map((state) => ({
+      value: state.id,
+      label: state.name,
+      leading: <StatusIcon type={state.type} color={state.color} />,
+    })),
+  ];
   const teamLabels = labels.filter(
     (label) => label.teamId === null || label.teamId === source.teamId,
   );
@@ -183,6 +202,7 @@ function IssueForm({
               title: title.trim(),
               description: nullIfBlank(description),
               labelIds,
+              stateId,
               projectId,
               milestoneId,
             });
@@ -230,7 +250,18 @@ function IssueForm({
                 }}
               />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="flex flex-col gap-1 text-sm">
+                Status
+                <SelectCombobox
+                  aria-label="Status"
+                  options={statusOptions}
+                  value={stateId ?? DEFAULT_STATE}
+                  onValueChange={(next) => {
+                    setStateId(next === DEFAULT_STATE ? null : next);
+                  }}
+                />
+              </div>
               <div className="flex flex-col gap-1 text-sm">
                 Project
                 <SelectCombobox
@@ -303,6 +334,7 @@ export function IssueDialog({
   collections: PlanCollections;
   projects: readonly Project[];
   labels: readonly Label[];
+  states: readonly WorkflowState[];
   onClose: () => void;
   onSubmit: (request: IssueDialogRequest, fields: IssueFields) => void;
 }) {
