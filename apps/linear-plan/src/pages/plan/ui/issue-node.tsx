@@ -238,3 +238,9 @@ export type LaneFlowNode = Node<{ label: string }, "lane">;
 export function LaneNode({ data }: NodeProps<LaneFlowNode>) {
   return <div className="font-medium text-muted-foreground text-sm">{data.label}</div>;
 }
+
+export type InProgressBandFlowNode = Node<Record<string, never>, "inProgressBand">;
+
+export function InProgressBandNode() {
+  return <div className="size-full rounded-xl bg-sky-500/15 ring-1 ring-sky-500/40 ring-inset" />;
+}
