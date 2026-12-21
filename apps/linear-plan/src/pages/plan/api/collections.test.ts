@@ -78,6 +78,7 @@ test("only changed fields are sent to Linear", async () => {
     stateName: StateNameSchema.parse("Done"),
     stateColor: "#0f0",
   });
+  await persistIssueChange(writer, issue, { ...issue, priority: 2 });
 
   expect(calls).toEqual([
     ["updateIssue", A, { title: "renamed" }],
@@ -85,6 +86,7 @@ test("only changed fields are sent to Linear", async () => {
     ["updateIssue", A, { assigneeId: me }],
     ["updateIssue", A, { labelIds: [label] }],
     ["updateIssue", A, { stateId: done }],
+    ["updateIssue", A, { priority: 2 }],
   ]);
 });
 

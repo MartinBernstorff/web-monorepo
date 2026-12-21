@@ -25,6 +25,7 @@ function issueUpdateInput(before: Issue, after: Issue) {
     ...(before.description === after.description ? {} : { description: after.description }),
     ...(before.assigneeId === after.assigneeId ? {} : { assigneeId: after.assigneeId }),
     ...(before.stateId === after.stateId ? {} : { stateId: after.stateId }),
+    ...(before.priority === after.priority ? {} : { priority: after.priority }),
     ...(sameLabels ? {} : { labelIds: after.labelIds }),
     ...(sameProject ? {} : { projectId: after.projectId }),
     ...(sameProject && before.milestoneId === after.milestoneId
