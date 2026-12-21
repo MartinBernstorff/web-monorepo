@@ -213,14 +213,54 @@ test("the assignee filter includes and excludes people and unassigned issues", (
   ).toEqual(["a", "b"]);
 });
 
-test("including a milestone shows only its issues and their blockers", () => {
+test("including a milestone shows only its issues and the blockers between them", () => {
   const result = summary(
-    [issue("a", { blocks: ["b"] }), issue("b", { milestone: "later" }), issue("c")],
+    [
+      issue("a", { blocks: ["b"], milestone: "later" }),
+      issue("b", { blocks: ["c"] }),
+      issue("c", { milestone: "later" }),
+      issue("d"),
+    ],
     { milestones: { include: [LATER], exclude: [] } },
   );
 
   expect(result.nodes).toEqual({
-    a: { kind: "filtered", chain: 2 },
-    b: { kind: "included", chain: 2 },
+    a: { kind: "included", chain: 3 },
+    b: { kind: "filtered", chain: 3 },
+    c: { kind: "included", chain: 3 },
   });
+});
+
+test("an issue blocked only by filtered issues moves to its own section with them", () => {
+  const graph = buildPlanGraph({
+    issues: [
+      issue("f", { blocks: ["g", "x"], milestone: "later" }),
+      issue("g", { blocks: ["b"], milestone: "later" }),
+      issue("b"),
+      issue("a", { blocks: ["c"] }),
+      issue("c"),
+      issue("h", { blocks: ["x"], milestone: "later" }),
+      issue("x", { blocks: ["c"] }),
+    ],
+    projectId: PROJECT,
+    filter: { ...NO_FACET_FILTERS, milestones: { include: [], exclude: [LATER] } },
+  });
+
+  expect(Object.fromEntries(graph.nodes.map((node) => [node.issue.id, node.section]))).toEqual({
+    f: "graph",
+    g: "blockedOnlyByFiltered",
+    b: "blockedOnlyByFiltered",
+    a: "graph",
+    c: "graph",
+    h: "graph",
+    x: "graph",
+  });
+  expect(graph.edges.map((edge) => edge.relationId)).toEqual([
+    "f->g",
+    "f->x",
+    "g->b",
+    "a->c",
+    "h->x",
+    "x->c",
+  ]);
 });

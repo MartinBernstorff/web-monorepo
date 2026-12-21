@@ -17,6 +17,7 @@ Pick a project with P. The project is remembered, as are the filters you set in 
 - Each open issue is a box, and each Linear "blocks" relation an arrow from the blocker to the blocked issue. Completed, canceled and duplicate issues are left out, so a closed blocker no longer counts.
 - Chains count issues, not estimates. Every issue shows the length of the longest chain it is part of (the number top right), and is coloured by it: the longer the chain, the redder. An issue on several chains takes the colour of the longest one, so the critical path and everything on it stand out, and all equally long chains are highlighted alike. Arrows are coloured the same way. Issues in progress (Linear's "started" states) get a thicker border.
 - Issues with no relations sit in a separate lane below the graph.
+- A shown issue whose blockers (direct and transitive) are all filtered out, and which blocks no shown issue, sits in its own lane, "Blocked only by filtered-out issues", together with those blockers (dashed). A blocker that also blocks an issue in the main graph stays there, and its arrow runs down into the lane.
 - Milestone (Shift+M), Assignee (Shift+U), Labels (Shift+L), Priority (Shift+R) and Status (Shift+S) open a picker. Milestone includes "No milestone" and Assignee includes "No assignee". Picking a value includes it, picking it again excludes it, and a third pick clears it. Within one filter, an issue matches if it has any included value and no excluded one. All filters must match. Status filters by workflow state name, so same-named states across teams filter together.
 - Clear filters (0) resets all of them.
 - A filtered-out issue that still blocks a shown one, directly or through others, stays in the graph dashed, along with its arrows, so the chain through it isn't lost. Its "Filtered: …" pill names the filters that hide it; hover it for the details (which values are excluded, or which included values it lacks).
@@ -31,7 +32,7 @@ The hotkeys follow Linear and act on whatever is under the mouse:
 | Hover | Key      | Action                                                       |
 | ----- | -------- | ------------------------------------------------------------ |
 | issue | I        | Assign to me (again to unassign)                             |
-| issue | Alt+W    | Assign to me and add the "workspace" label                   |
+| issue | W        | Assign to me and add the "workspace" label                   |
 | issue | Shift+A  | Pick the assignee                                            |
 | issue | S        | Pick the status (1–9 picks the nth of the team's states)     |
 | issue | L        | Toggle labels (the issue's team labels and workspace labels) |
@@ -39,10 +40,10 @@ The hotkeys follow Linear and act on whatever is under the mouse:
 | issue | M then B | Pick an issue that blocks it                                 |
 | issue | B        | New issue before it (the new issue blocks it)                |
 | issue | A        | New issue after it (it blocks the new issue)                 |
-| issue | Enter    | Edit (or click the issue)                                    |
+| issue | E, Enter | Edit (or click the issue)                                    |
 | arrow | D        | Remove the relation                                          |
 
-B and A open the issue dialog. The new issue goes in the hovered issue's team, and starts with its labels, project and milestone, which you can change. Clicking an issue, or Enter while hovering it, opens the same dialog to edit its title, description, status, project, milestone and labels. A new issue's status defaults to its team's default; pick one to override it. The identifier link still opens the issue in Linear. Mod+Shift+L opens the labels and Mod+Enter creates or saves.
+B and A open the issue dialog. The new issue goes in the hovered issue's team, and starts with its labels, project and milestone, which you can change. Clicking an issue, or E or Enter while hovering it, opens the same dialog to edit its title, description, status, project, milestone and labels. A new issue's status defaults to its team's default; pick one to override it. The identifier link still opens the issue in Linear. Mod+Shift+L opens the labels and Mod+Enter creates or saves.
 
 Every change applies at once and shows a toast with Undo (Z). Undoing a removed relation creates a new one. Undoing a created issue deletes it (Linear keeps it in the trash). The pick list for M B offers the issues in the graph's data, minus the issue itself, issues it already blocks (directly or transitively, which would make a cycle) and its existing blockers.
 

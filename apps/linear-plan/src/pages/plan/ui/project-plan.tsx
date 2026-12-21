@@ -205,7 +205,7 @@ function Legend({ longestChain }: { longestChain: number }) {
         <span>New issue before…</span>
         <Kbd>A</Kbd>
         <span>New issue after…</span>
-        <Kbd>↵</Kbd>
+        <Kbd>E</Kbd>
         <span>Edit (or click)</span>
         <span className="col-span-2 mt-1 font-medium text-foreground">Hover an arrow</span>
         <Kbd>D</Kbd>
@@ -603,7 +603,7 @@ export function ProjectPlan({
     { enabled: hotkeysEnabled },
   );
   useHotkey(
-    "Alt+W",
+    "W",
     () => {
       const target = hoveredIssue();
       const issue = target === undefined ? undefined : issueById.get(target.id);
@@ -616,16 +616,14 @@ export function ProjectPlan({
   useHotkey("Shift+A", () => openPicker("assignee"), { enabled: hotkeysEnabled });
   useHotkey("Shift+P", () => openPicker("project"), { enabled: hotkeysEnabled });
   useHotkey("B", () => openNewIssue("before"), { enabled: hotkeysEnabled });
-  useHotkey(
-    "Enter",
-    () => {
-      const target = hoveredIssue();
-      if (target !== undefined) {
-        openEdit(target.id);
-      }
-    },
-    { enabled: hotkeysEnabled, ignoreInputs: true },
-  );
+  const editHovered = () => {
+    const target = hoveredIssue();
+    if (target !== undefined) {
+      openEdit(target.id);
+    }
+  };
+  useHotkey("Enter", editHovered, { enabled: hotkeysEnabled, ignoreInputs: true });
+  useHotkey("E", editHovered, { enabled: hotkeysEnabled });
   useHotkey("A", () => openNewIssue("after"), { enabled: hotkeysEnabled });
   useHotkey("L", () => openPicker("labels"), { enabled: hotkeysEnabled });
   useHotkey("S", () => openPicker("status"), { enabled: hotkeysEnabled });
@@ -652,14 +650,28 @@ export function ProjectPlan({
   };
 
   const flowNodes: (IssueFlowNode | LaneFlowNode)[] = [];
-  if (layout?.unconnectedLane !== null && layout?.unconnectedLane !== undefined) {
-    flowNodes.push({
+  const lanes = [
+    {
       id: "lane:unconnected",
-      type: "lane",
-      position: layout.unconnectedLane,
-      data: { label: "Not blocking or blocked by anything" },
-      selectable: false,
-    });
+      position: layout?.unconnectedLane,
+      label: "Not blocking or blocked by anything",
+    },
+    {
+      id: "lane:blocked-only-by-filtered",
+      position: layout?.blockedOnlyByFilteredLane,
+      label: "Blocked only by filtered-out issues",
+    },
+  ];
+  for (const lane of lanes) {
+    if (lane.position !== null && lane.position !== undefined) {
+      flowNodes.push({
+        id: lane.id,
+        type: "lane",
+        position: lane.position,
+        data: { label: lane.label },
+        selectable: false,
+      });
+    }
   }
   for (const node of graph.nodes) {
     const position = layout?.positions.get(node.issue.id);

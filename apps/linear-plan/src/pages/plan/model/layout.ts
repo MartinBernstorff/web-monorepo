@@ -1,7 +1,7 @@
 import ELK from "elkjs/lib/elk.bundled.js";
 
 import type { IssueId } from "../../../shared/api/index.ts";
-import type { PlanGraph } from "./plan-graph.ts";
+import type { NodeSection, PlanGraph, PlanNode } from "./plan-graph.ts";
 
 export const NODE_WIDTH = 260;
 export const NODE_HEIGHT = 96;
@@ -14,6 +14,7 @@ export type Position = { x: number; y: number };
 export type Layout = {
   positions: ReadonlyMap<IssueId, Position>;
   unconnectedLane: Position | null;
+  blockedOnlyByFilteredLane: Position | null;
 };
 
 const elk = new ELK();
@@ -26,6 +27,36 @@ export function layoutKey(graph: PlanGraph) {
 
 export async function layoutPlan(graph: PlanGraph): Promise<Layout> {
   const connected = new Set(graph.edges.flatMap((edge) => [edge.from, edge.to]));
+  const inSection = (section: NodeSection) =>
+    new Set(graph.nodes.filter((node) => node.section === section).map((node) => node.issue.id));
+  const mainIds = inSection("graph");
+  const filteredLaneIds = inSection("blockedOnlyByFiltered");
+
+  const positions = new Map<IssueId, Position>();
+  for (const [id, position] of await layoutLayered(graph, mainIds, connected)) {
+    positions.set(id, position);
+  }
+
+  const unconnected = graph.nodes.filter(
+    (node) => mainIds.has(node.issue.id) && !connected.has(node.issue.id),
+  );
+  const unconnectedLane = placeGrid(positions, unconnected);
+
+  if (filteredLaneIds.size === 0) {
+    return { positions, unconnectedLane, blockedOnlyByFilteredLane: null };
+  }
+  const laneTop = bottomOf(positions);
+  for (const [id, position] of await layoutLayered(graph, filteredLaneIds, filteredLaneIds)) {
+    positions.set(id, { x: position.x, y: laneTop + position.y });
+  }
+  return { positions, unconnectedLane, blockedOnlyByFilteredLane: { x: 0, y: laneTop - 32 } };
+}
+
+async function layoutLayered(
+  graph: PlanGraph,
+  ids: ReadonlySet<IssueId>,
+  connected: ReadonlySet<IssueId>,
+) {
   const result = await elk.layout({
     id: "root",
     layoutOptions: {
@@ -36,16 +67,13 @@ export async function layoutPlan(graph: PlanGraph): Promise<Layout> {
       "elk.layered.nodePlacement.strategy": "NETWORK_SIMPLEX",
       "elk.separateConnectedComponents": "true",
     },
-    children: graph.nodes
-      .filter((node) => connected.has(node.issue.id))
-      .map((node) => ({ id: node.issue.id, width: NODE_WIDTH, height: NODE_HEIGHT })),
-    edges: graph.edges.map((edge) => ({
-      id: edge.relationId,
-      sources: [edge.from],
-      targets: [edge.to],
-    })),
+    children: [...ids]
+      .filter((id) => connected.has(id))
+      .map((id) => ({ id, width: NODE_WIDTH, height: NODE_HEIGHT })),
+    edges: graph.edges
+      .filter((edge) => ids.has(edge.from) && ids.has(edge.to))
+      .map((edge) => ({ id: edge.relationId, sources: [edge.from], targets: [edge.to] })),
   });
-
   const positions = new Map<IssueId, Position>();
   for (const node of graph.nodes) {
     const placed = result.children?.find((child) => child.id === node.issue.id);
@@ -53,19 +81,26 @@ export async function layoutPlan(graph: PlanGraph): Promise<Layout> {
       positions.set(node.issue.id, { x: placed.x ?? 0, y: placed.y ?? 0 });
     }
   }
+  return positions;
+}
 
-  const unconnected = graph.nodes.filter((node) => !connected.has(node.issue.id));
-  if (unconnected.length === 0) {
-    return { positions, unconnectedLane: null };
+function bottomOf(positions: ReadonlyMap<IssueId, Position>) {
+  return positions.size === 0
+    ? 0
+    : Math.max(...[...positions.values()].map((p) => p.y + NODE_HEIGHT)) + LANE_GAP;
+}
+
+function placeGrid(positions: Map<IssueId, Position>, nodes: readonly PlanNode[]) {
+  if (nodes.length === 0) {
+    return null;
   }
-  const connectedBottom = Math.max(0, ...[...positions.values()].map((p) => p.y + NODE_HEIGHT));
-  const laneTop = connected.size === 0 ? 0 : connectedBottom + LANE_GAP;
-  const columns = Math.max(MIN_LANE_COLUMNS, Math.ceil(Math.sqrt(unconnected.length)));
-  for (const [index, node] of unconnected.entries()) {
+  const laneTop = bottomOf(positions);
+  const columns = Math.max(MIN_LANE_COLUMNS, Math.ceil(Math.sqrt(nodes.length)));
+  for (const [index, node] of nodes.entries()) {
     positions.set(node.issue.id, {
       x: (index % columns) * (NODE_WIDTH + GAP),
       y: laneTop + Math.floor(index / columns) * (NODE_HEIGHT + GAP),
     });
   }
-  return { positions, unconnectedLane: { x: 0, y: laneTop - 32 } };
+  return { x: 0, y: laneTop - 32 };
 }

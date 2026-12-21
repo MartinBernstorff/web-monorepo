@@ -4,9 +4,12 @@ import type { PlanFilter } from "./plan-filter.ts";
 
 export type NodeKind = "included" | "filtered" | "external";
 
+export type NodeSection = "graph" | "blockedOnlyByFiltered";
+
 export type PlanNode = {
   issue: Issue;
   kind: NodeKind;
+  section: NodeSection;
   chain: number;
   heat: number;
 };
@@ -132,13 +135,45 @@ export function buildPlanGraph({
     .filter((issue) => inProject(issue) && matchesFilter(issue, filter))
     .map((issue) => issue.id);
   const includedSet = new Set(included);
+  const isFilteredIssue = (id: IssueId) => {
+    const issue = open.get(id);
+    return issue !== undefined && inProject(issue) && !includedSet.has(id);
+  };
 
-  const displayed = ancestorsOf(included, incoming);
-  for (const edge of allEdges) {
-    const blocked = open.get(edge.to);
-    if (includedSet.has(edge.from) && blocked !== undefined && !inProject(blocked)) {
-      displayed.add(edge.to);
+  const shownAround = (shown: readonly IssueId[]) => {
+    const shownSet = new Set(shown);
+    const result = ancestorsOf(shown, incoming);
+    for (const edge of allEdges) {
+      const blocked = open.get(edge.to);
+      if (shownSet.has(edge.from) && blocked !== undefined && !inProject(blocked)) {
+        result.add(edge.to);
+      }
     }
+    return result;
+  };
+
+  const fullyDisplayed = shownAround(included);
+  const blocksDisplayed = new Set(
+    allEdges
+      .filter((edge) => fullyDisplayed.has(edge.from) && fullyDisplayed.has(edge.to))
+      .map((edge) => edge.from),
+  );
+  const blockedOnlyByFiltered = new Set(
+    included.filter((id) => {
+      if (!incoming.has(id) || blocksDisplayed.has(id)) {
+        return false;
+      }
+      const blockers = [...ancestorsOf([id], incoming)].filter((other) => other !== id);
+      return blockers.every((other) => isFilteredIssue(other));
+    }),
+  );
+
+  const displayed = shownAround(included.filter((id) => !blockedOnlyByFiltered.has(id)));
+  const inFilteredLane = new Set(
+    [...ancestorsOf(blockedOnlyByFiltered, incoming)].filter((id) => !displayed.has(id)),
+  );
+  for (const id of inFilteredLane) {
+    displayed.add(id);
   }
 
   const kindOf = (issue: Issue): NodeKind => {
@@ -146,11 +181,6 @@ export function buildPlanGraph({
       return "external";
     }
     return includedSet.has(issue.id) ? "included" : "filtered";
-  };
-
-  const isFiltered = (id: IssueId) => {
-    const issue = open.get(id);
-    return issue !== undefined && kindOf(issue) === "filtered";
   };
 
   const ids = [...open.keys()].filter((id) => displayed.has(id));
@@ -183,7 +213,15 @@ export function buildPlanGraph({
         return [];
       }
       const chain = nodeChain(id);
-      return [{ issue, kind: kindOf(issue), chain, heat: heatOf(chain, longestChain) }];
+      return [
+        {
+          issue,
+          kind: kindOf(issue),
+          section: inFilteredLane.has(id) ? "blockedOnlyByFiltered" : "graph",
+          chain,
+          heat: heatOf(chain, longestChain),
+        } satisfies PlanNode,
+      ];
     }),
     edges: edges.map((edge) => {
       const chain = backEdges.has(edge.relationId)
@@ -193,7 +231,7 @@ export function buildPlanGraph({
         relationId: edge.relationId,
         from: edge.from,
         to: edge.to,
-        dashed: isFiltered(edge.from) || isFiltered(edge.to),
+        dashed: isFilteredIssue(edge.from) || isFilteredIssue(edge.to),
         chain,
         heat: heatOf(chain, longestChain),
       };
