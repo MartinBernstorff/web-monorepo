@@ -188,7 +188,7 @@ function Legend({ longestChain }: { longestChain: number }) {
         <span>New issue before…</span>
         <Kbd>A</Kbd>
         <span>New issue after…</span>
-        <Kbd>↵</Kbd>
+        <Kbd>E</Kbd>
         <span>Edit (or click)</span>
         <span className="col-span-2 mt-1 font-medium text-foreground">Hover an arrow</span>
         <Kbd>D</Kbd>
@@ -542,16 +542,14 @@ export function ProjectPlan({
   useHotkey("Shift+A", () => openPicker("assignee"), { enabled: hotkeysEnabled });
   useHotkey("Shift+P", () => openPicker("project"), { enabled: hotkeysEnabled });
   useHotkey("B", () => openNewIssue("before"), { enabled: hotkeysEnabled });
-  useHotkey(
-    "Enter",
-    () => {
-      const target = hoveredIssue();
-      if (target !== undefined) {
-        openEdit(target.id);
-      }
-    },
-    { enabled: hotkeysEnabled, ignoreInputs: true },
-  );
+  const editHovered = () => {
+    const target = hoveredIssue();
+    if (target !== undefined) {
+      openEdit(target.id);
+    }
+  };
+  useHotkey("Enter", editHovered, { enabled: hotkeysEnabled, ignoreInputs: true });
+  useHotkey("E", editHovered, { enabled: hotkeysEnabled });
   useHotkey("A", () => openNewIssue("after"), { enabled: hotkeysEnabled });
   useHotkey("L", () => openPicker("labels"), { enabled: hotkeysEnabled });
   useHotkey(["M", "B"], () => openPicker("blockedBy"), { enabled: hotkeysEnabled });
