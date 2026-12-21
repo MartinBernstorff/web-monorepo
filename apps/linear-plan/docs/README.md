@@ -30,7 +30,7 @@ The hotkeys follow Linear and act on whatever is under the mouse:
 | Hover | Key      | Action                                                       |
 | ----- | -------- | ------------------------------------------------------------ |
 | issue | I        | Assign to me (again to unassign)                             |
-| issue | Alt+W    | Assign to me and add the "workspace" label                   |
+| issue | W        | Assign to me and add the "workspace" label                   |
 | issue | Shift+A  | Pick the assignee                                            |
 | issue | L        | Toggle labels (the issue's team labels and workspace labels) |
 | issue | Shift+P  | Move to another project (clears the milestone)               |

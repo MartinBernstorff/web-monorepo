@@ -529,7 +529,7 @@ export function ProjectPlan({
     { enabled: hotkeysEnabled },
   );
   useHotkey(
-    "Alt+W",
+    "W",
     () => {
       const target = hoveredIssue();
       const issue = target === undefined ? undefined : issueById.get(target.id);
