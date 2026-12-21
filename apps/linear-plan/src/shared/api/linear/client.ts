@@ -25,6 +25,7 @@ import type {
   LabelId,
   LinearApiKey,
   MilestoneId,
+  Priority,
   ProjectId,
   RelationId,
   StateId,
@@ -337,6 +338,7 @@ export function createLinearClient(apiKey: LinearApiKey, fetchImpl: typeof fetch
         description?: string | null;
         assigneeId?: UserId | null;
         stateId?: StateId;
+        priority?: Priority;
         labelIds?: readonly LabelId[];
         projectId?: ProjectId | null;
         projectMilestoneId?: MilestoneId | null;

@@ -10,7 +10,7 @@ Served as static assets by a Cloudflare Worker (`wrangler.jsonc`); there is no b
 
 On first load, paste a Linear personal API key (Linear → Settings → Security & access). It is checked against Linear, then kept in `localStorage` (`linear-plan:api-key`); Change API key (Mod+Shift+K) forgets it. The app talks to `https://api.linear.app/graphql` directly from the browser; there is no backend.
 
-Pick a project with P. The project is remembered, as are the filters you set in each project.
+Pick a project with the project picker in the header. The project is remembered, as are the filters you set in each project.
 
 ## The graph
 
@@ -35,6 +35,7 @@ The hotkeys follow Linear and act on whatever is under the mouse:
 | issue | W        | Assign to me and add the "workspace" label                   |
 | issue | Shift+A  | Pick the assignee                                            |
 | issue | S        | Pick the status (1–9 picks the nth of the team's states)     |
+| issue | P        | Pick the priority (1 Urgent … 4 Low, 5 No priority)          |
 | issue | L        | Toggle labels (the issue's team labels and workspace labels) |
 | issue | Shift+P  | Move to another project (clears the milestone)               |
 | issue | M then B | Pick an issue that blocks it                                 |
@@ -52,7 +53,7 @@ The hover hotkeys find their target with the CSS `:hover` state at keypress time
 
 ## Data
 
-TanStack DB query collections (`src/pages/plan/api/collections.ts`) hold projects, labels, workflow states, users, the viewer, and per project its issues and milestones. Issues refetch every 30 s. Edits are optimistic `issues.update` calls; the collection's `onUpdate` turns the difference into Linear writes (`persistIssueChange`: `issueUpdate` for assignee, status and labels, `issueRelationCreate`/`issueRelationDelete` for blocks) and then refetches. If Linear rejects a write, TanStack DB rolls the change back and a toast says so.
+TanStack DB query collections (`src/pages/plan/api/collections.ts`) hold projects, labels, workflow states, users, the viewer, and per project its issues and milestones. Issues refetch every 30 s. Edits are optimistic `issues.update` calls; the collection's `onUpdate` turns the difference into Linear writes (`persistIssueChange`: `issueUpdate` for assignee, status, priority and labels, `issueRelationCreate`/`issueRelationDelete` for blocks) and then refetches. If Linear rejects a write, TanStack DB rolls the change back and a toast says so.
 
 Each issue carries the relations it blocks (`blocks`), built from both its own `relations` and the `inverseRelations` of the project's issues (`issuesFromProjectPages` in `src/shared/api/linear/client.ts`). New relations get a client-generated id, so the optimistic one and Linear's match.
 

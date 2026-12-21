@@ -1,5 +1,5 @@
 import { useLiveQuery } from "@tanstack/react-db";
-import { HotkeyButton, PickerPopover } from "@web-monorepo/ui-lib";
+import { Button, HotkeyButton, PickerPopover } from "@web-monorepo/ui-lib";
 import { ChevronsUpDownIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -26,8 +26,7 @@ export function PlanPage({
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-        <HotkeyButton
-          hotkey="P"
+        <Button
           variant="outline"
           size="sm"
           className="min-w-64 justify-between"
@@ -39,7 +38,7 @@ export function PlanPage({
             {project?.name ?? (projectId === undefined ? "Pick a project" : "Loading project…")}
           </span>
           <ChevronsUpDownIcon className="opacity-60" />
-        </HotkeyButton>
+        </Button>
         <HotkeyButton
           hotkey="Mod+Shift+K"
           variant="ghost"

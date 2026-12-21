@@ -31,6 +31,7 @@ import type {
   Issue,
   IssueId,
   LabelId,
+  Priority,
   Project,
   ProjectId,
   RelationId,
@@ -78,7 +79,14 @@ const WORKSPACE_LABEL = "workspace";
 const NEW_ISSUE_URL = "https://linear.app";
 const LEGEND_STEPS = [0, 0.25, 0.5, 0.75, 1];
 
-type PickerKind = "assignee" | "labels" | "blockedBy" | "blocking" | "project" | "status";
+type PickerKind =
+  | "assignee"
+  | "labels"
+  | "blockedBy"
+  | "blocking"
+  | "project"
+  | "status"
+  | "priority";
 type PickerState = { kind: PickerKind; issueId: IssueId; anchor: Element };
 
 function persist(transaction: { when: (state: "settled") => Promise<unknown> }) {
@@ -197,6 +205,8 @@ function Legend({ longestChain }: { longestChain: number }) {
         <span>Assign…</span>
         <Kbd>S</Kbd>
         <span>Status…</span>
+        <Kbd>P</Kbd>
+        <span>Priority…</span>
         <Kbd>L</Kbd>
         <span>Labels…</span>
         <Kbd>⇧ P</Kbd>
@@ -320,6 +330,30 @@ export function ProjectPlan({
       message: `Moved ${issue.identifier} to ${state.name}`,
       apply: () => {
         apply(stateFields(state));
+      },
+      revert: () => {
+        apply(previous);
+      },
+    });
+  };
+
+  const setPriority = (issue: Issue, priority: Priority) => {
+    const previous = issue.priority;
+    if (previous === priority) {
+      return;
+    }
+    const label = PRIORITIES.find((candidate) => candidate.value === priority)?.label ?? "";
+    const apply = (value: Priority) => {
+      persist(
+        issues.update(issue.id, (draft) => {
+          draft.priority = value;
+        }),
+      );
+    };
+    runUndoable({
+      message: `Set ${issue.identifier} to ${label}`,
+      apply: () => {
+        apply(priority);
       },
       revert: () => {
         apply(previous);
@@ -632,6 +666,7 @@ export function ProjectPlan({
   useHotkey("A", () => openNewIssue("after"), { enabled: hotkeysEnabled });
   useHotkey("L", () => openPicker("labels"), { enabled: hotkeysEnabled });
   useHotkey("S", () => openPicker("status"), { enabled: hotkeysEnabled });
+  useHotkey("P", () => openPicker("priority"), { enabled: hotkeysEnabled });
   useHotkey(["M", "B"], () => openPicker("blockedBy"), { enabled: hotkeysEnabled });
   useHotkey(["M", "X"], () => openPicker("blocking"), { enabled: hotkeysEnabled });
   useHotkey(
@@ -775,6 +810,26 @@ export function ProjectPlan({
           selected={[pickedIssue.stateId]}
           onPick={(stateId) => {
             setStatus(pickedIssue, stateId);
+          }}
+        />
+      );
+    }
+    if (picker.kind === "priority") {
+      return (
+        <PickerPopover
+          {...shared}
+          placeholder={`Priority for ${pickedIssue.identifier}…`}
+          numberHotkeys
+          options={PRIORITIES.map((priority) => ({
+            value: String(priority.value),
+            label: priority.label,
+          }))}
+          selected={[String(pickedIssue.priority)]}
+          onPick={(value) => {
+            const priority = PRIORITIES.find((candidate) => String(candidate.value) === value);
+            if (priority !== undefined) {
+              setPriority(pickedIssue, priority.value);
+            }
           }}
         />
       );
