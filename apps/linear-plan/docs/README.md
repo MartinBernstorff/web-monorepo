@@ -1,0 +1,55 @@
+# linear-plan
+
+Plans a Linear project as a dependency graph: which issues block which, and how long each chain of blockers is. Start it with `moon run linear-plan:dev`.
+
+## Deploy
+
+Served as static assets by a Cloudflare Worker (`wrangler.jsonc`); there is no backend, and the Linear API key never leaves the browser (it lives in `localStorage`). `moon ci` runs `linear-plan:deploy` when the app is affected: pull requests run `wrangler deploy --dry-run`, pushes to `main` deploy for real using the repository secret `CLOUDFLARE_API_TOKEN`. To deploy by hand, run `pnpm exec wrangler login` in `apps/linear-plan`, then `moon run linear-plan:deploy`.
+
+## Setup
+
+On first load, paste a Linear personal API key (Linear → Settings → Security & access). It is checked against Linear, then kept in `localStorage` (`linear-plan:api-key`); Change API key (Mod+Shift+K) forgets it. The app talks to `https://api.linear.app/graphql` directly from the browser; there is no backend.
+
+Pick a project with P. The project is remembered, as are the filters you set in each project.
+
+## The graph
+
+- Each open issue is a box, and each Linear "blocks" relation an arrow from the blocker to the blocked issue. Completed, canceled and duplicate issues are left out, so a closed blocker no longer counts.
+- Chains count issues, not estimates. Every issue shows the length of the longest chain it is part of (the number top right), and is coloured by it: the longer the chain, the redder. An issue on several chains takes the colour of the longest one, so the critical path and everything on it stand out, and all equally long chains are highlighted alike. Arrows are coloured the same way. Issues in progress (Linear's "started" states) get a thicker border.
+- Issues with no relations sit in a separate lane below the graph.
+- Milestone (Shift+M), Assignee (Shift+U), Labels (Shift+L), Priority (Shift+R) and Status (Shift+S) open a picker. Milestone includes "No milestone" and Assignee includes "No assignee". Picking a value includes it, picking it again excludes it, and a third pick clears it. Within one filter, an issue matches if it has any included value and no excluded one. All filters must match. Status filters by workflow state name, so same-named states across teams filter together.
+- Clear filters (0) resets all of them.
+- A filtered-out issue that still blocks a shown one, directly or through others, stays in the graph dashed, along with its arrows, so the chain through it isn't lost. Its "Filtered: …" pill names the filters that hide it; hover it for the details (which values are excluded, or which included values it lacks).
+- Issues from other projects show greyed, with their project name, when they block a shown issue (directly or transitively) or are directly blocked by one. Only relations of the project's own issues are fetched, so relations between two outside issues are not shown.
+- A cycle of blocks relations is drawn but ignored when measuring chains.
+
+## Editing
+
+The hotkeys follow Linear and act on whatever is under the mouse:
+
+| Hover | Key      | Action                                                       |
+| ----- | -------- | ------------------------------------------------------------ |
+| issue | I        | Assign to me (again to unassign)                             |
+| issue | Alt+W    | Assign to me and add the "workspace" label                   |
+| issue | Shift+A  | Pick the assignee                                            |
+| issue | L        | Toggle labels (the issue's team labels and workspace labels) |
+| issue | Shift+P  | Move to another project (clears the milestone)               |
+| issue | M then B | Pick an issue that blocks it                                 |
+| issue | B        | New issue before it (the new issue blocks it)                |
+| issue | A        | New issue after it (it blocks the new issue)                 |
+| issue | Enter    | Edit (or click the issue)                                    |
+| arrow | D        | Remove the relation                                          |
+
+B and A open the issue dialog. The new issue goes in the hovered issue's team, and starts with its labels, project and milestone, which you can change. Clicking an issue, or Enter while hovering it, opens the same dialog to edit its title, description, project, milestone and labels. The identifier link still opens the issue in Linear. Mod+Shift+L opens the labels and Mod+Enter creates or saves.
+
+Every change applies at once and shows a toast with Undo (Z). Undoing a removed relation creates a new one. Undoing a created issue deletes it (Linear keeps it in the trash). The pick list for M B offers the issues in the graph's data, minus the issue itself, issues it already blocks (directly or transitively, which would make a cycle) and its existing blockers.
+
+The hover hotkeys find their target with the CSS `:hover` state at keypress time (`src/pages/plan/ui/hovered.ts`), so hover stays CSS-only.
+
+## Data
+
+TanStack DB query collections (`src/pages/plan/api/collections.ts`) hold projects, labels, users, the viewer, and per project its issues and milestones. Issues refetch every 30 s. Edits are optimistic `issues.update` calls; the collection's `onUpdate` turns the difference into Linear writes (`persistIssueChange`: `issueUpdate` for assignee and labels, `issueRelationCreate`/`issueRelationDelete` for blocks) and then refetches. If Linear rejects a write, TanStack DB rolls the change back and a toast says so.
+
+Each issue carries the relations it blocks (`blocks`), built from both its own `relations` and the `inverseRelations` of the project's issues (`issuesFromProjectPages` in `src/shared/api/linear/client.ts`). New relations get a client-generated id, so the optimistic one and Linear's match.
+
+The graph model (what is shown, chain lengths) is `src/pages/plan/model/plan-graph.ts`; the layout uses elkjs (`layout.ts`) with React Flow (`@xyflow/react`) for rendering.

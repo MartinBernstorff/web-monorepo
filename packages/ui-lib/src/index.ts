@@ -13,6 +13,8 @@ export {
 export type { ToastAction } from "./components/action-toast.tsx";
 export { SelectCombobox } from "./components/select-combobox.tsx";
 export type { SelectComboboxOption, SelectComboboxProps } from "./components/select-combobox.tsx";
+export { PickerPopover } from "./components/picker-popover.tsx";
+export type { PickerOption, PickerPopoverProps } from "./components/picker-popover.tsx";
 export { MoneyField } from "./components/money-field.tsx";
 export { DateField } from "./components/date-field.tsx";
 export type { DateFieldProps } from "./components/date-field.tsx";
@@ -51,6 +53,8 @@ export { Badge, badgeVariants } from "./components/ui/badge.tsx";
 export { Button, buttonVariants } from "./components/ui/button.tsx";
 export { Input } from "./components/ui/input.tsx";
 export type { InputProps } from "./components/ui/input.tsx";
+export { Textarea } from "./components/ui/textarea.tsx";
+export type { TextareaProps } from "./components/ui/textarea.tsx";
 export { Kbd, KbdGroup } from "./components/ui/kbd.tsx";
 export {
   Sidebar,
