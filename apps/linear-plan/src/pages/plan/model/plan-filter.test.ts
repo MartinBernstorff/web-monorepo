@@ -4,6 +4,7 @@ import {
   IssueIdSchema,
   IssueIdentifierSchema,
   LabelIdSchema,
+  StateIdSchema,
   StateNameSchema,
   TeamIdSchema,
 } from "../../../shared/api/index.ts";
@@ -17,6 +18,7 @@ const ISSUE: Issue = {
   title: "A",
   description: null,
   url: "https://linear.app/x/issue/A-1",
+  stateId: StateIdSchema.parse("backlog"),
   stateType: "backlog",
   stateName: StateNameSchema.parse("Backlog"),
   stateColor: "#000",

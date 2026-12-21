@@ -13,7 +13,13 @@ const FRUITS = [
 
 type Fruit = (typeof FRUITS)[number]["value"];
 
-function FruitPicker({ closeOnPick }: { closeOnPick: boolean }) {
+function FruitPicker({
+  closeOnPick,
+  numberHotkeys = false,
+}: {
+  closeOnPick: boolean;
+  numberHotkeys?: boolean;
+}) {
   const [open, setOpen] = useState(true);
   const [picked, setPicked] = useState<Fruit[]>(["apple"]);
   return (
@@ -28,6 +34,7 @@ function FruitPicker({ closeOnPick }: { closeOnPick: boolean }) {
         options={FRUITS}
         selected={picked}
         closeOnPick={closeOnPick}
+        numberHotkeys={numberHotkeys}
         onPick={(value) => {
           setPicked((current) =>
             current.includes(value)
@@ -58,4 +65,26 @@ test("picking a selected option reports it, so the caller can remove it", async 
 
   expect(screen.getByLabelText("Picked").textContent).toBe("");
   expect(screen.getByLabelText("Open").textContent).toBe("true");
+});
+
+test("with number hotkeys, a digit picks that option and closes, even while the search has focus", async () => {
+  const user = userEvent.setup();
+  render(<FruitPicker closeOnPick numberHotkeys />);
+  await screen.findByPlaceholderText("Pick fruit…");
+
+  await user.keyboard("3");
+
+  expect(screen.getByLabelText("Picked").textContent).toBe("apple,blueberry");
+  expect(screen.getByLabelText("Open").textContent).toBe("false");
+});
+
+test("without number hotkeys, a digit is typed into the search", async () => {
+  const user = userEvent.setup();
+  render(<FruitPicker closeOnPick />);
+  const search = await screen.findByPlaceholderText("Pick fruit…");
+
+  await user.keyboard("3");
+
+  expect(screen.getByLabelText("Picked").textContent).toBe("apple");
+  expect(search).toHaveProperty("value", "3");
 });

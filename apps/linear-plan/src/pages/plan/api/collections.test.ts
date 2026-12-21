@@ -7,6 +7,7 @@ import {
   MilestoneIdSchema,
   ProjectIdSchema,
   RelationIdSchema,
+  StateIdSchema,
   StateNameSchema,
   TeamIdSchema,
   UserIdSchema,
@@ -25,6 +26,7 @@ const issue: Issue = {
   title: "A",
   description: null,
   url: "https://linear.app/x/issue/A-1",
+  stateId: StateIdSchema.parse("backlog"),
   stateType: "backlog",
   stateName: StateNameSchema.parse("Backlog"),
   stateColor: "#000",
@@ -63,17 +65,26 @@ test("only changed fields are sent to Linear", async () => {
   const { calls, writer } = recordingWriter();
   const me = UserIdSchema.parse("me");
   const label = LabelIdSchema.parse("label");
+  const done = StateIdSchema.parse("done");
 
   await persistIssueChange(writer, issue, { ...issue, title: "renamed" });
   await persistIssueChange(writer, issue, { ...issue, description: "why" });
   await persistIssueChange(writer, issue, { ...issue, assigneeId: me });
   await persistIssueChange(writer, issue, { ...issue, labelIds: [label] });
+  await persistIssueChange(writer, issue, {
+    ...issue,
+    stateId: done,
+    stateType: "completed",
+    stateName: StateNameSchema.parse("Done"),
+    stateColor: "#0f0",
+  });
 
   expect(calls).toEqual([
     ["updateIssue", A, { title: "renamed" }],
     ["updateIssue", A, { description: "why" }],
     ["updateIssue", A, { assigneeId: me }],
     ["updateIssue", A, { labelIds: [label] }],
+    ["updateIssue", A, { stateId: done }],
   ]);
 });
 

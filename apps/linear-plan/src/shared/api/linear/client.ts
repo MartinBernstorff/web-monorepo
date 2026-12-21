@@ -11,11 +11,13 @@ import {
   PrioritySchema,
   ProjectSchema,
   RelationIdSchema,
+  StateIdSchema,
   StateNameSchema,
   StateTypeSchema,
   TeamIdSchema,
   UserIdSchema,
   UserSchema,
+  WorkflowStateSchema,
 } from "./schemas.ts";
 import type {
   Issue,
@@ -25,6 +27,7 @@ import type {
   MilestoneId,
   ProjectId,
   RelationId,
+  StateId,
   TeamId,
   UserId,
 } from "./schemas.ts";
@@ -57,7 +60,12 @@ const RawIssueFieldsSchema = z.object({
   title: z.string(),
   description: z.string().nullable(),
   url: z.url(),
-  state: z.object({ type: StateTypeSchema, name: StateNameSchema, color: z.string() }),
+  state: z.object({
+    id: StateIdSchema,
+    type: StateTypeSchema,
+    name: StateNameSchema,
+    color: z.string(),
+  }),
   priority: PrioritySchema,
   assignee: z.object({ id: UserIdSchema }).nullable(),
   team: z.object({ id: TeamIdSchema }),
@@ -88,7 +96,7 @@ type RawProjectIssue = z.infer<typeof RawProjectIssueSchema>;
 const ISSUE_FIELDS = `
 fragment IssueFields on Issue {
   id identifier title description url
-  state { type name color }
+  state { id type name color }
   priority
   assignee { id }
   team { id }
@@ -131,6 +139,7 @@ export function issuesFromProjectPages(pages: readonly RawProjectIssue[]): Issue
         title: raw.title,
         description: raw.description,
         url: raw.url,
+        stateId: raw.state.id,
         stateType: raw.state.type,
         stateName: raw.state.name,
         stateColor: raw.state.color,
@@ -283,6 +292,30 @@ export function createLinearClient(apiKey: LinearApiKey, fetchImpl: typeof fetch
         }));
     },
 
+    async workflowStates() {
+      const raw = await paginate(
+        `query WorkflowStates($after: String) {
+          workflowStates(first: 250, after: $after) {
+            pageInfo { hasNextPage endCursor }
+            nodes { id name type color position team { id } }
+          }
+        }`,
+        {},
+        (data) => field(data, "workflowStates"),
+        WorkflowStateSchema.omit({ teamId: true }).extend({
+          team: z.object({ id: TeamIdSchema }),
+        }),
+      );
+      return raw.map((state) => ({
+        id: state.id,
+        name: state.name,
+        type: state.type,
+        color: state.color,
+        position: state.position,
+        teamId: state.team.id,
+      }));
+    },
+
     users() {
       return paginate(
         `query Users($after: String) {
@@ -303,6 +336,7 @@ export function createLinearClient(apiKey: LinearApiKey, fetchImpl: typeof fetch
         title?: string;
         description?: string | null;
         assigneeId?: UserId | null;
+        stateId?: StateId;
         labelIds?: readonly LabelId[];
         projectId?: ProjectId | null;
         projectMilestoneId?: MilestoneId | null;
@@ -322,6 +356,7 @@ export function createLinearClient(apiKey: LinearApiKey, fetchImpl: typeof fetch
       teamId: TeamId;
       title: string;
       description: string | null;
+      stateId?: StateId;
       labelIds: readonly LabelId[];
       projectId: ProjectId | null;
       projectMilestoneId: MilestoneId | null;

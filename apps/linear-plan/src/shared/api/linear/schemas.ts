@@ -37,6 +37,9 @@ export const StateTypeSchema = z.enum([
 ]);
 export type StateType = z.infer<typeof StateTypeSchema>;
 
+export const StateIdSchema = z.string().min(1).brand<"StateId">();
+export type StateId = z.infer<typeof StateIdSchema>;
+
 export const StateNameSchema = z.string().brand<"StateName">();
 export type StateName = z.infer<typeof StateNameSchema>;
 
@@ -61,6 +64,7 @@ export const IssueSchema = z.object({
   title: z.string(),
   description: z.string().nullable(),
   url: z.url(),
+  stateId: StateIdSchema,
   stateType: StateTypeSchema,
   stateName: StateNameSchema,
   stateColor: z.string(),
@@ -103,3 +107,13 @@ export const UserSchema = z.object({
   displayName: z.string(),
 });
 export type User = z.infer<typeof UserSchema>;
+
+export const WorkflowStateSchema = z.object({
+  id: StateIdSchema,
+  name: StateNameSchema,
+  type: StateTypeSchema,
+  color: z.string(),
+  position: z.number(),
+  teamId: TeamIdSchema,
+});
+export type WorkflowState = z.infer<typeof WorkflowStateSchema>;

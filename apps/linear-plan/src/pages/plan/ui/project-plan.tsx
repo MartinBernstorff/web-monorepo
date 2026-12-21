@@ -24,6 +24,7 @@ import {
   IssueIdSchema,
   IssueIdentifierSchema,
   RelationIdSchema,
+  StateIdSchema,
   StateNameSchema,
 } from "../../../shared/api/index.ts";
 import type {
@@ -33,7 +34,9 @@ import type {
   Project,
   ProjectId,
   RelationId,
+  StateId,
   UserId,
+  WorkflowState,
 } from "../../../shared/api/index.ts";
 import {
   NO_ASSIGNEE,
@@ -48,6 +51,7 @@ import { layoutKey, layoutPlan } from "../model/layout.ts";
 import { activeFilterCount, filterMisses } from "../model/plan-filter.ts";
 import type { Layout } from "../model/layout.ts";
 import { buildPlanGraph, descendantsOf, isOpen } from "../model/plan-graph.ts";
+import { stateFields, teamStates } from "../model/workflow-states.ts";
 import { BlocksEdge } from "./blocks-edge.tsx";
 import { FacetFilterButtons, PRIORITIES } from "./facet-filters.tsx";
 import { filterReasons } from "./filter-reasons.ts";
@@ -56,6 +60,7 @@ import type { BlocksFlowEdge } from "./blocks-edge.tsx";
 import { heatEdgeStroke, heatFill, heatStroke } from "./heat.ts";
 import { hoveredIssue, hoveredRelationId } from "./hovered.ts";
 import { IssueNode, LaneNode } from "./issue-node.tsx";
+import { StatusIcon } from "./status-icon.tsx";
 import { IssueDialog } from "./issue-dialog.tsx";
 import type { IssueDialogRequest, IssueFields, NewIssueDirection } from "./issue-dialog.tsx";
 import type { IssueFlowNode, LaneFlowNode } from "./issue-node.tsx";
@@ -68,7 +73,7 @@ const WORKSPACE_LABEL = "workspace";
 const NEW_ISSUE_URL = "https://linear.app";
 const LEGEND_STEPS = [0, 0.25, 0.5, 0.75, 1];
 
-type PickerKind = "assignee" | "labels" | "blockedBy" | "project";
+type PickerKind = "assignee" | "labels" | "blockedBy" | "project" | "status";
 type PickerState = { kind: PickerKind; issueId: IssueId; anchor: Element };
 
 function persist(transaction: { when: (state: "settled") => Promise<unknown> }) {
@@ -86,16 +91,26 @@ function projectName(projects: readonly Project[], id: ProjectId | null) {
   return projects.find((project) => project.id === id)?.name ?? null;
 }
 
-function draftIssue(reference: Issue, fields: IssueFields, projects: readonly Project[]): Issue {
+function draftIssue(
+  reference: Issue,
+  fields: IssueFields,
+  projects: readonly Project[],
+  state: WorkflowState | undefined,
+): Issue {
   return {
     id: IssueIdSchema.parse(crypto.randomUUID()),
     identifier: IssueIdentifierSchema.parse("New"),
     title: fields.title,
     description: fields.description,
     url: NEW_ISSUE_URL,
-    stateType: "backlog",
-    stateName: StateNameSchema.parse("Creating…"),
-    stateColor: "#bec2c8",
+    ...(state === undefined
+      ? {
+          stateId: StateIdSchema.parse("creating"),
+          stateType: "backlog",
+          stateName: StateNameSchema.parse("Creating…"),
+          stateColor: "#bec2c8",
+        }
+      : stateFields(state)),
     priority: 0,
     assigneeId: null,
     teamId: reference.teamId,
@@ -175,6 +190,8 @@ function Legend({ longestChain }: { longestChain: number }) {
         <span>Assign to me + workspace label</span>
         <Kbd>⇧ A</Kbd>
         <span>Assign…</span>
+        <Kbd>S</Kbd>
+        <span>Status…</span>
         <Kbd>L</Kbd>
         <span>Labels…</span>
         <Kbd>⇧ P</Kbd>
@@ -221,6 +238,7 @@ export function ProjectPlan({
   const labels = useLiveQuery({
     query: (q) => q.from({ label: collections.labels }).orderBy(({ label }) => label.name),
   }).data;
+  const states = useLiveQuery({ query: (q) => q.from({ state: collections.states }) }).data;
   const viewerId = useLiveQuery({ query: (q) => q.from({ viewer: collections.viewer }) }).data[0]
     ?.id;
 
@@ -235,6 +253,7 @@ export function ProjectPlan({
   const issueById = new Map(issueList.map((issue) => [issue.id, issue]));
   const userById = new Map(users.map((user) => [user.id, user]));
   const labelById = new Map(labels.map((label) => [label.id, label]));
+  const stateById = new Map(states.map((state) => [state.id, state]));
 
   const changeFacetFilters = (next: FacetFilters) => {
     setFacetFilters(next);
@@ -267,6 +286,38 @@ export function ProjectPlan({
             draft.assigneeId = previous;
           }),
         );
+      },
+    });
+  };
+
+  const setStatus = (issue: Issue, stateId: StateId) => {
+    const state = stateById.get(stateId);
+    if (state === undefined || issue.stateId === stateId) {
+      return;
+    }
+    const previous = {
+      stateId: issue.stateId,
+      stateType: issue.stateType,
+      stateName: issue.stateName,
+      stateColor: issue.stateColor,
+    };
+    const apply = (values: typeof previous) => {
+      persist(
+        issues.update(issue.id, (draft) => {
+          draft.stateId = values.stateId;
+          draft.stateType = values.stateType;
+          draft.stateName = values.stateName;
+          draft.stateColor = values.stateColor;
+        }),
+      );
+    };
+    runUndoable({
+      message: `Moved ${issue.identifier} to ${state.name}`,
+      apply: () => {
+        apply(stateFields(state));
+      },
+      revert: () => {
+        apply(previous);
       },
     });
   };
@@ -424,7 +475,7 @@ export function ProjectPlan({
     });
   };
 
-  const editIssue = (issue: Issue, fields: IssueFields) => {
+  const editIssue = (issue: Issue, { stateId, ...fields }: IssueFields) => {
     const before = {
       title: issue.title,
       description: issue.description,
@@ -432,8 +483,24 @@ export function ProjectPlan({
       projectId: issue.projectId,
       projectName: issue.projectName,
       milestoneId: issue.milestoneId,
+      stateId: issue.stateId,
+      stateType: issue.stateType,
+      stateName: issue.stateName,
+      stateColor: issue.stateColor,
     };
-    const after = { ...fields, projectName: projectName(projects, fields.projectId) };
+    const state = stateId === null ? undefined : stateById.get(stateId);
+    const after = {
+      ...fields,
+      projectName: projectName(projects, fields.projectId),
+      ...(state === undefined
+        ? {
+            stateId: before.stateId,
+            stateType: before.stateType,
+            stateName: before.stateName,
+            stateColor: before.stateColor,
+          }
+        : stateFields(state)),
+    };
     const sameLabels =
       before.labelIds.length === after.labelIds.length &&
       before.labelIds.every((id) => after.labelIds.includes(id));
@@ -442,7 +509,8 @@ export function ProjectPlan({
       before.title === after.title &&
       before.description === after.description &&
       before.projectId === after.projectId &&
-      before.milestoneId === after.milestoneId
+      before.milestoneId === after.milestoneId &&
+      before.stateId === after.stateId
     ) {
       return;
     }
@@ -455,6 +523,10 @@ export function ProjectPlan({
           draft.projectId = values.projectId;
           draft.projectName = values.projectName;
           draft.milestoneId = values.milestoneId;
+          draft.stateId = values.stateId;
+          draft.stateType = values.stateType;
+          draft.stateName = values.stateName;
+          draft.stateColor = values.stateColor;
         }),
       );
     };
@@ -470,7 +542,8 @@ export function ProjectPlan({
   };
 
   const addIssue = (direction: NewIssueDirection, reference: Issue, fields: IssueFields) => {
-    const draft = draftIssue(reference, fields, projects);
+    const state = fields.stateId === null ? undefined : stateById.get(fields.stateId);
+    const draft = draftIssue(reference, fields, projects, state);
     const relationId = newRelationId();
     const issue =
       direction === "before"
@@ -482,6 +555,7 @@ export function ProjectPlan({
         persist(
           createIssue({
             issue,
+            stateId: state?.id ?? null,
             blockedBy: direction === "after" ? { issueId: reference.id, relationId } : null,
           }),
         );
@@ -554,6 +628,7 @@ export function ProjectPlan({
   );
   useHotkey("A", () => openNewIssue("after"), { enabled: hotkeysEnabled });
   useHotkey("L", () => openPicker("labels"), { enabled: hotkeysEnabled });
+  useHotkey("S", () => openPicker("status"), { enabled: hotkeysEnabled });
   useHotkey(["M", "B"], () => openPicker("blockedBy"), { enabled: hotkeysEnabled });
   useHotkey(
     "D",
@@ -664,6 +739,24 @@ export function ProjectPlan({
           selected={[pickedIssue.projectId ?? NO_PROJECT]}
           onPick={(value) => {
             setProject(pickedIssue, value === NO_PROJECT ? null : value);
+          }}
+        />
+      );
+    }
+    if (picker.kind === "status") {
+      return (
+        <PickerPopover
+          {...shared}
+          placeholder={`Status for ${pickedIssue.identifier}…`}
+          numberHotkeys
+          options={teamStates(states, pickedIssue.teamId).map((state) => ({
+            value: state.id,
+            label: state.name,
+            leading: <StatusIcon type={state.type} color={state.color} />,
+          }))}
+          selected={[pickedIssue.stateId]}
+          onPick={(stateId) => {
+            setStatus(pickedIssue, stateId);
           }}
         />
       );
@@ -781,6 +874,7 @@ export function ProjectPlan({
         collections={collections}
         projects={projects}
         labels={labels}
+        states={states}
         onClose={() => {
           setDialog(null);
         }}
