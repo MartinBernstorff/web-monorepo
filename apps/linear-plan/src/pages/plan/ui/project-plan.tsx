@@ -29,6 +29,7 @@ import type {
   Issue,
   IssueId,
   LabelId,
+  MilestoneId,
   Priority,
   ProjectId,
   RelationId,
@@ -87,6 +88,7 @@ type PickerKind =
   | "blockedBy"
   | "blocking"
   | "project"
+  | "milestone"
   | "status"
   | "priority";
 type PickerState = { kind: PickerKind; issueId: IssueId; anchor: Element };
@@ -242,6 +244,8 @@ function Legend({ longestChain }: { longestChain: number }) {
         <span>Labels…</span>
         <Kbd>⇧ P</Kbd>
         <span>Project…</span>
+        <Kbd>⇧ M</Kbd>
+        <span>Milestone…</span>
         <KbdGroup>
           <Kbd>M</Kbd>
           <Kbd>B</Kbd>
@@ -258,6 +262,45 @@ function Legend({ longestChain }: { longestChain: number }) {
         <span>Remove the relation</span>
       </div>
     </div>
+  );
+}
+
+function MilestonePicker({
+  collections,
+  issue,
+  projectId,
+  open,
+  onOpenChange,
+  anchor,
+  onPick,
+}: {
+  collections: PlanCollections;
+  issue: Issue;
+  projectId: ProjectId;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  anchor: Element;
+  onPick: (milestone: { id: MilestoneId; name: string } | null) => void;
+}) {
+  const { milestones } = collections.forProject(projectId);
+  const milestoneList = useLiveQuery({
+    query: (q) => q.from({ milestone: milestones }).orderBy(({ milestone }) => milestone.sortOrder),
+  }).data;
+  return (
+    <PickerPopover
+      open={open}
+      onOpenChange={onOpenChange}
+      anchor={anchor}
+      placeholder={`Milestone for ${issue.identifier}…`}
+      options={[
+        { value: NO_MILESTONE, label: "No milestone" },
+        ...milestoneList.map((milestone) => ({ value: milestone.id, label: milestone.name })),
+      ]}
+      selected={[issue.milestoneId ?? NO_MILESTONE]}
+      onPick={(value) => {
+        onPick(milestoneList.find((milestone) => milestone.id === value) ?? null);
+      }}
+    />
   );
 }
 
@@ -557,6 +600,34 @@ export function ProjectPlan({
     });
   };
 
+  const setMilestone = (issue: Issue, milestone: { id: MilestoneId; name: string } | null) => {
+    if (issue.milestoneId === (milestone?.id ?? null)) {
+      return;
+    }
+    const previous = { milestoneId: issue.milestoneId, milestoneName: issue.milestoneName };
+    const next = { milestoneId: milestone?.id ?? null, milestoneName: milestone?.name ?? null };
+    const apply = (values: typeof previous) => {
+      persist(
+        issues.update(issue.id, (draft) => {
+          draft.milestoneId = values.milestoneId;
+          draft.milestoneName = values.milestoneName;
+        }),
+      );
+    };
+    runUndoable({
+      message:
+        milestone === null
+          ? `Removed ${issue.identifier} from its milestone`
+          : `Moved ${issue.identifier} to ${milestone.name}`,
+      apply: () => {
+        apply(next);
+      },
+      revert: () => {
+        apply(previous);
+      },
+    });
+  };
+
   const editIssue = (issue: Issue, fields: IssueFields) => {
     const before = editableFields(issue);
     if (sameFields(before, fields)) {
@@ -653,6 +724,19 @@ export function ProjectPlan({
   );
   useHotkey("Shift+A", () => openPicker("assignee"), { enabled: hotkeysEnabled });
   useHotkey("Shift+P", () => openPicker("project"), { enabled: hotkeysEnabled });
+  useHotkey(
+    "Shift+M",
+    () => {
+      const target = hoveredIssue();
+      const issue = target === undefined ? undefined : issueById.get(target.id);
+      if (issue?.projectId === null) {
+        showActionToast({ title: `${issue.identifier} has no project, so it has no milestones.` });
+        return;
+      }
+      openPicker("milestone");
+    },
+    { enabled: hotkeysEnabled },
+  );
   useHotkey("B", () => openNewIssue("before"), { enabled: hotkeysEnabled });
   const editHovered = () => {
     const target = hoveredIssue();
@@ -809,6 +893,22 @@ export function ProjectPlan({
           selected={[pickedIssue.projectId ?? NO_PROJECT]}
           onPick={(value) => {
             setProject(pickedIssue, value === NO_PROJECT ? null : value);
+          }}
+        />
+      );
+    }
+    if (picker.kind === "milestone") {
+      if (pickedIssue.projectId === null) {
+        return;
+      }
+      return (
+        <MilestonePicker
+          {...shared}
+          collections={collections}
+          issue={pickedIssue}
+          projectId={pickedIssue.projectId}
+          onPick={(milestone) => {
+            setMilestone(pickedIssue, milestone);
           }}
         />
       );

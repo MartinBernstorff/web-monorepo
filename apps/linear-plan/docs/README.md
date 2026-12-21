@@ -40,6 +40,7 @@ The hotkeys follow Linear and act on whatever is under the mouse:
 | issue | P        | Pick the priority (1 Urgent … 4 Low, 5 No priority)          |
 | issue | L        | Toggle labels (the issue's team labels and workspace labels) |
 | issue | Shift+P  | Move to another project (clears the milestone)               |
+| issue | Shift+M  | Pick the milestone (from the issue's own project)            |
 | issue | M then B | Pick an issue that blocks it                                 |
 | issue | M then X | Pick an issue it blocks                                      |
 | issue | B        | New issue before it (the new issue blocks it)                |
