@@ -4,6 +4,7 @@ import {
   IssueIdSchema,
   IssueIdentifierSchema,
   LabelIdSchema,
+  LinearRequestError,
   MilestoneIdSchema,
   ProjectIdSchema,
   RelationIdSchema,
@@ -13,7 +14,7 @@ import {
   UserIdSchema,
 } from "../../../shared/api/index.ts";
 import type { Issue } from "../../../shared/api/index.ts";
-import { persistIssueChange } from "./collections.ts";
+import { persistIssueChange, retryDelay, shouldRetry } from "./collections.ts";
 
 const A = IssueIdSchema.parse("a");
 const B = IssueIdSchema.parse("b");
@@ -116,4 +117,32 @@ test("added and removed blocks become relation writes", async () => {
     ["createBlocksRelation", { id: NEW, blockerId: A, blockedId: B }],
     ["deleteRelation", OLD],
   ]);
+});
+
+function rateLimited(retryAfterMs: number | null) {
+  return new LinearRequestError("Rate limited", {
+    unauthorized: false,
+    rateLimited: true,
+    retryAfterMs,
+  });
+}
+
+test("retries a rate-limited query once, after Retry-After", () => {
+  expect(shouldRetry(0, rateLimited(20_000))).toBe(true);
+  expect(retryDelay(0, rateLimited(20_000))).toBe(20_000);
+  expect(shouldRetry(1, rateLimited(20_000))).toBe(false);
+});
+
+test("does not retry a rate-limited query without Retry-After or with a long wait", () => {
+  expect(shouldRetry(0, rateLimited(null))).toBe(false);
+  expect(shouldRetry(0, rateLimited(3_600_000))).toBe(false);
+});
+
+test("does not retry an unauthorized query", () => {
+  const unauthorized = new LinearRequestError("Unauthorized", {
+    unauthorized: true,
+    rateLimited: false,
+    retryAfterMs: null,
+  });
+  expect(shouldRetry(0, unauthorized)).toBe(false);
 });
