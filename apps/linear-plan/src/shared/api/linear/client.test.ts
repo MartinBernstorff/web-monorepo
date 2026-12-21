@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { z } from "zod";
 
-import { LinearRequestError, createLinearClient } from "./client.ts";
+import { LinearRequestError, createLinearClient, retryAfterMs } from "./client.ts";
 import { LinearApiKeySchema, ProjectIdSchema } from "./schemas.ts";
 
 const API_KEY = LinearApiKeySchema.parse("lin_api_test");
@@ -29,11 +29,11 @@ const RequestSchema = z.object({
   variables: z.record(z.string(), z.unknown()),
 });
 
-function fakeFetch(responses: unknown[]) {
+function fakeFetch(responses: unknown[], init: ResponseInit = {}) {
   const requests: z.infer<typeof RequestSchema>[] = [];
-  const fetchImpl: typeof fetch = (_input, init) => {
-    requests.push(RequestSchema.parse(JSON.parse(String(init?.body))));
-    return Promise.resolve(new Response(JSON.stringify(responses[requests.length - 1])));
+  const fetchImpl: typeof fetch = (_input, request) => {
+    requests.push(RequestSchema.parse(JSON.parse(String(request?.body))));
+    return Promise.resolve(new Response(JSON.stringify(responses[requests.length - 1]), init));
   };
   return { requests, fetchImpl };
 }
@@ -125,4 +125,36 @@ test("flags rate-limit errors", async () => {
 
   await expect(viewer).rejects.toBeInstanceOf(LinearRequestError);
   await expect(viewer).rejects.toMatchObject({ rateLimited: true });
+});
+
+test.each([
+  { header: null, expected: null },
+  { header: "", expected: null },
+  { header: "30", expected: 30_000 },
+  { header: "Thu, 01 Jan 1970 00:01:00 GMT", expected: 50_000 },
+  { header: "Thu, 01 Jan 1970 00:00:00 GMT", expected: 0 },
+  { header: "soon", expected: null },
+])("reads Retry-After $header as $expected ms", ({ header, expected }) => {
+  expect(retryAfterMs(header, 10_000)).toBe(expected);
+});
+
+test("holds back requests until Retry-After has passed", async () => {
+  let clock = 0;
+  const { requests, fetchImpl } = fakeFetch(
+    [{ errors: [{ message: "Rate limit exceeded" }] }, { data: { viewer: { id: "me" } } }],
+    { status: 429, headers: { "Retry-After": "10" } },
+  );
+  const client = createLinearClient(API_KEY, fetchImpl, () => clock);
+
+  await expect(client.viewerId()).rejects.toMatchObject({ retryAfterMs: 10_000 });
+  clock = 4_000;
+  await expect(client.viewerId()).rejects.toMatchObject({
+    rateLimited: true,
+    retryAfterMs: 6_000,
+  });
+  expect(requests).toHaveLength(1);
+
+  clock = 10_000;
+  await client.viewerId().catch(() => null);
+  expect(requests).toHaveLength(2);
 });

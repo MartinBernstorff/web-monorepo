@@ -16,11 +16,25 @@ const ISSUE_REFRESH_INTERVAL_MS = 120_000;
 const STALE_TIME_MS = 300_000;
 const MAX_RETRIES = 2;
 
-function shouldRetry(failureCount: number, error: Error) {
-  if (error instanceof LinearRequestError && (error.rateLimited || error.unauthorized)) {
+const MAX_RATE_LIMIT_WAIT_MS = 300_000;
+
+export function shouldRetry(failureCount: number, error: Error) {
+  if (error instanceof LinearRequestError && error.unauthorized) {
     return false;
   }
+  if (error instanceof LinearRequestError && error.rateLimited) {
+    return (
+      failureCount < 1 && error.retryAfterMs !== null && error.retryAfterMs <= MAX_RATE_LIMIT_WAIT_MS
+    );
+  }
   return failureCount < MAX_RETRIES;
+}
+
+export function retryDelay(failureCount: number, error: Error) {
+  if (error instanceof LinearRequestError && error.retryAfterMs !== null) {
+    return error.retryAfterMs;
+  }
+  return Math.min(1000 * 2 ** failureCount, 30_000);
 }
 
 type IssueWriter = Pick<LinearClient, "updateIssue" | "createBlocksRelation" | "deleteRelation">;
@@ -160,7 +174,7 @@ export type ProjectCollections = ReturnType<typeof createProjectCollections>;
 export function createPlanCollections(client: LinearClient) {
   const queryClient = new QueryClient({
     defaultOptions: {
-      queries: { staleTime: STALE_TIME_MS, retry: shouldRetry },
+      queries: { staleTime: STALE_TIME_MS, retry: shouldRetry, retryDelay },
     },
     queryCache: new QueryCache({
       onError: (error) => {

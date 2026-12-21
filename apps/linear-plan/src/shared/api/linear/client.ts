@@ -38,12 +38,17 @@ const LINEAR_GRAPHQL_URL = "https://api.linear.app/graphql";
 export class LinearRequestError extends Error {
   readonly unauthorized: boolean;
   readonly rateLimited: boolean;
+  readonly retryAfterMs: number | null;
 
-  constructor(message: string, reason: { unauthorized: boolean; rateLimited: boolean }) {
+  constructor(
+    message: string,
+    reason: { unauthorized: boolean; rateLimited: boolean; retryAfterMs: number | null },
+  ) {
     super(message);
     this.name = "LinearRequestError";
     this.unauthorized = reason.unauthorized;
     this.rateLimited = reason.rateLimited;
+    this.retryAfterMs = reason.retryAfterMs;
   }
 }
 
@@ -221,12 +226,38 @@ export function issuesFromProjectPages(
   return [...issues.values()];
 }
 
-export function createLinearClient(apiKey: LinearApiKey, fetchImpl: typeof fetch = fetch) {
+export function retryAfterMs(header: string | null, now: number): number | null {
+  if (header === null || header.trim() === "") {
+    return null;
+  }
+  const seconds = Number(header);
+  if (Number.isFinite(seconds)) {
+    return Math.max(0, seconds * 1000);
+  }
+  const date = Date.parse(header);
+  return Number.isNaN(date) ? null : Math.max(0, date - now);
+}
+
+export function createLinearClient(
+  apiKey: LinearApiKey,
+  fetchImpl: typeof fetch = fetch,
+  now: () => number = Date.now,
+) {
+  let blockedUntil = 0;
+
   async function request<Data extends z.ZodType>(
     query: string,
     variables: Record<string, unknown>,
     schema: Data,
   ): Promise<z.output<Data>> {
+    const waitMs = blockedUntil - now();
+    if (waitMs > 0) {
+      throw new LinearRequestError("Rate limited by Linear", {
+        unauthorized: false,
+        rateLimited: true,
+        retryAfterMs: waitMs,
+      });
+    }
     const response = await fetchImpl(LINEAR_GRAPHQL_URL, {
       method: "POST",
       headers: { Authorization: apiKey, "Content-Type": "application/json" },
@@ -238,12 +269,20 @@ export function createLinearClient(apiKey: LinearApiKey, fetchImpl: typeof fetch
       const message = errors.success
         ? errors.data.errors.map((error) => error.message).join("; ")
         : `Linear responded ${response.status}`;
+      const rateLimited =
+        response.status === 429 ||
+        (errors.success &&
+          errors.data.errors.some((error) => error.extensions?.code === RATE_LIMITED));
+      const retryAfter = rateLimited
+        ? retryAfterMs(response.headers.get("Retry-After"), now())
+        : null;
+      if (retryAfter !== null) {
+        blockedUntil = now() + retryAfter;
+      }
       throw new LinearRequestError(message, {
         unauthorized: response.status === 401,
-        rateLimited:
-          response.status === 429 ||
-          (errors.success &&
-            errors.data.errors.some((error) => error.extensions?.code === RATE_LIMITED)),
+        rateLimited,
+        retryAfterMs: retryAfter,
       });
     }
     return schema.parse(z.object({ data: z.unknown() }).parse(body).data);
