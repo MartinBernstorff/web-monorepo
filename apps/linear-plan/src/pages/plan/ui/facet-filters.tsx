@@ -7,7 +7,6 @@ import type {
   Issue,
   Label,
   Milestone,
-  Priority,
   StateName,
   User,
   UserId,
@@ -21,6 +20,7 @@ import type {
 import { cycleFacet, facetMark, milestoneKey } from "../model/plan-filter.ts";
 import { STATE_TYPE_ORDER } from "../model/plan-graph.ts";
 import type { Facet, FacetMark } from "../model/plan-filter.ts";
+import { PRIORITIES } from "./priorities.ts";
 
 type FacetOption<Value> = {
   key: string;
@@ -29,14 +29,6 @@ type FacetOption<Value> = {
   color?: string | undefined;
   count: number;
 };
-
-export const PRIORITIES: { value: Priority; label: string }[] = [
-  { value: 1, label: "Urgent" },
-  { value: 2, label: "High" },
-  { value: 3, label: "Medium" },
-  { value: 4, label: "Low" },
-  { value: 0, label: "No priority" },
-];
 
 function MarkGlyph({ mark }: { mark: FacetMark | undefined }) {
   if (mark === "include") {

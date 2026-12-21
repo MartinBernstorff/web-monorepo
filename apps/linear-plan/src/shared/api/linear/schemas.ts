@@ -1,3 +1,4 @@
+import { IsoDateSchema } from "@web-monorepo/ui-lib";
 import { z } from "zod";
 
 export const LinearApiKeySchema = z.string().trim().startsWith("lin_api_").brand<"LinearApiKey">();
@@ -23,6 +24,24 @@ export type MilestoneId = z.infer<typeof MilestoneIdSchema>;
 export const ProjectIdSchema = z.string().min(1).brand<"ProjectId">();
 export type ProjectId = z.infer<typeof ProjectIdSchema>;
 
+export const StateIdSchema = z.string().min(1).brand<"StateId">();
+export type StateId = z.infer<typeof StateIdSchema>;
+
+export const CycleIdSchema = z.string().min(1).brand<"CycleId">();
+export type CycleId = z.infer<typeof CycleIdSchema>;
+
+export const EstimateSchema = z.number().nonnegative().brand<"Estimate">();
+export type Estimate = z.infer<typeof EstimateSchema>;
+
+export const EstimationTypeSchema = z.enum([
+  "notUsed",
+  "exponential",
+  "fibonacci",
+  "linear",
+  "tShirt",
+]);
+export type EstimationType = z.infer<typeof EstimationTypeSchema>;
+
 export const RelationIdSchema = z.string().min(1).brand<"RelationId">();
 export type RelationId = z.infer<typeof RelationIdSchema>;
 
@@ -36,9 +55,6 @@ export const StateTypeSchema = z.enum([
   "duplicate",
 ]);
 export type StateType = z.infer<typeof StateTypeSchema>;
-
-export const StateIdSchema = z.string().min(1).brand<"StateId">();
-export type StateId = z.infer<typeof StateIdSchema>;
 
 export const StateNameSchema = z.string().brand<"StateName">();
 export type StateName = z.infer<typeof StateNameSchema>;
@@ -69,10 +85,16 @@ export const IssueSchema = z.object({
   stateName: StateNameSchema,
   stateColor: z.string(),
   priority: PrioritySchema,
+  estimate: EstimateSchema.nullable(),
+  dueDate: IsoDateSchema.nullable(),
+  cycleId: CycleIdSchema.nullable(),
+  cycleName: z.string().nullable(),
+  parent: z.object({ id: IssueIdSchema, identifier: IssueIdentifierSchema }).nullable(),
   assigneeId: UserIdSchema.nullable(),
   teamId: TeamIdSchema,
   labelIds: z.array(LabelIdSchema),
   milestoneId: MilestoneIdSchema.nullable(),
+  milestoneName: z.string().nullable(),
   projectId: ProjectIdSchema.nullable(),
   projectName: z.string().nullable(),
   blocks: z.array(BlockSchema),
@@ -117,3 +139,21 @@ export const WorkflowStateSchema = z.object({
   teamId: TeamIdSchema,
 });
 export type WorkflowState = z.infer<typeof WorkflowStateSchema>;
+
+export const CycleSchema = z.object({
+  id: CycleIdSchema,
+  name: z.string(),
+  startsAt: z.iso.datetime(),
+  teamId: TeamIdSchema,
+});
+export type Cycle = z.infer<typeof CycleSchema>;
+
+export const TeamSchema = z.object({
+  id: TeamIdSchema,
+  name: z.string(),
+  estimationType: EstimationTypeSchema,
+  estimationAllowZero: z.boolean(),
+  estimationExtended: z.boolean(),
+  defaultStateId: StateIdSchema.nullable(),
+});
+export type Team = z.infer<typeof TeamSchema>;

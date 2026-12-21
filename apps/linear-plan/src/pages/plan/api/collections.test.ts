@@ -1,6 +1,9 @@
 import { expect, test } from "vitest";
 
+import { IsoDateSchema } from "@web-monorepo/ui-lib";
 import {
+  CycleIdSchema,
+  EstimateSchema,
   IssueIdSchema,
   IssueIdentifierSchema,
   LabelIdSchema,
@@ -32,10 +35,16 @@ const issue: Issue = {
   stateName: StateNameSchema.parse("Backlog"),
   stateColor: "#000",
   priority: 0,
+  estimate: null,
+  dueDate: null,
+  cycleId: null,
+  cycleName: null,
+  parent: null,
   assigneeId: null,
   teamId: TeamIdSchema.parse("team"),
   labelIds: [],
   milestoneId: null,
+  milestoneName: null,
   projectId: null,
   projectName: null,
   blocks: [{ relationId: OLD, blockedId: B }],
@@ -88,6 +97,38 @@ test("only changed fields are sent to Linear", async () => {
     ["updateIssue", A, { labelIds: [label] }],
     ["updateIssue", A, { stateId: done }],
     ["updateIssue", A, { priority: 2 }],
+  ]);
+});
+
+test("status, priority, estimate, due date, cycle and parent are sent by their Linear input names", async () => {
+  const { calls, writer } = recordingWriter();
+  const state = StateIdSchema.parse("done");
+  const cycle = CycleIdSchema.parse("cycle");
+  const estimate = EstimateSchema.parse(3);
+  const dueDate = IsoDateSchema.parse("2027-01-15");
+
+  await persistIssueChange(writer, issue, {
+    ...issue,
+    stateId: state,
+    priority: 2,
+    estimate,
+    dueDate,
+    cycleId: cycle,
+    parent: { id: B, identifier: IssueIdentifierSchema.parse("A-2") },
+  });
+  await persistIssueChange(
+    writer,
+    { ...issue, parent: { id: B, identifier: IssueIdentifierSchema.parse("A-2") } },
+    issue,
+  );
+
+  expect(calls).toEqual([
+    [
+      "updateIssue",
+      A,
+      { stateId: state, priority: 2, estimate, dueDate, cycleId: cycle, parentId: B },
+    ],
+    ["updateIssue", A, { parentId: null }],
   ]);
 });
 

@@ -3,6 +3,7 @@ import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import {
   ACTION_TOAST_HOTKEY_SCOPE,
   Button,
+  DateField,
   Dialog,
   DialogDescription,
   DialogFooter,
@@ -12,27 +13,32 @@ import {
   DialogTitle,
   HotkeyButton,
   Input,
+  IsoDateSchema,
   Kbd,
   PickerPopover,
   SelectCombobox,
   Textarea,
   useIsMobile,
 } from "@web-monorepo/ui-lib";
-import type { SelectComboboxOption } from "@web-monorepo/ui-lib";
 import { useRef, useState } from "react";
+import type { ReactNode } from "react";
 
 import type {
   Issue,
+  IssueId,
   Label,
   LabelId,
   MilestoneId,
   Project,
   ProjectId,
-  StateId,
+  User,
+  UserId,
   WorkflowState,
 } from "../../../shared/api/index.ts";
 import type { PlanCollections } from "../api/collections.ts";
-import { teamStates } from "../model/workflow-states.ts";
+import { estimateLabel, estimateOptions } from "../model/estimates.ts";
+import { stateFields, teamStates } from "../model/workflow-states.ts";
+import { PRIORITIES } from "./priorities.ts";
 import { StatusIcon } from "./status-icon.tsx";
 
 export type NewIssueDirection = "before" | "after";
@@ -41,19 +47,54 @@ export type IssueDialogRequest =
   | { kind: "create"; direction: NewIssueDirection; reference: Issue }
   | { kind: "edit"; issue: Issue };
 
-export type IssueFields = {
-  title: string;
-  description: string | null;
-  labelIds: LabelId[];
-  stateId: StateId | null;
-  projectId: ProjectId | null;
-  milestoneId: MilestoneId | null;
-};
+export type IssueFields = Pick<
+  Issue,
+  | "title"
+  | "description"
+  | "stateId"
+  | "stateType"
+  | "stateName"
+  | "stateColor"
+  | "priority"
+  | "assigneeId"
+  | "estimate"
+  | "dueDate"
+  | "cycleId"
+  | "cycleName"
+  | "parent"
+  | "labelIds"
+  | "projectId"
+  | "projectName"
+  | "milestoneId"
+  | "milestoneName"
+>;
 
-const NO_PROJECT = "none";
-const NO_MILESTONE = "none";
-const DEFAULT_STATE = "default";
-const DEFAULT_STATE_OPTION = { value: DEFAULT_STATE, label: "Team default" } as const;
+export function editableFields(issue: Issue): IssueFields {
+  return {
+    title: issue.title,
+    description: issue.description,
+    stateId: issue.stateId,
+    stateType: issue.stateType,
+    stateName: issue.stateName,
+    stateColor: issue.stateColor,
+    priority: issue.priority,
+    assigneeId: issue.assigneeId,
+    estimate: issue.estimate,
+    dueDate: issue.dueDate,
+    cycleId: issue.cycleId,
+    cycleName: issue.cycleName,
+    parent: issue.parent,
+    labelIds: issue.labelIds,
+    projectId: issue.projectId,
+    projectName: issue.projectName,
+    milestoneId: issue.milestoneId,
+    milestoneName: issue.milestoneName,
+  };
+}
+
+const NONE = "none";
+const NO_PROJECT = NONE;
+const NO_MILESTONE = NONE;
 const SUBMIT_HOTKEY = "Mod+Enter";
 const LABELS_HOTKEY = "Mod+Shift+L";
 
@@ -66,7 +107,7 @@ function MilestoneField({
   collections: PlanCollections;
   projectId: ProjectId;
   value: MilestoneId | null;
-  onChange: (milestoneId: MilestoneId | null) => void;
+  onChange: (milestone: { id: MilestoneId; name: string } | null) => void;
 }) {
   const { milestones } = collections.forProject(projectId);
   const milestoneList = useLiveQuery({
@@ -81,10 +122,23 @@ function MilestoneField({
       ]}
       value={value ?? NO_MILESTONE}
       onValueChange={(next) => {
-        onChange(next === NO_MILESTONE ? null : next);
+        onChange(milestoneList.find((milestone) => milestone.id === next) ?? null);
       }}
     />
   );
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 text-sm">
+      {label}
+      {children}
+    </div>
+  );
+}
+
+function todayIsoDate() {
+  return IsoDateSchema.parse(new Date().toLocaleDateString("en-CA"));
 }
 
 function LabelsField({
@@ -151,6 +205,8 @@ function IssueForm({
   projects,
   labels,
   states,
+  users,
+  issues,
   onClose,
   onSubmit,
 }: {
@@ -159,33 +215,77 @@ function IssueForm({
   projects: readonly Project[];
   labels: readonly Label[];
   states: readonly WorkflowState[];
+  users: readonly User[];
+  issues: readonly Issue[];
   onClose: () => void;
   onSubmit: (request: IssueDialogRequest, fields: IssueFields) => void;
 }) {
   const isMobile = useIsMobile();
   const titleRef = useRef<HTMLInputElement>(null);
   const source = request.kind === "edit" ? request.issue : request.reference;
-  const [title, setTitle] = useState(request.kind === "edit" ? request.issue.title : "");
-  const [description, setDescription] = useState(
-    request.kind === "edit" ? (request.issue.description ?? "") : "",
+  const team = useLiveQuery({ query: (q) => q.from({ team: collections.teams }) }).data.find(
+    (candidate) => candidate.id === source.teamId,
   );
-  const [projectId, setProjectId] = useState(source.projectId);
-  const [milestoneId, setMilestoneId] = useState(source.milestoneId);
-  const [labelIds, setLabelIds] = useState(source.labelIds);
-  const [stateId, setStateId] = useState(request.kind === "edit" ? request.issue.stateId : null);
+  const sourceStates = teamStates(states, source.teamId);
+  const teamCycles = useLiveQuery({
+    query: (q) => q.from({ cycle: collections.cycles }).orderBy(({ cycle }) => cycle.startsAt),
+  }).data.filter((cycle) => cycle.teamId === source.teamId);
+
+  const [fields, setFields] = useState<IssueFields>(() =>
+    request.kind === "edit"
+      ? editableFields(request.issue)
+      : {
+          ...editableFields(request.reference),
+          title: "",
+          description: null,
+          priority: 0,
+          assigneeId: null,
+          estimate: null,
+          dueDate: null,
+          cycleId: null,
+          cycleName: null,
+          parent: null,
+        },
+  );
+  const [defaultStateApplied, setDefaultStateApplied] = useState(request.kind === "edit");
+  const defaultState = sourceStates.find((state) => state.id === team?.defaultStateId);
+  if (!defaultStateApplied && defaultState !== undefined) {
+    setDefaultStateApplied(true);
+    setFields((current) => ({ ...current, ...stateFields(defaultState) }));
+  }
+  const [description, setDescription] = useState(fields.description ?? "");
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const titleProblem = title.trim() === "" ? "Enter a title." : undefined;
-  const statusOptions: SelectComboboxOption<StateId | typeof DEFAULT_STATE>[] = [
-    ...(request.kind === "create" ? [DEFAULT_STATE_OPTION] : []),
-    ...teamStates(states, source.teamId).map((state) => ({
-      value: state.id,
-      label: state.name,
-      leading: <StatusIcon type={state.type} color={state.color} />,
-    })),
-  ];
+  const change = (next: Partial<IssueFields>) => {
+    setFields((current) => ({ ...current, ...next }));
+  };
+  const titleProblem = fields.title.trim() === "" ? "Enter a title." : undefined;
   const teamLabels = labels.filter(
     (label) => label.teamId === null || label.teamId === source.teamId,
   );
+
+  const estimates = team === undefined ? [] : estimateOptions(team);
+  const estimateChoices = [
+    ...estimates,
+    ...(fields.estimate !== null && !estimates.includes(fields.estimate) ? [fields.estimate] : []),
+  ];
+  const cycleChoices = [
+    ...teamCycles.map((cycle) => ({ id: cycle.id, name: cycle.name })),
+    ...(fields.cycleId !== null && !teamCycles.some((cycle) => cycle.id === fields.cycleId)
+      ? [{ id: fields.cycleId, name: fields.cycleName ?? "Past cycle" }]
+      : []),
+  ];
+  const parentChoices = [
+    ...issues
+      .filter((issue) => request.kind !== "edit" || issue.id !== request.issue.id)
+      .map((issue) => ({
+        id: issue.id,
+        identifier: issue.identifier,
+        label: `${issue.identifier} ${issue.title}`,
+      })),
+    ...(fields.parent !== null && !issues.some((issue) => issue.id === fields.parent?.id)
+      ? [{ ...fields.parent, label: fields.parent.identifier }]
+      : []),
+  ];
 
   return (
     <DialogPopup initialFocus={titleRef} showCloseButton={false} className="sm:max-w-2xl">
@@ -199,12 +299,9 @@ function IssueForm({
               return;
             }
             onSubmit(request, {
-              title: title.trim(),
+              ...fields,
+              title: fields.title.trim(),
               description: nullIfBlank(description),
-              labelIds,
-              stateId,
-              projectId,
-              milestoneId,
             });
           }}
         >
@@ -234,88 +331,211 @@ function IssueForm({
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1 text-sm">
-              Title
+            <Field label="Title">
               <Input
                 ref={titleRef}
                 aria-label="Title"
                 autoComplete="off"
-                value={title}
+                value={fields.title}
                 aria-invalid={isSubmitted && titleProblem !== undefined ? true : undefined}
                 onChange={(event) => {
-                  setTitle(event.target.value);
+                  change({ title: event.target.value });
                 }}
               />
-            </div>
-            <div className="flex flex-col gap-1 text-sm">
-              Description
+            </Field>
+            <Field label="Description">
               <Textarea
                 aria-label="Description"
-                className="min-h-48"
+                className="min-h-32"
                 placeholder="What needs to happen, and why?"
                 value={description}
                 onChange={(event) => {
                   setDescription(event.target.value);
                 }}
               />
-            </div>
+            </Field>
             <div className="grid gap-3 sm:grid-cols-3">
-              <div className="flex flex-col gap-1 text-sm">
-                Status
+              <Field label="Status">
                 <SelectCombobox
                   aria-label="Status"
-                  options={statusOptions}
-                  value={stateId ?? DEFAULT_STATE}
+                  options={(sourceStates.length === 0
+                    ? [
+                        {
+                          id: fields.stateId,
+                          name: fields.stateName,
+                          type: fields.stateType,
+                          color: fields.stateColor,
+                        },
+                      ]
+                    : sourceStates
+                  ).map((state) => ({
+                    value: state.id,
+                    label: state.name,
+                    leading: <StatusIcon type={state.type} color={state.color} />,
+                  }))}
+                  value={fields.stateId}
                   onValueChange={(next) => {
-                    setStateId(next === DEFAULT_STATE ? null : next);
+                    const state = sourceStates.find((candidate) => candidate.id === next);
+                    if (state !== undefined) {
+                      change(stateFields(state));
+                    }
                   }}
                 />
-              </div>
-              <div className="flex flex-col gap-1 text-sm">
-                Project
+              </Field>
+              <Field label="Priority">
+                <SelectCombobox
+                  aria-label="Priority"
+                  options={PRIORITIES.map((priority) => ({
+                    value: String(priority.value),
+                    label: priority.label,
+                  }))}
+                  value={String(fields.priority)}
+                  onValueChange={(next) => {
+                    const priority = PRIORITIES.find(
+                      (candidate) => String(candidate.value) === next,
+                    );
+                    if (priority !== undefined) {
+                      change({ priority: priority.value });
+                    }
+                  }}
+                />
+              </Field>
+              <Field label="Assignee">
+                <SelectCombobox<UserId | typeof NONE>
+                  aria-label="Assignee"
+                  options={[
+                    { value: NONE, label: "No assignee" },
+                    ...users.map((user) => ({ value: user.id, label: user.displayName })),
+                  ]}
+                  value={fields.assigneeId ?? NONE}
+                  onValueChange={(next) => {
+                    change({ assigneeId: next === NONE ? null : next });
+                  }}
+                />
+              </Field>
+              <Field label="Estimate">
+                {team?.estimationType === "notUsed" ? (
+                  <Input aria-label="Estimate" disabled value="Estimates are off" readOnly />
+                ) : (
+                  <SelectCombobox
+                    aria-label="Estimate"
+                    options={[
+                      { value: NONE, label: "No estimate" },
+                      ...estimateChoices.map((estimate) => ({
+                        value: String(estimate),
+                        label: estimateLabel(team, estimate),
+                      })),
+                    ]}
+                    value={fields.estimate === null ? NONE : String(fields.estimate)}
+                    onValueChange={(next) => {
+                      change({
+                        estimate:
+                          estimateChoices.find((estimate) => String(estimate) === next) ?? null,
+                      });
+                    }}
+                  />
+                )}
+              </Field>
+              <Field label="Due date">
+                <DateField
+                  label="Due date"
+                  isLabelHidden
+                  size="sm"
+                  value={fields.dueDate ?? undefined}
+                  today={todayIsoDate()}
+                  onValueChange={(next) => {
+                    change({ dueDate: next ?? null });
+                  }}
+                />
+              </Field>
+              <Field label="Cycle">
+                <SelectCombobox
+                  aria-label="Cycle"
+                  options={[
+                    { value: NONE, label: "No cycle" },
+                    ...cycleChoices.map((cycle) => ({ value: cycle.id, label: cycle.name })),
+                  ]}
+                  value={fields.cycleId ?? NONE}
+                  onValueChange={(next) => {
+                    const cycle = cycleChoices.find((candidate) => candidate.id === next);
+                    change({ cycleId: cycle?.id ?? null, cycleName: cycle?.name ?? null });
+                  }}
+                />
+              </Field>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Project">
                 <SelectCombobox
                   aria-label="Project"
                   options={[
                     { value: NO_PROJECT, label: "No project" },
                     ...projects.map((project) => ({ value: project.id, label: project.name })),
                   ]}
-                  value={projectId ?? NO_PROJECT}
+                  value={fields.projectId ?? NO_PROJECT}
                   onValueChange={(next) => {
-                    const nextProject = next === NO_PROJECT ? null : next;
-                    setProjectId(nextProject);
-                    setMilestoneId(nextProject === source.projectId ? source.milestoneId : null);
+                    const project = projects.find((candidate) => candidate.id === next);
+                    const keepMilestone = project?.id === source.projectId;
+                    change({
+                      projectId: project?.id ?? null,
+                      projectName: project?.name ?? null,
+                      milestoneId: keepMilestone ? source.milestoneId : null,
+                      milestoneName: keepMilestone ? source.milestoneName : null,
+                    });
                   }}
                 />
-              </div>
-              <div className="flex flex-col gap-1 text-sm">
-                Milestone
-                {projectId === null ? (
+              </Field>
+              <Field label="Milestone">
+                {fields.projectId === null ? (
                   <Input aria-label="Milestone" disabled value="Pick a project first" readOnly />
                 ) : (
                   <MilestoneField
-                    key={projectId}
+                    key={fields.projectId}
                     collections={collections}
-                    projectId={projectId}
-                    value={milestoneId}
-                    onChange={setMilestoneId}
+                    projectId={fields.projectId}
+                    value={fields.milestoneId}
+                    onChange={(milestone) => {
+                      change({
+                        milestoneId: milestone?.id ?? null,
+                        milestoneName: milestone?.name ?? null,
+                      });
+                    }}
                   />
                 )}
-              </div>
+              </Field>
+              <Field label="Parent issue">
+                <SelectCombobox<IssueId | typeof NONE>
+                  aria-label="Parent issue"
+                  options={[
+                    { value: NONE, label: "No parent" },
+                    ...parentChoices.map((parent) => ({ value: parent.id, label: parent.label })),
+                  ]}
+                  value={fields.parent?.id ?? NONE}
+                  onValueChange={(next) => {
+                    const parent = parentChoices.find((candidate) => candidate.id === next);
+                    change({
+                      parent:
+                        parent === undefined
+                          ? null
+                          : { id: parent.id, identifier: parent.identifier },
+                    });
+                  }}
+                />
+              </Field>
             </div>
-            <div className="flex flex-col gap-1 text-sm">
-              Labels
+            <Field label="Labels">
               <LabelsField
                 labels={teamLabels}
-                value={labelIds}
+                value={fields.labelIds}
                 onToggle={(labelId) => {
-                  setLabelIds((current) =>
-                    current.includes(labelId)
-                      ? current.filter((id) => id !== labelId)
-                      : [...current, labelId],
-                  );
+                  setFields((current) => ({
+                    ...current,
+                    labelIds: current.labelIds.includes(labelId)
+                      ? current.labelIds.filter((id) => id !== labelId)
+                      : [...current.labelIds, labelId],
+                  }));
                 }}
               />
-            </div>
+            </Field>
             <p role="alert" className="min-h-5 text-sm text-destructive-foreground">
               {isSubmitted ? titleProblem : undefined}
             </p>
@@ -344,6 +564,8 @@ export function IssueDialog({
   projects: readonly Project[];
   labels: readonly Label[];
   states: readonly WorkflowState[];
+  users: readonly User[];
+  issues: readonly Issue[];
   onClose: () => void;
   onSubmit: (request: IssueDialogRequest, fields: IssueFields) => void;
 }) {

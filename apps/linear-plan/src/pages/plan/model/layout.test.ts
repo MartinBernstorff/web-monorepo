@@ -10,7 +10,8 @@ import {
   TeamIdSchema,
 } from "../../../shared/api/index.ts";
 import type { Issue, StateType } from "../../../shared/api/index.ts";
-import { NO_FACET_FILTERS } from "../../../shared/config/index.ts";
+import { DEFAULT_CARD_FIELDS, NO_FACET_FILTERS } from "../../../shared/config/index.ts";
+import { cardHeight } from "./card-fields.ts";
 import { layoutPlan } from "./layout.ts";
 import { buildPlanGraph } from "./plan-graph.ts";
 
@@ -28,10 +29,16 @@ function issue(id: string, stateType: StateType, blocks: string[] = []): Issue {
     stateName: StateNameSchema.parse(stateType),
     stateColor: "#000",
     priority: 0,
+    estimate: null,
+    dueDate: null,
+    cycleId: null,
+    cycleName: null,
+    parent: null,
     assigneeId: null,
     teamId: TeamIdSchema.parse("team"),
     labelIds: [],
     milestoneId: null,
+    milestoneName: null,
     projectId: PROJECT,
     projectName: PROJECT,
     blocks: blocks.map((blockedId) => ({
@@ -43,7 +50,7 @@ function issue(id: string, stateType: StateType, blocks: string[] = []): Issue {
 
 async function columnsOf(issues: Issue[]) {
   const graph = buildPlanGraph({ issues, projectId: PROJECT, filter: NO_FACET_FILTERS });
-  const { positions } = await layoutPlan(graph);
+  const { positions } = await layoutPlan(graph, cardHeight(DEFAULT_CARD_FIELDS));
   const xs = [...positions.values()].map((position) => position.x);
   const left = Math.min(...xs);
   return Object.fromEntries(

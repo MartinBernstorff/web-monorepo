@@ -24,6 +24,7 @@ export type DateFieldProps = {
   onValueChange: (value: IsoDate | undefined) => void;
   today: IsoDate;
   size?: "sm" | "md" | "lg";
+  isLabelHidden?: boolean;
   ref?: Ref<HTMLInputElement> | undefined;
 };
 
@@ -33,6 +34,7 @@ export function DateField({
   onValueChange,
   today,
   size = "md",
+  isLabelHidden = false,
   ref,
 }: DateFieldProps): ReactElement {
   return (
@@ -41,6 +43,7 @@ export function DateField({
         <DateInput
           ref={ref ?? null}
           label={label}
+          isLabelHidden={isLabelHidden}
           value={value !== undefined && isIsoDateString(value) ? value : undefined}
           onChange={(next) => {
             const parsed = IsoDateSchema.safeParse(next);
