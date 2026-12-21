@@ -577,14 +577,28 @@ export function ProjectPlan({
   };
 
   const flowNodes: (IssueFlowNode | LaneFlowNode)[] = [];
-  if (layout?.unconnectedLane !== null && layout?.unconnectedLane !== undefined) {
-    flowNodes.push({
+  const lanes = [
+    {
       id: "lane:unconnected",
-      type: "lane",
-      position: layout.unconnectedLane,
-      data: { label: "Not blocking or blocked by anything" },
-      selectable: false,
-    });
+      position: layout?.unconnectedLane,
+      label: "Not blocking or blocked by anything",
+    },
+    {
+      id: "lane:blocked-only-by-filtered",
+      position: layout?.blockedOnlyByFilteredLane,
+      label: "Blocked only by filtered-out issues",
+    },
+  ];
+  for (const lane of lanes) {
+    if (lane.position !== null && lane.position !== undefined) {
+      flowNodes.push({
+        id: lane.id,
+        type: "lane",
+        position: lane.position,
+        data: { label: lane.label },
+        selectable: false,
+      });
+    }
   }
   for (const node of graph.nodes) {
     const position = layout?.positions.get(node.issue.id);
