@@ -253,3 +253,26 @@ export function descendantsOf(issues: readonly Issue[], start: IssueId) {
   }
   return seen;
 }
+
+export function transitiveBlockersOf(issues: readonly Issue[], start: IssueId) {
+  const directBlockers = new Map<IssueId, IssueId[]>();
+  for (const issue of issues) {
+    for (const block of issue.blocks) {
+      directBlockers.set(block.blockedId, [
+        ...(directBlockers.get(block.blockedId) ?? []),
+        issue.id,
+      ]);
+    }
+  }
+  const seen = new Set<IssueId>([start]);
+  const stack = [start];
+  for (let id = stack.pop(); id !== undefined; id = stack.pop()) {
+    for (const blockerId of directBlockers.get(id) ?? []) {
+      if (!seen.has(blockerId)) {
+        seen.add(blockerId);
+        stack.push(blockerId);
+      }
+    }
+  }
+  return seen;
+}

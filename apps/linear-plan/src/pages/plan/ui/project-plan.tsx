@@ -50,7 +50,12 @@ import type { PlanCollections } from "../api/collections.ts";
 import { layoutKey, layoutPlan } from "../model/layout.ts";
 import { activeFilterCount, filterMisses } from "../model/plan-filter.ts";
 import type { Layout } from "../model/layout.ts";
-import { buildPlanGraph, descendantsOf, isOpen } from "../model/plan-graph.ts";
+import {
+  transitiveBlockersOf,
+  buildPlanGraph,
+  descendantsOf,
+  isOpen,
+} from "../model/plan-graph.ts";
 import { stateFields, teamStates } from "../model/workflow-states.ts";
 import { BlocksEdge } from "./blocks-edge.tsx";
 import { FacetFilterButtons, PRIORITIES } from "./facet-filters.tsx";
@@ -73,7 +78,7 @@ const WORKSPACE_LABEL = "workspace";
 const NEW_ISSUE_URL = "https://linear.app";
 const LEGEND_STEPS = [0, 0.25, 0.5, 0.75, 1];
 
-type PickerKind = "assignee" | "labels" | "blockedBy" | "project" | "status";
+type PickerKind = "assignee" | "labels" | "blockedBy" | "blocking" | "project" | "status";
 type PickerState = { kind: PickerKind; issueId: IssueId; anchor: Element };
 
 function persist(transaction: { when: (state: "settled") => Promise<unknown> }) {
@@ -628,6 +633,7 @@ export function ProjectPlan({
   useHotkey("L", () => openPicker("labels"), { enabled: hotkeysEnabled });
   useHotkey("S", () => openPicker("status"), { enabled: hotkeysEnabled });
   useHotkey(["M", "B"], () => openPicker("blockedBy"), { enabled: hotkeysEnabled });
+  useHotkey(["M", "X"], () => openPicker("blocking"), { enabled: hotkeysEnabled });
   useHotkey(
     "D",
     () => {
@@ -787,6 +793,33 @@ export function ProjectPlan({
             const latest = issues.get(pickedIssue.id);
             if (latest !== undefined) {
               toggleLabel(latest, labelId);
+            }
+          }}
+        />
+      );
+    }
+    if (picker.kind === "blocking") {
+      const excluded = transitiveBlockersOf(issueList, pickedIssue.id);
+      const candidates = issueList.filter(
+        (issue) =>
+          isOpen(issue) &&
+          !excluded.has(issue.id) &&
+          !pickedIssue.blocks.some((block) => block.blockedId === issue.id),
+      );
+      return (
+        <PickerPopover
+          {...shared}
+          placeholder={`${pickedIssue.identifier} is blocking…`}
+          options={candidates.map((issue) => ({
+            value: issue.id,
+            label: `${issue.identifier} ${issue.title}`,
+            detail: issue.projectId === projectId ? undefined : (issue.projectName ?? undefined),
+          }))}
+          selected={[]}
+          onPick={(blockedId) => {
+            const blocked = issueById.get(blockedId);
+            if (blocked !== undefined) {
+              addBlocker(blocked, pickedIssue);
             }
           }}
         />

@@ -38,6 +38,7 @@ The hotkeys follow Linear and act on whatever is under the mouse:
 | issue | L        | Toggle labels (the issue's team labels and workspace labels) |
 | issue | Shift+P  | Move to another project (clears the milestone)               |
 | issue | M then B | Pick an issue that blocks it                                 |
+| issue | M then X | Pick an issue it blocks                                      |
 | issue | B        | New issue before it (the new issue blocks it)                |
 | issue | A        | New issue after it (it blocks the new issue)                 |
 | issue | E, Enter | Edit (or click the issue)                                    |
@@ -45,7 +46,7 @@ The hotkeys follow Linear and act on whatever is under the mouse:
 
 B and A open the issue dialog. The new issue goes in the hovered issue's team, and starts with its labels, project and milestone, which you can change. Clicking an issue, or E or Enter while hovering it, opens the same dialog to edit its title, description, status, project, milestone and labels. A new issue's status defaults to its team's default; pick one to override it. The identifier link still opens the issue in Linear. Mod+Shift+L opens the labels and Mod+Enter creates or saves.
 
-Every change applies at once and shows a toast with Undo (Z). Undoing a removed relation creates a new one. Undoing a created issue deletes it (Linear keeps it in the trash). The pick list for M B offers the issues in the graph's data, minus the issue itself, issues it already blocks (directly or transitively, which would make a cycle) and its existing blockers.
+Every change applies at once and shows a toast with Undo (Z). Undoing a removed relation creates a new one. Undoing a created issue deletes it (Linear keeps it in the trash). The pick list for M B offers the issues in the graph's data, minus the issue itself, issues it already blocks (directly or transitively, which would make a cycle) and its existing blockers. The pick list for M X mirrors it: minus the issue itself, issues that already block it (directly or transitively) and issues it already blocks.
 
 The hover hotkeys find their target with the CSS `:hover` state at keypress time (`src/pages/plan/ui/hovered.ts`), so hover stays CSS-only.
 
