@@ -37,16 +37,25 @@ const LINEAR_GRAPHQL_URL = "https://api.linear.app/graphql";
 
 export class LinearRequestError extends Error {
   readonly unauthorized: boolean;
+  readonly rateLimited: boolean;
 
-  constructor(message: string, unauthorized: boolean) {
+  constructor(message: string, reason: { unauthorized: boolean; rateLimited: boolean }) {
     super(message);
     this.name = "LinearRequestError";
-    this.unauthorized = unauthorized;
+    this.unauthorized = reason.unauthorized;
+    this.rateLimited = reason.rateLimited;
   }
 }
 
 const ErrorsSchema = z.object({
-  errors: z.array(z.object({ message: z.string() })).min(1),
+  errors: z
+    .array(
+      z.object({
+        message: z.string(),
+        extensions: z.object({ code: z.string().optional() }).optional(),
+      }),
+    )
+    .min(1),
 });
 
 const PageInfoSchema = z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() });
@@ -82,13 +91,17 @@ const RawProjectIssueSchema = RawIssueFieldsSchema.extend({
       z.object({
         id: RelationIdSchema,
         type: z.string(),
-        relatedIssue: RawIssueFieldsSchema.nullable(),
+        relatedIssue: z.object({ id: IssueIdSchema }).nullable(),
       }),
     ),
   }),
   inverseRelations: z.object({
     nodes: z.array(
-      z.object({ id: RelationIdSchema, type: z.string(), issue: RawIssueFieldsSchema.nullable() }),
+      z.object({
+        id: RelationIdSchema,
+        type: z.string(),
+        issue: z.object({ id: IssueIdSchema }).nullable(),
+      }),
     ),
   }),
 });
@@ -109,18 +122,27 @@ fragment IssueFields on Issue {
 const PROJECT_ISSUES_QUERY = `${ISSUE_FIELDS}
 query ProjectIssues($projectId: String!, $after: String) {
   project(id: $projectId) {
-    issues(first: 25, after: $after) {
+    issues(first: 50, after: $after) {
       pageInfo { hasNextPage endCursor }
       nodes {
         ...IssueFields
-        relations(first: 20) { nodes { id type relatedIssue { ...IssueFields } } }
-        inverseRelations(first: 20) { nodes { id type issue { ...IssueFields } } }
+        relations(first: 20) { nodes { id type relatedIssue { id } } }
+        inverseRelations(first: 20) { nodes { id type issue { id } } }
       }
     }
   }
 }`;
 
+const ISSUES_BY_ID_QUERY = `${ISSUE_FIELDS}
+query IssuesById($ids: [ID!]!, $after: String) {
+  issues(first: 100, after: $after, filter: { id: { in: $ids } }) {
+    pageInfo { hasNextPage endCursor }
+    nodes { ...IssueFields }
+  }
+}`;
+
 const BLOCKS = "blocks";
+const RATE_LIMITED = "RATELIMITED";
 
 function field(data: unknown, ...path: string[]) {
   return path.reduce<unknown>(
@@ -130,7 +152,23 @@ function field(data: unknown, ...path: string[]) {
   );
 }
 
-export function issuesFromProjectPages(pages: readonly RawProjectIssue[]): Issue[] {
+function blockingNeighbourIds(pages: readonly RawProjectIssue[]): IssueId[] {
+  const inProject = new Set(pages.map((raw) => raw.id));
+  const neighbours = pages.flatMap((raw) => [
+    ...raw.relations.nodes.flatMap((relation) =>
+      relation.type === BLOCKS && relation.relatedIssue !== null ? [relation.relatedIssue.id] : [],
+    ),
+    ...raw.inverseRelations.nodes.flatMap((relation) =>
+      relation.type === BLOCKS && relation.issue !== null ? [relation.issue.id] : [],
+    ),
+  ]);
+  return [...new Set(neighbours)].filter((id) => !inProject.has(id));
+}
+
+export function issuesFromProjectPages(
+  pages: readonly RawProjectIssue[],
+  neighbours: readonly RawIssueFields[],
+): Issue[] {
   const issues = new Map<IssueId, Issue>();
   const add = (raw: RawIssueFields) => {
     if (!issues.has(raw.id)) {
@@ -161,19 +199,21 @@ export function issuesFromProjectPages(pages: readonly RawProjectIssue[]): Issue
       blocker.blocks.push({ relationId, blockedId });
     }
   };
-  for (const raw of pages) {
+  for (const raw of [...pages, ...neighbours]) {
     add(raw);
   }
   for (const raw of pages) {
     for (const relation of raw.relations.nodes) {
-      if (relation.type === BLOCKS && relation.relatedIssue !== null) {
-        add(relation.relatedIssue);
+      if (
+        relation.type === BLOCKS &&
+        relation.relatedIssue !== null &&
+        issues.has(relation.relatedIssue.id)
+      ) {
         addBlock(raw.id, relation.id, relation.relatedIssue.id);
       }
     }
     for (const relation of raw.inverseRelations.nodes) {
       if (relation.type === BLOCKS && relation.issue !== null) {
-        add(relation.issue);
         addBlock(relation.issue.id, relation.id, raw.id);
       }
     }
@@ -198,7 +238,13 @@ export function createLinearClient(apiKey: LinearApiKey, fetchImpl: typeof fetch
       const message = errors.success
         ? errors.data.errors.map((error) => error.message).join("; ")
         : `Linear responded ${response.status}`;
-      throw new LinearRequestError(message, response.status === 401);
+      throw new LinearRequestError(message, {
+        unauthorized: response.status === 401,
+        rateLimited:
+          response.status === 429 ||
+          (errors.success &&
+            errors.data.errors.some((error) => error.extensions?.code === RATE_LIMITED)),
+      });
     }
     return schema.parse(z.object({ data: z.unknown() }).parse(body).data);
   }
@@ -249,7 +295,17 @@ export function createLinearClient(apiKey: LinearApiKey, fetchImpl: typeof fetch
         (data) => field(data, "project", "issues"),
         RawProjectIssueSchema,
       );
-      return issuesFromProjectPages(pages);
+      const ids = blockingNeighbourIds(pages);
+      const neighbours =
+        ids.length === 0
+          ? []
+          : await paginate(
+              ISSUES_BY_ID_QUERY,
+              { ids },
+              (data) => field(data, "issues"),
+              RawIssueFieldsSchema,
+            );
+      return issuesFromProjectPages(pages, neighbours);
     },
 
     milestones(projectId: ProjectId) {

@@ -3,6 +3,7 @@ import { queryCollectionOptions } from "@tanstack/query-db-collection";
 import { createCollection, createOptimisticAction } from "@tanstack/react-db";
 import { showActionToast } from "@web-monorepo/ui-lib";
 
+import { LinearRequestError } from "../../../shared/api/index.ts";
 import type {
   Issue,
   LinearClient,
@@ -11,7 +12,16 @@ import type {
   StateId,
 } from "../../../shared/api/index.ts";
 
-const REFRESH_INTERVAL_MS = 30_000;
+const ISSUE_REFRESH_INTERVAL_MS = 120_000;
+const STALE_TIME_MS = 300_000;
+const MAX_RETRIES = 2;
+
+function shouldRetry(failureCount: number, error: Error) {
+  if (error instanceof LinearRequestError && (error.rateLimited || error.unauthorized)) {
+    return false;
+  }
+  return failureCount < MAX_RETRIES;
+}
 
 type IssueWriter = Pick<LinearClient, "updateIssue" | "createBlocksRelation" | "deleteRelation">;
 
@@ -75,20 +85,20 @@ function createProjectCollections(
       queryFn: () => client.projectIssues(projectId),
       queryClient,
       getKey: (issue) => issue.id,
-      refetchInterval: REFRESH_INTERVAL_MS,
+      refetchInterval: ISSUE_REFRESH_INTERVAL_MS,
       onUpdate: async ({ transaction }) => {
         await Promise.all(
           transaction.mutations.map((mutation) =>
             persistIssueChange(client, mutation.original, mutation.modified),
           ),
         );
-        await issues.utils.refetch();
+        await issues.utils.writeUpdate(transaction.mutations.map((mutation) => mutation.modified));
       },
       onDelete: async ({ transaction }) => {
         await Promise.all(
           transaction.mutations.map((mutation) => client.deleteIssue(mutation.original.id)),
         );
-        await issues.utils.refetch();
+        await issues.utils.writeDelete(transaction.mutations.map((mutation) => mutation.key));
       },
     }),
   );
@@ -149,6 +159,9 @@ export type ProjectCollections = ReturnType<typeof createProjectCollections>;
 
 export function createPlanCollections(client: LinearClient) {
   const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { staleTime: STALE_TIME_MS, retry: shouldRetry },
+    },
     queryCache: new QueryCache({
       onError: (error) => {
         showActionToast({ title: `Couldn’t load from Linear: ${error.message}` });
