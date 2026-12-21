@@ -49,9 +49,13 @@ function issueUpdateInput(before: Issue, after: Issue) {
   return {
     ...(before.title === after.title ? {} : { title: after.title }),
     ...(before.description === after.description ? {} : { description: after.description }),
-    ...(before.assigneeId === after.assigneeId ? {} : { assigneeId: after.assigneeId }),
     ...(before.stateId === after.stateId ? {} : { stateId: after.stateId }),
     ...(before.priority === after.priority ? {} : { priority: after.priority }),
+    ...(before.estimate === after.estimate ? {} : { estimate: after.estimate }),
+    ...(before.dueDate === after.dueDate ? {} : { dueDate: after.dueDate }),
+    ...(before.cycleId === after.cycleId ? {} : { cycleId: after.cycleId }),
+    ...(before.parent?.id === after.parent?.id ? {} : { parentId: after.parent?.id ?? null }),
+    ...(before.assigneeId === after.assigneeId ? {} : { assigneeId: after.assigneeId }),
     ...(sameLabels ? {} : { labelIds: after.labelIds }),
     ...(sameProject ? {} : { projectId: after.projectId }),
     ...(sameProject && before.milestoneId === after.milestoneId
@@ -134,6 +138,12 @@ function createProjectCollections(
         title: issue.title,
         description: issue.description,
         ...(stateId === null ? {} : { stateId }),
+        priority: issue.priority,
+        estimate: issue.estimate,
+        dueDate: issue.dueDate,
+        cycleId: issue.cycleId,
+        parentId: issue.parent?.id ?? null,
+        assigneeId: issue.assigneeId,
         labelIds: issue.labelIds,
         projectId: issue.projectId,
         projectMilestoneId: issue.milestoneId,
@@ -221,6 +231,24 @@ export function createPlanCollections(client: LinearClient) {
         queryFn: () => client.users(),
         queryClient,
         getKey: (user) => user.id,
+      }),
+    ),
+    teams: createCollection(
+      queryCollectionOptions({
+        id: "teams",
+        queryKey: ["teams"],
+        queryFn: () => client.teams(),
+        queryClient,
+        getKey: (team) => team.id,
+      }),
+    ),
+    cycles: createCollection(
+      queryCollectionOptions({
+        id: "cycles",
+        queryKey: ["cycles"],
+        queryFn: () => client.cycles(),
+        queryClient,
+        getKey: (cycle) => cycle.id,
       }),
     ),
     viewer: createCollection(

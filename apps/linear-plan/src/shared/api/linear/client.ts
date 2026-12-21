@@ -1,6 +1,11 @@
+import { IsoDateSchema } from "@web-monorepo/ui-lib";
+import type { IsoDate } from "@web-monorepo/ui-lib";
 import { z } from "zod";
 
 import {
+  CycleIdSchema,
+  EstimateSchema,
+  EstimationTypeSchema,
   IssueIdSchema,
   IssueIdentifierSchema,
   LabelIdSchema,
@@ -20,6 +25,8 @@ import {
   WorkflowStateSchema,
 } from "./schemas.ts";
 import type {
+  CycleId,
+  Estimate,
   Issue,
   IssueId,
   LabelId,
@@ -82,10 +89,16 @@ const RawIssueFieldsSchema = z.object({
     color: z.string(),
   }),
   priority: PrioritySchema,
+  estimate: EstimateSchema.nullable(),
+  dueDate: IsoDateSchema.nullable(),
+  cycle: z
+    .object({ id: CycleIdSchema, number: z.number(), name: z.string().nullable() })
+    .nullable(),
+  parent: z.object({ id: IssueIdSchema, identifier: IssueIdentifierSchema }).nullable(),
   assignee: z.object({ id: UserIdSchema }).nullable(),
   team: z.object({ id: TeamIdSchema }),
   labels: z.object({ nodes: z.array(z.object({ id: LabelIdSchema })) }),
-  projectMilestone: z.object({ id: MilestoneIdSchema }).nullable(),
+  projectMilestone: z.object({ id: MilestoneIdSchema, name: z.string() }).nullable(),
   project: z.object({ id: ProjectIdSchema, name: z.string() }).nullable(),
 });
 type RawIssueFields = z.infer<typeof RawIssueFieldsSchema>;
@@ -116,11 +129,13 @@ const ISSUE_FIELDS = `
 fragment IssueFields on Issue {
   id identifier title description url
   state { id type name color }
-  priority
+  priority estimate dueDate
+  cycle { id number name }
+  parent { id identifier }
   assignee { id }
   team { id }
   labels(first: 20) { nodes { id } }
-  projectMilestone { id }
+  projectMilestone { id name }
   project { id name }
 }`;
 
@@ -148,6 +163,10 @@ query IssuesById($ids: [ID!]!, $after: String) {
 
 const BLOCKS = "blocks";
 const RATE_LIMITED = "RATELIMITED";
+
+export function cycleName(cycle: { number: number; name: string | null }) {
+  return cycle.name ?? `Cycle ${cycle.number}`;
+}
 
 function field(data: unknown, ...path: string[]) {
   return path.reduce<unknown>(
@@ -188,10 +207,16 @@ export function issuesFromProjectPages(
         stateName: raw.state.name,
         stateColor: raw.state.color,
         priority: raw.priority,
+        estimate: raw.estimate,
+        dueDate: raw.dueDate,
+        cycleId: raw.cycle?.id ?? null,
+        cycleName: raw.cycle === null ? null : cycleName(raw.cycle),
+        parent: raw.parent,
         assigneeId: raw.assignee?.id ?? null,
         teamId: raw.team.id,
         labelIds: raw.labels.nodes.map((label) => label.id),
         milestoneId: raw.projectMilestone?.id ?? null,
+        milestoneName: raw.projectMilestone?.name ?? null,
         projectId: raw.project?.id ?? null,
         projectName: raw.project?.name ?? null,
         blocks: [],
@@ -426,14 +451,76 @@ export function createLinearClient(
       );
     },
 
+    async teams() {
+      const raw = await paginate(
+        `query Teams($after: String) {
+          teams(first: 100, after: $after) {
+            pageInfo { hasNextPage endCursor }
+            nodes {
+              id name issueEstimationType issueEstimationAllowZero issueEstimationExtended
+              defaultIssueState { id }
+            }
+          }
+        }`,
+        {},
+        (data) => field(data, "teams"),
+        z.object({
+          id: TeamIdSchema,
+          name: z.string(),
+          issueEstimationType: EstimationTypeSchema,
+          issueEstimationAllowZero: z.boolean(),
+          issueEstimationExtended: z.boolean(),
+          defaultIssueState: z.object({ id: StateIdSchema }).nullable(),
+        }),
+      );
+      return raw.map((team) => ({
+        id: team.id,
+        name: team.name,
+        estimationType: team.issueEstimationType,
+        estimationAllowZero: team.issueEstimationAllowZero,
+        estimationExtended: team.issueEstimationExtended,
+        defaultStateId: team.defaultIssueState?.id ?? null,
+      }));
+    },
+
+    async cycles() {
+      const raw = await paginate(
+        `query Cycles($after: String) {
+          cycles(first: 250, after: $after, filter: { isPast: { eq: false } }) {
+            pageInfo { hasNextPage endCursor }
+            nodes { id number name startsAt team { id } }
+          }
+        }`,
+        {},
+        (data) => field(data, "cycles"),
+        z.object({
+          id: CycleIdSchema,
+          number: z.number(),
+          name: z.string().nullable(),
+          startsAt: z.iso.datetime(),
+          team: z.object({ id: TeamIdSchema }),
+        }),
+      );
+      return raw.map((cycle) => ({
+        id: cycle.id,
+        name: cycleName(cycle),
+        startsAt: cycle.startsAt,
+        teamId: cycle.team.id,
+      }));
+    },
+
     async updateIssue(
       id: IssueId,
       input: {
         title?: string;
         description?: string | null;
-        assigneeId?: UserId | null;
         stateId?: StateId;
         priority?: Priority;
+        estimate?: Estimate | null;
+        dueDate?: IsoDate | null;
+        cycleId?: CycleId | null;
+        parentId?: IssueId | null;
+        assigneeId?: UserId | null;
         labelIds?: readonly LabelId[];
         projectId?: ProjectId | null;
         projectMilestoneId?: MilestoneId | null;
@@ -454,6 +541,12 @@ export function createLinearClient(
       title: string;
       description: string | null;
       stateId?: StateId;
+      priority: Priority;
+      estimate: Estimate | null;
+      dueDate: IsoDate | null;
+      cycleId: CycleId | null;
+      parentId: IssueId | null;
+      assigneeId: UserId | null;
       labelIds: readonly LabelId[];
       projectId: ProjectId | null;
       projectMilestoneId: MilestoneId | null;

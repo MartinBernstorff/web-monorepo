@@ -24,30 +24,31 @@ import {
   IssueIdSchema,
   IssueIdentifierSchema,
   RelationIdSchema,
-  StateIdSchema,
-  StateNameSchema,
 } from "../../../shared/api/index.ts";
 import type {
   Issue,
   IssueId,
   LabelId,
   Priority,
-  Project,
   ProjectId,
   RelationId,
   StateId,
   UserId,
-  WorkflowState,
 } from "../../../shared/api/index.ts";
 import {
+  CardFieldSchema,
   NO_ASSIGNEE,
   NO_FACET_FILTERS,
   NO_MILESTONE,
+  readCardFields,
   readFacetFilters,
+  writeCardFields,
   writeFacetFilters,
 } from "../../../shared/config/index.ts";
-import type { FacetFilters } from "../../../shared/config/index.ts";
+import type { CardField, FacetFilters } from "../../../shared/config/index.ts";
 import type { PlanCollections } from "../api/collections.ts";
+import { CARD_FIELD_LABELS, cardHeight, toggleCardField } from "../model/card-fields.ts";
+import { estimateLabel } from "../model/estimates.ts";
 import { layoutKey, layoutPlan } from "../model/layout.ts";
 import { activeFilterCount, filterMisses } from "../model/plan-filter.ts";
 import type { Layout } from "../model/layout.ts";
@@ -59,7 +60,7 @@ import {
 } from "../model/plan-graph.ts";
 import { stateFields, teamStates } from "../model/workflow-states.ts";
 import { BlocksEdge } from "./blocks-edge.tsx";
-import { FacetFilterButtons, PRIORITIES } from "./facet-filters.tsx";
+import { FacetFilterButtons } from "./facet-filters.tsx";
 import { filterReasons } from "./filter-reasons.ts";
 import type { FacetNamer } from "./filter-reasons.ts";
 import type { BlocksFlowEdge } from "./blocks-edge.tsx";
@@ -67,9 +68,10 @@ import { heatEdgeStroke, heatFill, heatStroke } from "./heat.ts";
 import { hoveredIssue, hoveredRelationId } from "./hovered.ts";
 import { IssueNode, LaneNode } from "./issue-node.tsx";
 import { StatusIcon } from "./status-icon.tsx";
-import { IssueDialog } from "./issue-dialog.tsx";
+import { IssueDialog, editableFields } from "./issue-dialog.tsx";
 import type { IssueDialogRequest, IssueFields, NewIssueDirection } from "./issue-dialog.tsx";
 import type { IssueFlowNode, LaneFlowNode } from "./issue-node.tsx";
+import { PRIORITIES, priorityLabel } from "./priorities.ts";
 
 const NODE_TYPES = { issue: IssueNode, lane: LaneNode };
 const EDGE_TYPES = { blocks: BlocksEdge };
@@ -100,43 +102,27 @@ function newRelationId() {
   return RelationIdSchema.parse(crypto.randomUUID());
 }
 
-function projectName(projects: readonly Project[], id: ProjectId | null) {
-  return projects.find((project) => project.id === id)?.name ?? null;
-}
-
-function draftIssue(
-  reference: Issue,
-  fields: IssueFields,
-  projects: readonly Project[],
-  state: WorkflowState | undefined,
-): Issue {
+function draftIssue(reference: Issue, fields: IssueFields): Issue {
   return {
+    ...fields,
     id: IssueIdSchema.parse(crypto.randomUUID()),
     identifier: IssueIdentifierSchema.parse("New"),
-    title: fields.title,
-    description: fields.description,
     url: NEW_ISSUE_URL,
-    ...(state === undefined
-      ? {
-          stateId: StateIdSchema.parse("creating"),
-          stateType: "backlog",
-          stateName: StateNameSchema.parse("Creating…"),
-          stateColor: "#bec2c8",
-        }
-      : stateFields(state)),
-    priority: 0,
-    assigneeId: null,
     teamId: reference.teamId,
-    labelIds: fields.labelIds,
-    milestoneId: fields.milestoneId,
-    projectId: fields.projectId,
-    projectName: projectName(projects, fields.projectId),
     blocks: [],
   };
 }
 
-function useLayout(graph: ReturnType<typeof buildPlanGraph>) {
-  const key = layoutKey(graph);
+function sameFields(a: IssueFields, b: IssueFields) {
+  const sameLabels =
+    a.labelIds.length === b.labelIds.length && a.labelIds.every((id) => b.labelIds.includes(id));
+  return (
+    sameLabels && JSON.stringify({ ...a, labelIds: [] }) === JSON.stringify({ ...b, labelIds: [] })
+  );
+}
+
+function useLayout(graph: ReturnType<typeof buildPlanGraph>, nodeHeight: number) {
+  const key = layoutKey(graph, nodeHeight);
   const [layout, setLayout] = useState<{ key: string; value: Layout } | null>(null);
   const currentKey = layout?.key;
   useEffect(() => {
@@ -145,7 +131,7 @@ function useLayout(graph: ReturnType<typeof buildPlanGraph>) {
     }
     let cancelled = false;
     const run = async () => {
-      const value = await layoutPlan(graph);
+      const value = await layoutPlan(graph, nodeHeight);
       if (!cancelled) {
         setLayout({ key, value });
       }
@@ -154,8 +140,51 @@ function useLayout(graph: ReturnType<typeof buildPlanGraph>) {
     return () => {
       cancelled = true;
     };
-  }, [graph, key, currentKey]);
+  }, [graph, nodeHeight, key, currentKey]);
   return layout?.value;
+}
+
+function CardFieldsButton({
+  fields,
+  onChange,
+}: {
+  fields: readonly CardField[];
+  onChange: (fields: readonly CardField[]) => void;
+}) {
+  const [anchor, setAnchor] = useState<Element | null>(null);
+  return (
+    <>
+      <HotkeyButton
+        hotkey="Shift+C"
+        size="sm"
+        variant="outline"
+        onClick={(event) => {
+          setAnchor(event.currentTarget);
+        }}
+      >
+        Card fields
+      </HotkeyButton>
+      <PickerPopover
+        open={anchor !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAnchor(null);
+          }
+        }}
+        anchor={anchor}
+        closeOnPick={false}
+        placeholder="Show on cards…"
+        options={CardFieldSchema.options.map((field) => ({
+          value: field,
+          label: CARD_FIELD_LABELS[field],
+        }))}
+        selected={fields}
+        onPick={(field) => {
+          onChange(toggleCardField(fields, field));
+        }}
+      />
+    </>
+  );
 }
 
 function FitButton() {
@@ -254,25 +283,34 @@ export function ProjectPlan({
     query: (q) => q.from({ label: collections.labels }).orderBy(({ label }) => label.name),
   }).data;
   const states = useLiveQuery({ query: (q) => q.from({ state: collections.states }) }).data;
+  const teams = useLiveQuery({ query: (q) => q.from({ team: collections.teams }) }).data;
   const viewerId = useLiveQuery({ query: (q) => q.from({ viewer: collections.viewer }) }).data[0]
     ?.id;
 
   const [facetFilters, setFacetFilters] = useState(() => readFacetFilters(projectId));
+  const [cardFields, setCardFields] = useState(() => readCardFields(projectId));
+  const nodeHeight = cardHeight(cardFields);
   const [picker, setPicker] = useState<PickerState | null>(null);
   const [dialog, setDialog] = useState<IssueDialogRequest | null>(null);
 
   const graph = buildPlanGraph({ issues: issueList, projectId, filter: facetFilters });
   const projectIssues = issueList.filter((issue) => issue.projectId === projectId && isOpen(issue));
-  const layout = useLayout(graph);
+  const layout = useLayout(graph, nodeHeight);
 
   const issueById = new Map(issueList.map((issue) => [issue.id, issue]));
   const userById = new Map(users.map((user) => [user.id, user]));
   const labelById = new Map(labels.map((label) => [label.id, label]));
   const stateById = new Map(states.map((state) => [state.id, state]));
+  const teamById = new Map(teams.map((team) => [team.id, team]));
 
   const changeFacetFilters = (next: FacetFilters) => {
     setFacetFilters(next);
     writeFacetFilters(projectId, next);
+  };
+
+  const changeCardFields = (next: readonly CardField[]) => {
+    setCardFields(next);
+    writeCardFields(projectId, next);
   };
 
   const userName = (id: UserId | null) =>
@@ -485,11 +523,13 @@ export function ProjectPlan({
       projectId: issue.projectId,
       projectName: issue.projectName,
       milestoneId: issue.milestoneId,
+      milestoneName: issue.milestoneName,
     };
     const next = {
       projectId: nextProjectId,
       projectName: projects.find((project) => project.id === nextProjectId)?.name ?? null,
       milestoneId: null,
+      milestoneName: null,
     };
     const apply = (values: typeof previous) => {
       persist(
@@ -497,6 +537,7 @@ export function ProjectPlan({
           draft.projectId = values.projectId;
           draft.projectName = values.projectName;
           draft.milestoneId = values.milestoneId;
+          draft.milestoneName = values.milestoneName;
         }),
       );
     };
@@ -514,65 +555,22 @@ export function ProjectPlan({
     });
   };
 
-  const editIssue = (issue: Issue, { stateId, ...fields }: IssueFields) => {
-    const before = {
-      title: issue.title,
-      description: issue.description,
-      labelIds: issue.labelIds,
-      projectId: issue.projectId,
-      projectName: issue.projectName,
-      milestoneId: issue.milestoneId,
-      stateId: issue.stateId,
-      stateType: issue.stateType,
-      stateName: issue.stateName,
-      stateColor: issue.stateColor,
-    };
-    const state = stateId === null ? undefined : stateById.get(stateId);
-    const after = {
-      ...fields,
-      projectName: projectName(projects, fields.projectId),
-      ...(state === undefined
-        ? {
-            stateId: before.stateId,
-            stateType: before.stateType,
-            stateName: before.stateName,
-            stateColor: before.stateColor,
-          }
-        : stateFields(state)),
-    };
-    const sameLabels =
-      before.labelIds.length === after.labelIds.length &&
-      before.labelIds.every((id) => after.labelIds.includes(id));
-    if (
-      sameLabels &&
-      before.title === after.title &&
-      before.description === after.description &&
-      before.projectId === after.projectId &&
-      before.milestoneId === after.milestoneId &&
-      before.stateId === after.stateId
-    ) {
+  const editIssue = (issue: Issue, fields: IssueFields) => {
+    const before = editableFields(issue);
+    if (sameFields(before, fields)) {
       return;
     }
-    const apply = (values: typeof before) => {
+    const apply = (values: IssueFields) => {
       persist(
         issues.update(issue.id, (draft) => {
-          draft.title = values.title;
-          draft.description = values.description;
-          draft.labelIds = values.labelIds;
-          draft.projectId = values.projectId;
-          draft.projectName = values.projectName;
-          draft.milestoneId = values.milestoneId;
-          draft.stateId = values.stateId;
-          draft.stateType = values.stateType;
-          draft.stateName = values.stateName;
-          draft.stateColor = values.stateColor;
+          Object.assign(draft, values);
         }),
       );
     };
     runUndoable({
       message: `Saved ${issue.identifier}`,
       apply: () => {
-        apply(after);
+        apply(fields);
       },
       revert: () => {
         apply(before);
@@ -581,8 +579,7 @@ export function ProjectPlan({
   };
 
   const addIssue = (direction: NewIssueDirection, reference: Issue, fields: IssueFields) => {
-    const state = fields.stateId === null ? undefined : stateById.get(fields.stateId);
-    const draft = draftIssue(reference, fields, projects, state);
+    const draft = draftIssue(reference, fields);
     const relationId = newRelationId();
     const issue =
       direction === "before"
@@ -594,7 +591,7 @@ export function ProjectPlan({
         persist(
           createIssue({
             issue,
-            stateId: state?.id ?? null,
+            stateId: fields.stateId,
             blockedBy: direction === "after" ? { issueId: reference.id, relationId } : null,
           }),
         );
@@ -686,7 +683,7 @@ export function ProjectPlan({
       key === NO_MILESTONE ? "No milestone" : (milestoneById.get(key)?.name ?? "Unknown milestone"),
     assignee: (key) => (key === NO_ASSIGNEE ? "No assignee" : (userName(key) ?? "Unknown user")),
     labels: (id) => labelById.get(id)?.name ?? "Unknown label",
-    priority: (value) => PRIORITIES.find((priority) => priority.value === value)?.label ?? "",
+    priority: priorityLabel,
     status: (name) => name,
   };
 
@@ -725,7 +722,13 @@ export function ProjectPlan({
         className: "hover:z-1000!",
         data: {
           plan: node,
+          fields: cardFields,
+          height: nodeHeight,
           assigneeName: userName(node.issue.assigneeId),
+          estimateLabel:
+            node.issue.estimate === null
+              ? null
+              : estimateLabel(teamById.get(node.issue.teamId), node.issue.estimate),
           labels: node.issue.labelIds.flatMap((id) => labelById.get(id) ?? []),
           filterReasons:
             node.kind === "filtered"
@@ -930,6 +933,7 @@ export function ProjectPlan({
         >
           Clear filters
         </HotkeyButton>
+        <CardFieldsButton fields={cardFields} onChange={changeCardFields} />
         <span className="ms-auto text-muted-foreground text-sm tabular-nums">
           Longest chain: {graph.longestChain}
         </span>
@@ -975,6 +979,8 @@ export function ProjectPlan({
         projects={projects}
         labels={labels}
         states={states}
+        users={users}
+        issues={issueList}
         onClose={() => {
           setDialog(null);
         }}

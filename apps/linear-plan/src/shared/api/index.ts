@@ -1,6 +1,9 @@
 export { LinearRequestError, createLinearClient, issuesFromProjectPages } from "./linear/client.ts";
 export type { LinearClient } from "./linear/client.ts";
 export {
+  CycleIdSchema,
+  CycleSchema,
+  EstimateSchema,
   IssueIdSchema,
   IssueIdentifierSchema,
   LabelIdSchema,
@@ -16,6 +19,10 @@ export {
 } from "./linear/schemas.ts";
 export type {
   Block,
+  Cycle,
+  CycleId,
+  Estimate,
+  EstimationType,
   Issue,
   IssueId,
   Label,
@@ -30,6 +37,7 @@ export type {
   StateId,
   StateName,
   StateType,
+  Team,
   TeamId,
   User,
   UserId,

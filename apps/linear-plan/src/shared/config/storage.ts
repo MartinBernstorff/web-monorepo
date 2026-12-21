@@ -18,6 +18,30 @@ const API_KEY = "linear-plan:api-key";
 const PROJECT_KEY = "linear-plan:project";
 const hiddenMilestonesKey = (projectId: ProjectId) => `linear-plan:hidden-milestones:${projectId}`;
 const facetFiltersKey = (projectId: ProjectId) => `linear-plan:facet-filters:${projectId}`;
+const cardFieldsKey = (projectId: ProjectId) => `linear-plan:card-fields:${projectId}`;
+
+export const CardFieldSchema = z.enum([
+  "status",
+  "priority",
+  "assignee",
+  "labels",
+  "project",
+  "milestone",
+  "estimate",
+  "dueDate",
+  "cycle",
+  "parent",
+  "description",
+]);
+export type CardField = z.infer<typeof CardFieldSchema>;
+
+export const DEFAULT_CARD_FIELDS: readonly CardField[] = [
+  "status",
+  "priority",
+  "assignee",
+  "labels",
+  "project",
+];
 
 export const NO_MILESTONE = "none";
 export const MilestoneFilterKeySchema = z.union([MilestoneIdSchema, z.literal(NO_MILESTONE)]);
@@ -98,4 +122,19 @@ export function writeFacetFilters(
 ) {
   storage.setItem(facetFiltersKey(projectId), JSON.stringify(filters));
   storage.removeItem(hiddenMilestonesKey(projectId));
+}
+
+export function readCardFields(
+  projectId: ProjectId,
+  storage: ConfigStorage = window.localStorage,
+): readonly CardField[] {
+  return read(storage, cardFieldsKey(projectId), z.array(CardFieldSchema)) ?? DEFAULT_CARD_FIELDS;
+}
+
+export function writeCardFields(
+  projectId: ProjectId,
+  fields: readonly CardField[],
+  storage: ConfigStorage = window.localStorage,
+) {
+  storage.setItem(cardFieldsKey(projectId), JSON.stringify(fields));
 }
