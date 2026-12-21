@@ -15,7 +15,7 @@ import {
 import type { Issue, Priority, StateType } from "../../../shared/api/index.ts";
 import { NO_ASSIGNEE, NO_FACET_FILTERS, NO_MILESTONE } from "../../../shared/config/index.ts";
 import type { PlanFilter } from "./plan-filter.ts";
-import { buildPlanGraph, descendantsOf } from "./plan-graph.ts";
+import { transitiveBlockersOf, buildPlanGraph, descendantsOf } from "./plan-graph.ts";
 
 const PROJECT = ProjectIdSchema.parse("project");
 const OTHER_PROJECT = ProjectIdSchema.parse("other");
@@ -169,6 +169,17 @@ test("descendants include everything an issue transitively blocks", () => {
   const issues = [issue("a", { blocks: ["b"] }), issue("b", { blocks: ["c"] }), issue("c")];
 
   expect([...descendantsOf(issues, IssueIdSchema.parse("a"))]).toEqual(["a", "b", "c"]);
+});
+
+test("transitive blockers include everything that transitively blocks an issue", () => {
+  const issues = [
+    issue("a", { blocks: ["b"] }),
+    issue("b", { blocks: ["c"] }),
+    issue("c"),
+    issue("d"),
+  ];
+
+  expect([...transitiveBlockersOf(issues, IssueIdSchema.parse("c"))]).toEqual(["c", "b", "a"]);
 });
 
 test("label, priority and status filters include and exclude, keeping filtered blockers dashed", () => {
