@@ -66,14 +66,14 @@ import type { FacetNamer } from "./filter-reasons.ts";
 import type { BlocksFlowEdge } from "./blocks-edge.tsx";
 import { heatEdgeStroke, heatFill, heatStroke } from "./heat.ts";
 import { hoveredIssue, hoveredRelationId } from "./hovered.ts";
-import { IssueNode, LaneNode } from "./issue-node.tsx";
+import { InProgressBandNode, IssueNode, LaneNode } from "./issue-node.tsx";
 import { StatusIcon } from "./status-icon.tsx";
 import { IssueDialog, editableFields } from "./issue-dialog.tsx";
 import type { IssueDialogRequest, IssueFields, NewIssueDirection } from "./issue-dialog.tsx";
-import type { IssueFlowNode, LaneFlowNode } from "./issue-node.tsx";
+import type { InProgressBandFlowNode, IssueFlowNode, LaneFlowNode } from "./issue-node.tsx";
 import { PRIORITIES, priorityLabel } from "./priorities.ts";
 
-const NODE_TYPES = { issue: IssueNode, lane: LaneNode };
+const NODE_TYPES = { issue: IssueNode, lane: LaneNode, inProgressBand: InProgressBandNode };
 const EDGE_TYPES = { blocks: BlocksEdge };
 const UNASSIGNED = "unassigned";
 const NO_PROJECT = "none";
@@ -221,8 +221,10 @@ function Legend({ longestChain }: { longestChain: number }) {
         <span>{longestChain}</span>
       </div>
       <div className="flex items-center gap-2">
-        <span className="h-3 w-5 rounded-sm border-4 bg-card" />
-        <span className="text-muted-foreground">Thick border: in progress</span>
+        <span className="flex h-5 w-7 items-center justify-center rounded-sm bg-sky-500/15 ring-1 ring-sky-500/40 ring-inset">
+          <span className="h-3 w-5 rounded-sm border-4 bg-card" />
+        </span>
+        <span className="text-muted-foreground">Blue band, thick border: in progress</span>
       </div>
       <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1 text-muted-foreground">
         <span className="col-span-2 font-medium text-foreground">Hover an issue</span>
@@ -687,7 +689,19 @@ export function ProjectPlan({
     status: (name) => name,
   };
 
-  const flowNodes: (IssueFlowNode | LaneFlowNode)[] = [];
+  const flowNodes: (IssueFlowNode | LaneFlowNode | InProgressBandFlowNode)[] = (
+    layout?.inProgressBands ?? []
+  ).map((band) => ({
+    id: `in-progress-band:${band.x},${band.y}`,
+    type: "inProgressBand",
+    position: { x: band.x, y: band.y },
+    width: band.width,
+    height: band.height,
+    zIndex: -1,
+    selectable: false,
+    style: { pointerEvents: "none" },
+    data: {},
+  }));
   const lanes = [
     {
       id: "lane:unconnected",
@@ -945,7 +959,7 @@ export function ProjectPlan({
             Loading issues…
           </div>
         ) : (
-          <ReactFlow<IssueFlowNode | LaneFlowNode, BlocksFlowEdge>
+          <ReactFlow<IssueFlowNode | LaneFlowNode | InProgressBandFlowNode, BlocksFlowEdge>
             nodes={flowNodes}
             edges={flowEdges}
             nodeTypes={NODE_TYPES}

@@ -77,3 +77,46 @@ test("an in-progress issue blocking another in-progress issue still lays out", a
   ]);
   expect(columns).toMatchObject({ a: "left", b: "left", c: "right" });
 });
+
+async function bandsOf(issues: Issue[]) {
+  const graph = buildPlanGraph({ issues, projectId: PROJECT, filter: NO_FACET_FILTERS });
+  const layout = await layoutPlan(graph, cardHeight(DEFAULT_CARD_FIELDS));
+  const covers = (id: string) => {
+    const position = layout.positions.get(IssueIdSchema.parse(id));
+    return layout.inProgressBands.some(
+      (band) =>
+        position !== undefined &&
+        band.x < position.x &&
+        position.x < band.x + band.width &&
+        band.y < position.y &&
+        position.y < band.y + band.height,
+    );
+  };
+  return { bands: layout.inProgressBands, covers };
+}
+
+test("adjacent in-progress issues share one band that covers only them", async () => {
+  const { bands, covers } = await bandsOf([
+    issue("a", "started", ["c"]),
+    issue("b", "started", ["c"]),
+    issue("c", "unstarted"),
+  ]);
+  expect(bands).toHaveLength(1);
+  expect([covers("a"), covers("b"), covers("c")]).toEqual([true, true, false]);
+});
+
+test("in-progress issues without relations get their own band rows in the lane", async () => {
+  const { bands, covers } = await bandsOf([
+    issue("a", "unstarted"),
+    issue("b", "started"),
+    issue("c", "unstarted"),
+    issue("d", "started"),
+  ]);
+  expect(bands).toHaveLength(1);
+  expect([covers("a"), covers("b"), covers("c"), covers("d")]).toEqual([false, true, false, true]);
+});
+
+test("there are no bands without in-progress issues", async () => {
+  const { bands } = await bandsOf([issue("a", "unstarted", ["b"]), issue("b", "unstarted")]);
+  expect(bands).toEqual([]);
+});
