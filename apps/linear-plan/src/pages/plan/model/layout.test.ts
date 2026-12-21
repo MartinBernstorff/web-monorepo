@@ -1,0 +1,72 @@
+import { expect, test } from "vitest";
+
+import {
+  IssueIdSchema,
+  IssueIdentifierSchema,
+  ProjectIdSchema,
+  RelationIdSchema,
+  StateIdSchema,
+  StateNameSchema,
+  TeamIdSchema,
+} from "../../../shared/api/index.ts";
+import type { Issue, StateType } from "../../../shared/api/index.ts";
+import { NO_FACET_FILTERS } from "../../../shared/config/index.ts";
+import { layoutPlan } from "./layout.ts";
+import { buildPlanGraph } from "./plan-graph.ts";
+
+const PROJECT = ProjectIdSchema.parse("project");
+
+function issue(id: string, stateType: StateType, blocks: string[] = []): Issue {
+  return {
+    id: IssueIdSchema.parse(id),
+    identifier: IssueIdentifierSchema.parse(id.toUpperCase()),
+    title: id,
+    description: null,
+    url: `https://linear.app/x/issue/${id}`,
+    stateId: StateIdSchema.parse(stateType),
+    stateType,
+    stateName: StateNameSchema.parse(stateType),
+    stateColor: "#000",
+    priority: 0,
+    assigneeId: null,
+    teamId: TeamIdSchema.parse("team"),
+    labelIds: [],
+    milestoneId: null,
+    projectId: PROJECT,
+    projectName: PROJECT,
+    blocks: blocks.map((blockedId) => ({
+      relationId: RelationIdSchema.parse(`${id}->${blockedId}`),
+      blockedId: IssueIdSchema.parse(blockedId),
+    })),
+  };
+}
+
+async function columnsOf(issues: Issue[]) {
+  const graph = buildPlanGraph({ issues, projectId: PROJECT, filter: NO_FACET_FILTERS });
+  const { positions } = await layoutPlan(graph);
+  const xs = [...positions.values()].map((position) => position.x);
+  const left = Math.min(...xs);
+  return Object.fromEntries(
+    [...positions].map(([id, position]) => [id, position.x === left ? "left" : "right"]),
+  );
+}
+
+test("in-progress issues are pinned to the leftmost column, even when blocked", async () => {
+  const columns = await columnsOf([
+    issue("a", "unstarted", ["b"]),
+    issue("b", "started", ["c"]),
+    issue("c", "unstarted"),
+    issue("d", "unstarted", ["e"]),
+    issue("e", "unstarted"),
+  ]);
+  expect(columns).toMatchObject({ a: "right", b: "left", c: "right", d: "left", e: "right" });
+});
+
+test("an in-progress issue blocking another in-progress issue still lays out", async () => {
+  const columns = await columnsOf([
+    issue("a", "started", ["b"]),
+    issue("b", "started", ["c"]),
+    issue("c", "unstarted"),
+  ]);
+  expect(columns).toMatchObject({ a: "left", b: "left", c: "right" });
+});
