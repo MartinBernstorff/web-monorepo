@@ -1,0 +1,75 @@
+language: "typescript"
+stack: "frontend"
+layer: "application"
+tags: ["app"]
+
+dependsOn:
+  - "ui-lib"
+
+fileGroups:
+  sources:
+    - "src/**/*"
+    - "index.html"
+    - "/packages/ui-lib/src/**/*"
+  configs:
+    - "package.json"
+    - "tsconfig.json"
+    - "vite.config.ts"
+    - "vitest.setup.ts"
+    - "steiger.config.ts"
+    - "/tsconfig.base.json"
+
+tasks:
+  typecheck:
+    command: "tsgo -p tsconfig.json"
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+
+  test:
+    command: "vitest run"
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+
+  build:
+    command: "vite build"
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+    outputs:
+      - "dist"
+
+  fsd:
+    command: "steiger ./src"
+    inputs:
+      - "src/**/*"
+      - "steiger.config.ts"
+
+  deploy:
+    script: 'if [ "$CI" = true ] && [ "$GITHUB_REF" != refs/heads/main ]; then wrangler deploy --dry-run; else wrangler deploy; fi'
+    deps:
+      - "~:build"
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+      - "wrangler.jsonc"
+    options:
+      cache: false
+
+  dev:
+    command: "vite"
+    preset: "server"
+
+  phase-1:
+    deps:
+      - "~:typecheck"
+    options:
+      runInCI: false
+
+  full:
+    deps:
+      - "~:typecheck"
+      - "~:test"
+      - "~:build"
+      - "~:fsd"
