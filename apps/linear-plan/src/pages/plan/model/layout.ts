@@ -19,10 +19,18 @@ export type Layout = {
 
 const elk = new ELK();
 
+const isInProgress = (node: PlanNode) => node.issue.stateType === "started";
+
+const PINNED_FIRST = { "elk.layered.layering.layerConstraint": "FIRST" };
+
 export function layoutKey(graph: PlanGraph) {
   const nodes = graph.nodes.map((node) => node.issue.id).toSorted();
   const edges = graph.edges.map((edge) => `${edge.from}>${edge.to}`).toSorted();
-  return `${nodes.join(",")}|${edges.join(",")}`;
+  const inProgress = graph.nodes
+    .filter(isInProgress)
+    .map((node) => node.issue.id)
+    .toSorted();
+  return `${nodes.join(",")}|${edges.join(",")}|${inProgress.join(",")}`;
 }
 
 export async function layoutPlan(graph: PlanGraph): Promise<Layout> {
@@ -37,9 +45,9 @@ export async function layoutPlan(graph: PlanGraph): Promise<Layout> {
     positions.set(id, position);
   }
 
-  const unconnected = graph.nodes.filter(
-    (node) => mainIds.has(node.issue.id) && !connected.has(node.issue.id),
-  );
+  const unconnected = graph.nodes
+    .filter((node) => mainIds.has(node.issue.id) && !connected.has(node.issue.id))
+    .toSorted((a, b) => Number(isInProgress(b)) - Number(isInProgress(a)));
   const unconnectedLane = placeGrid(positions, unconnected);
 
   if (filteredLaneIds.size === 0) {
@@ -57,6 +65,7 @@ async function layoutLayered(
   ids: ReadonlySet<IssueId>,
   connected: ReadonlySet<IssueId>,
 ) {
+  const inProgress = new Set(graph.nodes.filter(isInProgress).map((node) => node.issue.id));
   const result = await elk.layout({
     id: "root",
     layoutOptions: {
@@ -69,9 +78,15 @@ async function layoutLayered(
     },
     children: [...ids]
       .filter((id) => connected.has(id))
-      .map((id) => ({ id, width: NODE_WIDTH, height: NODE_HEIGHT })),
+      .map((id) => ({
+        id,
+        width: NODE_WIDTH,
+        height: NODE_HEIGHT,
+        layoutOptions: inProgress.has(id) ? PINNED_FIRST : {},
+      })),
     edges: graph.edges
       .filter((edge) => ids.has(edge.from) && ids.has(edge.to))
+      .filter((edge) => !(inProgress.has(edge.from) && inProgress.has(edge.to)))
       .map((edge) => ({ id: edge.relationId, sources: [edge.from], targets: [edge.to] })),
   });
   const positions = new Map<IssueId, Position>();
