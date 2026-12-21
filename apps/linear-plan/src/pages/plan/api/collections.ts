@@ -24,7 +24,9 @@ export function shouldRetry(failureCount: number, error: Error) {
   }
   if (error instanceof LinearRequestError && error.rateLimited) {
     return (
-      failureCount < 1 && error.retryAfterMs !== null && error.retryAfterMs <= MAX_RATE_LIMIT_WAIT_MS
+      failureCount < 1 &&
+      error.retryAfterMs !== null &&
+      error.retryAfterMs <= MAX_RATE_LIMIT_WAIT_MS
     );
   }
   return failureCount < MAX_RETRIES;

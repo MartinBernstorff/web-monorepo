@@ -41,35 +41,35 @@ function fakeFetch(responses: unknown[], init: ResponseInit = {}) {
 test("fetches blocking issues outside the project in one batch", async () => {
   const { requests, fetchImpl } = fakeFetch([
     {
-          data: {
-            project: {
-              issues: {
-                pageInfo: { hasNextPage: false, endCursor: null },
-                nodes: [
-                  {
-                    ...rawIssue("a"),
-                    relations: {
-                      nodes: [
-                        { id: "r1", type: "blocks", relatedIssue: { id: "b" } },
-                        { id: "r2", type: "blocks", relatedIssue: { id: "outside-blocked" } },
-                        { id: "r3", type: "related", relatedIssue: { id: "unrelated" } },
-                      ],
-                    },
-                    inverseRelations: {
-                      nodes: [{ id: "r4", type: "blocks", issue: { id: "outside-blocker" } }],
-                    },
-                  },
-                  {
-                    ...rawIssue("b"),
-                    relations: { nodes: [] },
-                    inverseRelations: {
-                      nodes: [{ id: "r1", type: "blocks", issue: { id: "a" } }],
-                    },
-                  },
-                ],
+      data: {
+        project: {
+          issues: {
+            pageInfo: { hasNextPage: false, endCursor: null },
+            nodes: [
+              {
+                ...rawIssue("a"),
+                relations: {
+                  nodes: [
+                    { id: "r1", type: "blocks", relatedIssue: { id: "b" } },
+                    { id: "r2", type: "blocks", relatedIssue: { id: "outside-blocked" } },
+                    { id: "r3", type: "related", relatedIssue: { id: "unrelated" } },
+                  ],
+                },
+                inverseRelations: {
+                  nodes: [{ id: "r4", type: "blocks", issue: { id: "outside-blocker" } }],
+                },
               },
-            },
+              {
+                ...rawIssue("b"),
+                relations: { nodes: [] },
+                inverseRelations: {
+                  nodes: [{ id: "r1", type: "blocks", issue: { id: "a" } }],
+                },
+              },
+            ],
           },
+        },
+      },
     },
     {
       data: {
@@ -100,14 +100,16 @@ test("fetches blocking issues outside the project in one batch", async () => {
 test("skips the batch request when no blocking issue is outside the project", async () => {
   const { requests, fetchImpl } = fakeFetch([
     {
-    data: {
-      project: {
-        issues: {
-          pageInfo: { hasNextPage: false, endCursor: null },
-          nodes: [{ ...rawIssue("a"), relations: { nodes: [] }, inverseRelations: { nodes: [] } }],
+      data: {
+        project: {
+          issues: {
+            pageInfo: { hasNextPage: false, endCursor: null },
+            nodes: [
+              { ...rawIssue("a"), relations: { nodes: [] }, inverseRelations: { nodes: [] } },
+            ],
+          },
         },
       },
-    },
     },
   ]);
 
