@@ -9,25 +9,16 @@ import {
   BudgetCollectionsProvider,
   CategorySchema,
   TransactionSchema,
+  BudgetDatabaseNameSchema,
   createBudgetCollections,
+  openBudgetDatabase,
   seedSampleDataIfEmpty,
 } from "../../../entities/budget/index.ts";
 import type { Owner } from "../../../entities/budget/index.ts";
 import type { TransactionView } from "../../../features/transaction-table/index.ts";
 import { TransactionsPage } from "./transactions-page.tsx";
 
-function memoryStorage() {
-  const items = new Map<string, string>();
-  return {
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      items.set(key, value);
-    },
-    removeItem: (key: string) => {
-      items.delete(key);
-    },
-  };
-}
+const testDatabase = () => openBudgetDatabase(BudgetDatabaseNameSchema.parse(crypto.randomUUID()));
 
 const budgets = { martin: 0, vibeke: 0 };
 const OWNER_OF_ACCOUNT = new Map<string, Owner>([
@@ -67,8 +58,7 @@ function TransactionsPageWithView() {
 
 async function renderTransactionsPage() {
   const collections = createBudgetCollections({
-    storage: memoryStorage(),
-    storageKeyPrefix: crypto.randomUUID(),
+    db: await testDatabase(),
   });
   await seedSampleDataIfEmpty(collections, sample);
   render(

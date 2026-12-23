@@ -78,7 +78,8 @@ Budgets are per person only: budget a category for your own part plus half of wh
 
 ## How syncing works
 
-- Every collection is cached in `localStorage` per spreadsheet (`budget-sheet:<id>:*`). The UI renders the cache immediately on load.
+- Every collection is cached in IndexedDB, one database per spreadsheet (`budget-sheet:<id>`, one object store per collection), via TanStack DB's IndexedDB collections. The UI renders the cache immediately on load. IndexedDB rather than `localStorage`, because a few years of ledger rows outgrow the roughly 5 MB `localStorage` quota (Safari on iPad hit it on the first sync). Older versions cached in `localStorage`; those keys are deleted on load, and the next sync refills the cache.
+- Safari deletes a site's IndexedDB after about 7 days without a visit unless the app is on the Home Screen. Nothing is lost: the next sync refills the cache from the sheet.
 - A sync pulls each app tab and the ledger tabs and makes the cache match them: new rows are added, changed rows updated, rows missing from the sheet removed. It runs on load when a valid token exists and when you press Sync now.
 - Edits are optimistic: they show immediately, then the row is written to the sheet (found by its key, appended if missing; ledger rows as described above). If the write fails, the edit is rolled back, the cache is left unchanged and a toast explains why. Writes go to the sheet one at a time, in order.
 - Code: `src/entities/budget/api/sheet-sync.ts` (sync), `sheet-tables.ts` (row ↔ domain mapping), `ledger.ts` (ledger rows ↔ transactions), `monthly-tab.ts` (seeding), `src/shared/api/google/` (REST client, token, and a fake client for tests).

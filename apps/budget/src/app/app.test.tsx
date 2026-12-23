@@ -7,7 +7,9 @@ import {
   AccountSchema,
   CategorySchema,
   TransactionSchema,
+  BudgetDatabaseNameSchema,
   createBudgetCollections,
+  openBudgetDatabase,
   createSheetConnection,
   createLedgerTabsStore,
   createSheetSync,
@@ -35,6 +37,8 @@ function memoryStorage() {
     },
   };
 }
+
+const testDatabase = () => openBudgetDatabase(BudgetDatabaseNameSchema.parse(crypto.randomUUID()));
 
 function historyAt(path: string) {
   return createMemoryHistory({ initialEntries: [path] });
@@ -82,8 +86,7 @@ const sample = {
 
 test("the root path opens the budget view", async () => {
   const collections = createBudgetCollections({
-    storage: memoryStorage(),
-    storageKeyPrefix: crypto.randomUUID(),
+    db: await testDatabase(),
   });
   await seedSampleDataIfEmpty(collections, sample);
   const history = historyAt("/");
@@ -96,8 +99,7 @@ test("the root path opens the budget view", async () => {
 
 test("clicking a description in a category's transactions searches the Transactions view for it", async () => {
   const collections = createBudgetCollections({
-    storage: memoryStorage(),
-    storageKeyPrefix: crypto.randomUUID(),
+    db: await testDatabase(),
   });
   await seedSampleDataIfEmpty(collections, sample);
   const history = historyAt("/budget");
@@ -117,8 +119,7 @@ test("clicking a description in a category's transactions searches the Transacti
 
 test("clicking a date in a category's transactions shows Transactions for that day", async () => {
   const collections = createBudgetCollections({
-    storage: memoryStorage(),
-    storageKeyPrefix: crypto.randomUUID(),
+    db: await testDatabase(),
   });
   await seedSampleDataIfEmpty(collections, sample);
   const history = historyAt("/budget?category=groceries");
@@ -141,8 +142,7 @@ test("clicking a date in a category's transactions shows Transactions for that d
 
 test("clicking a description in To categorize filters To categorize to it", async () => {
   const collections = createBudgetCollections({
-    storage: memoryStorage(),
-    storageKeyPrefix: crypto.randomUUID(),
+    db: await testDatabase(),
   });
   await seedSampleDataIfEmpty(collections, {
     ...sample,
@@ -182,8 +182,7 @@ test("sheet data measures actuals against the real date, not the sample date", a
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2027, 5, 15));
   const collections = createBudgetCollections({
-    storage: memoryStorage(),
-    storageKeyPrefix: crypto.randomUUID(),
+    db: await testDatabase(),
   });
   await seedSampleDataIfEmpty(collections, sample);
   const connection = createSheetConnection(createFakeSheetsClient().client);
@@ -204,8 +203,7 @@ test("sheet data measures actuals against the real date, not the sample date", a
 
 test("the open category lives in the URL, so a deep link opens it and Back undoes j", async () => {
   const collections = createBudgetCollections({
-    storage: memoryStorage(),
-    storageKeyPrefix: crypto.randomUUID(),
+    db: await testDatabase(),
   });
   await seedSampleDataIfEmpty(collections, sample);
   const history = historyAt("/budget?category=salary");
@@ -224,8 +222,7 @@ test("the open category lives in the URL, so a deep link opens it and Back undoe
 
 test("the chart's account filter lives in the URL, so Back undoes it", async () => {
   const collections = createBudgetCollections({
-    storage: memoryStorage(),
-    storageKeyPrefix: crypto.randomUUID(),
+    db: await testDatabase(),
   });
   await seedSampleDataIfEmpty(collections, sample);
   const history = historyAt("/budget?category=groceries");
@@ -248,8 +245,7 @@ test("the chart's account filter lives in the URL, so Back undoes it", async () 
 
 test("a sheet the signed-in account can't open opens Settings with a way to switch account", async () => {
   const collections = createBudgetCollections({
-    storage: memoryStorage(),
-    storageKeyPrefix: crypto.randomUUID(),
+    db: await testDatabase(),
   });
   const connection = createSheetConnection({
     ...createFakeSheetsClient().client,
@@ -273,8 +269,7 @@ test("a sheet the signed-in account can't open opens Settings with a way to swit
 
 test("a synced sheet with no ledger tabs prompts for them, guessing owners from tab names", async () => {
   const collections = createBudgetCollections({
-    storage: memoryStorage(),
-    storageKeyPrefix: crypto.randomUUID(),
+    db: await testDatabase(),
   });
   const connection = createSheetConnection(
     createFakeSheetsClient({ Ledger: [], vledger: [], sledger: [], Notes: [] }).client,

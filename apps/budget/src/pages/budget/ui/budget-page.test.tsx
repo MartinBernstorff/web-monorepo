@@ -11,7 +11,9 @@ import {
   IsoDateSchema,
   TodayProvider,
   TransactionSchema,
+  BudgetDatabaseNameSchema,
   createBudgetCollections,
+  openBudgetDatabase,
   seedSampleDataIfEmpty,
 } from "../../../entities/budget/index.ts";
 import type { ScenarioView } from "../../../widgets/scenario-bar/index.ts";
@@ -46,18 +48,7 @@ function categoryNames() {
     .map((row) => within(row).getAllByRole("button")[0]?.textContent);
 }
 
-function memoryStorage() {
-  const items = new Map<string, string>();
-  return {
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      items.set(key, value);
-    },
-    removeItem: (key: string) => {
-      items.delete(key);
-    },
-  };
-}
+const testDatabase = () => openBudgetDatabase(BudgetDatabaseNameSchema.parse(crypto.randomUUID()));
 
 const sample = {
   categories: [
@@ -115,8 +106,7 @@ const sample = {
 
 async function renderBudgetPage() {
   const collections = createBudgetCollections({
-    storage: memoryStorage(),
-    storageKeyPrefix: crypto.randomUUID(),
+    db: await testDatabase(),
   });
   await seedSampleDataIfEmpty(collections, sample);
   render(

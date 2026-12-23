@@ -6,6 +6,7 @@ import {
   createLedgerTabsStore,
   createSheetConnection,
   createSheetSync,
+  openBudgetDatabase,
   seedSampleDataIfEmpty,
 } from "../entities/budget/index.ts";
 import {
@@ -14,9 +15,16 @@ import {
   createGoogleTokenSource,
 } from "../shared/api/index.ts";
 import { configuredGoogleClientId, readDataSource } from "../shared/config/index.ts";
-import { clearSheetCaches, ledgerTabsStorageKey, sheetStorageKeyPrefix } from "./sheet-cache.ts";
+import {
+  SAMPLE_DATABASE_NAME,
+  deleteSheetDatabases,
+  ledgerTabsStorageKey,
+  removeLocalStorageCaches,
+  sheetDatabaseName,
+} from "./sheet-cache.ts";
 
 export async function createDataLayer() {
+  removeLocalStorageCaches(window.localStorage);
   const source = readDataSource();
   if (source.kind === "sheet" && configuredGoogleClientId !== undefined) {
     const tokens = createGoogleTokenSource({ clientId: configuredGoogleClientId });
@@ -39,7 +47,7 @@ export async function createDataLayer() {
       showActionToast({ title: `Couldn’t save to the sheet, so the change was undone.${reason}` });
     });
     const collections = createBudgetCollections({
-      storageKeyPrefix: sheetStorageKeyPrefix(source.spreadsheetId),
+      db: await openBudgetDatabase(sheetDatabaseName(source.spreadsheetId)),
       sheet: connection,
     });
     const sync = createSheetSync({
@@ -50,7 +58,7 @@ export async function createDataLayer() {
         signIn: tokens.signIn,
         signOut: async () => {
           await tokens.signOut();
-          clearSheetCaches(window.localStorage);
+          await deleteSheetDatabases();
           window.location.reload();
         },
       },
@@ -66,7 +74,9 @@ export async function createDataLayer() {
     }
     return { collections, sync };
   }
-  const collections = createBudgetCollections();
+  const collections = createBudgetCollections({
+    db: await openBudgetDatabase(SAMPLE_DATABASE_NAME),
+  });
   await seedSampleDataIfEmpty(collections);
   return { collections, sync: undefined };
 }

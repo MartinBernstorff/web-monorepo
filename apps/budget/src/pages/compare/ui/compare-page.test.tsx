@@ -9,24 +9,15 @@ import {
   CategorySchema,
   IsoDateSchema,
   TodayProvider,
+  BudgetDatabaseNameSchema,
   createBudgetCollections,
+  openBudgetDatabase,
   seedSampleDataIfEmpty,
 } from "../../../entities/budget/index.ts";
 import type { CategoryId } from "../../../entities/budget/index.ts";
 import { ComparePage } from "./compare-page.tsx";
 
-function memoryStorage() {
-  const items = new Map<string, string>();
-  return {
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      items.set(key, value);
-    },
-    removeItem: (key: string) => {
-      items.delete(key);
-    },
-  };
-}
+const testDatabase = () => openBudgetDatabase(BudgetDatabaseNameSchema.parse(crypto.randomUUID()));
 
 const sample = {
   categories: [
@@ -66,8 +57,7 @@ function ComparePageWithDetailState() {
 
 test("a category name opens its dialog, and J steps through the comparison's order", async () => {
   const collections = createBudgetCollections({
-    storage: memoryStorage(),
-    storageKeyPrefix: crypto.randomUUID(),
+    db: await testDatabase(),
   });
   await seedSampleDataIfEmpty(collections, sample);
   render(
