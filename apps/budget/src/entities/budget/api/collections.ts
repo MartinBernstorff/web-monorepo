@@ -1,6 +1,11 @@
-import { createCollection, localStorageCollectionOptions, useLiveQuery } from "@tanstack/react-db";
-import type { StorageApi } from "@tanstack/react-db";
+import {
+  createCollection,
+  createIndexedDB,
+  indexedDBCollectionOptions,
+  useLiveQuery,
+} from "@tanstack/react-db";
 import { createContext, useContext } from "react";
+import { z } from "zod";
 
 import {
   AccountSchema,
@@ -35,16 +40,43 @@ import {
   scenariosTable,
 } from "./sheet-tables.ts";
 
+export const BudgetDatabaseNameSchema = z.string().min(1).brand<"BudgetDatabaseName">();
+export type BudgetDatabaseName = z.infer<typeof BudgetDatabaseNameSchema>;
+
+const STORES = {
+  categories: "categories",
+  transactions: "ledger-transactions",
+  accounts: "accounts",
+  jointTransfers: "jointTransfers",
+  inputs: "inputs",
+  budgetLines: "budgetLines",
+  scenarios: "scenarios",
+} as const;
+
+const DATABASE_VERSION = 1;
+
+export function openBudgetDatabase(name: BudgetDatabaseName, idbFactory?: IDBFactory) {
+  return createIndexedDB({
+    name,
+    version: DATABASE_VERSION,
+    stores: Object.values(STORES),
+    ...(idbFactory === undefined ? {} : { idbFactory }),
+  });
+}
+
+export type BudgetDatabase = Awaited<ReturnType<typeof openBudgetDatabase>>;
+
 export function createBudgetCollections({
-  storage = window.localStorage,
-  storageKeyPrefix = "budget",
+  db,
   sheet,
-}: { storage?: StorageApi; storageKeyPrefix?: string; sheet?: SheetConnection } = {}) {
+}: {
+  db: BudgetDatabase;
+  sheet?: SheetConnection;
+}) {
   const categories = createCollection(
-    localStorageCollectionOptions({
-      id: `${storageKeyPrefix}:categories`,
-      storageKey: `${storageKeyPrefix}:categories`,
-      storage,
+    indexedDBCollectionOptions({
+      db,
+      name: STORES.categories,
       schema: CategorySchema,
       getKey: (category) => category.id,
       ...sheetWriteHandlers(
@@ -57,10 +89,9 @@ export function createBudgetCollections({
     }),
   );
   const transactions = createCollection(
-    localStorageCollectionOptions({
-      id: `${storageKeyPrefix}:ledger-transactions`,
-      storageKey: `${storageKeyPrefix}:ledger-transactions`,
-      storage,
+    indexedDBCollectionOptions({
+      db,
+      name: STORES.transactions,
       schema: TransactionSchema,
       getKey: (transaction) => transaction.id,
       ...ledgerWriteHandlers(sheet, (id) => categories.get(id)?.name),
@@ -70,50 +101,45 @@ export function createBudgetCollections({
     categories,
     transactions,
     accounts: createCollection(
-      localStorageCollectionOptions({
-        id: `${storageKeyPrefix}:accounts`,
-        storageKey: `${storageKeyPrefix}:accounts`,
-        storage,
+      indexedDBCollectionOptions({
+        db,
+        name: STORES.accounts,
         schema: AccountSchema,
         getKey: (account) => account.id,
         ...sheetWriteHandlers(sheet, accountsTable),
       }),
     ),
     jointTransfers: createCollection(
-      localStorageCollectionOptions({
-        id: `${storageKeyPrefix}:jointTransfers`,
-        storageKey: `${storageKeyPrefix}:jointTransfers`,
-        storage,
+      indexedDBCollectionOptions({
+        db,
+        name: STORES.jointTransfers,
         schema: JointTransferSchema,
         getKey: (transfer) => transfer.owner,
         ...sheetWriteHandlers(sheet, jointTransfersTable),
       }),
     ),
     inputs: createCollection(
-      localStorageCollectionOptions({
-        id: `${storageKeyPrefix}:inputs`,
-        storageKey: `${storageKeyPrefix}:inputs`,
-        storage,
+      indexedDBCollectionOptions({
+        db,
+        name: STORES.inputs,
         schema: InputSchema,
         getKey: (input) => input.id,
         ...sheetWriteHandlers(sheet, inputsTable),
       }),
     ),
     budgetLines: createCollection(
-      localStorageCollectionOptions({
-        id: `${storageKeyPrefix}:budgetLines`,
-        storageKey: `${storageKeyPrefix}:budgetLines`,
-        storage,
+      indexedDBCollectionOptions({
+        db,
+        name: STORES.budgetLines,
         schema: BudgetLineSchema,
         getKey: (line) => line.id,
         ...sheetWriteHandlers(sheet, budgetLinesTable),
       }),
     ),
     scenarios: createCollection(
-      localStorageCollectionOptions({
-        id: `${storageKeyPrefix}:scenarios`,
-        storageKey: `${storageKeyPrefix}:scenarios`,
-        storage,
+      indexedDBCollectionOptions({
+        db,
+        name: STORES.scenarios,
         schema: ScenarioSchema,
         getKey: (scenario) => scenario.id,
         ...sheetWriteHandlers(sheet, scenariosTable),

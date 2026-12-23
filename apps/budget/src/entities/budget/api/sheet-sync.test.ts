@@ -9,7 +9,12 @@ import {
 } from "../../../shared/api/index.ts";
 import type { SheetRow } from "../../../shared/api/index.ts";
 import { AccountSchema, CategorySchema, NO_NOTE, TransactionNoteSchema } from "../model/schemas.ts";
-import { createBudgetCollections } from "./collections.ts";
+import {
+  BudgetDatabaseNameSchema,
+  createBudgetCollections,
+  openBudgetDatabase,
+} from "./collections.ts";
+import type { BudgetCollections, BudgetDatabase } from "./collections.ts";
 import { LEDGER_HEADERS, SheetChangedError } from "./ledger.ts";
 import type { LedgerTab } from "./ledger.ts";
 import { MONTHLY_TAB_TITLE } from "./monthly-tab.ts";
@@ -24,19 +29,7 @@ import {
   scenariosTable,
 } from "./sheet-tables.ts";
 
-function memoryStorage() {
-  const items = new Map<string, string>();
-  return {
-    items,
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      items.set(key, value);
-    },
-    removeItem: (key: string) => {
-      items.delete(key);
-    },
-  };
-}
+const testDatabase = () => openBudgetDatabase(BudgetDatabaseNameSchema.parse(crypto.randomUUID()));
 
 const MONTHLY_ROWS = [
   ["Expenses", "", "", " Budget", " Overkategori"],
@@ -45,26 +38,25 @@ const MONTHLY_ROWS = [
   ["Dagligvarer", "", "", " kr 1.700 ", " Mad"],
 ];
 
-function setup({
-  storage = memoryStorage(),
+async function setup({
+  db,
   tabs = { [MONTHLY_TAB_TITLE]: MONTHLY_ROWS },
 }: {
-  storage?: ReturnType<typeof memoryStorage>;
+  db?: BudgetDatabase;
   tabs?: Record<string, readonly SheetRow[]>;
 } = {}) {
   const fake = createFakeSheetsClient(tabs);
   const onWriteError = vi.fn<(error: unknown) => void>();
   const connection = createSheetConnection(fake.client, onWriteError);
   const collections = createBudgetCollections({
-    storage,
-    storageKeyPrefix: "sheet",
+    db: db ?? (await testDatabase()),
     sheet: connection,
   });
-  return { fake, storage, collections, onWriteError };
+  return { fake, collections, onWriteError };
 }
 
 async function syncedSetup() {
-  const context = setup();
+  const context = await setup();
   await syncWithSheet(context.collections, context.fake.client, []);
   return context;
 }
@@ -77,12 +69,12 @@ function sheetRows(fake: ReturnType<typeof createFakeSheetsClient>, title: strin
   return rows;
 }
 
-const cachedCategories = (storage: ReturnType<typeof memoryStorage>) =>
-  storage.items.get("sheet:categories") ?? "";
+const cachedCategories = async (collections: BudgetCollections) =>
+  JSON.stringify(await collections.categories.utils.exportData());
 
 describe("syncWithSheet", () => {
   test("creates the app tabs with headers and seeds categories from Monthly without writing it", async () => {
-    const { fake, collections } = setup();
+    const { fake, collections } = await setup();
 
     await syncWithSheet(collections, fake.client, []);
 
@@ -102,7 +94,7 @@ describe("syncWithSheet", () => {
   });
 
   test("does not reseed categories once the categories tab has rows", async () => {
-    const { fake, collections } = setup();
+    const { fake, collections } = await setup();
     await syncWithSheet(collections, fake.client, []);
     fake.rows(MONTHLY_TAB_TITLE)?.push(["Internet", "", "", " kr 100 ", " Hjemudgift"]);
 
@@ -112,11 +104,11 @@ describe("syncWithSheet", () => {
   });
 
   test("the cache renders the last synced rows without touching the sheet", async () => {
-    const storage = memoryStorage();
-    const first = setup({ storage });
+    const db = await testDatabase();
+    const first = await setup({ db });
     await syncWithSheet(first.collections, first.fake.client, []);
 
-    const second = setup({ storage, tabs: {} });
+    const second = await setup({ db, tabs: {} });
     await second.collections.categories.preload();
 
     expect(second.collections.categories.size).toBe(2);
@@ -124,7 +116,7 @@ describe("syncWithSheet", () => {
   });
 
   test("pulling applies rows added, edited and removed in the sheet to the cache", async () => {
-    const { fake, collections, storage } = setup();
+    const { fake, collections } = await setup();
     await syncWithSheet(collections, fake.client, []);
     const rows = sheetRows(fake, categoriesTable.title);
     rows[1] = ["husleje", "Husleje", "Hjemshusleje", "fixed", "1m", 5500, 0, 0, 0];
@@ -137,11 +129,11 @@ describe("syncWithSheet", () => {
     expect(
       collections.categories.get(CategorySchema.shape.id.parse("husleje"))?.budgets.martin,
     ).toBe(5500);
-    expect(cachedCategories(storage)).toContain("internet");
-    expect(cachedCategories(storage)).not.toContain("dagligvarer");
+    expect(await cachedCategories(collections)).toContain("internet");
+    expect(await cachedCategories(collections)).not.toContain("dagligvarer");
   });
   test("categories and scenarios tabs from older versions get their new headers", async () => {
-    const { fake, collections } = setup({
+    const { fake, collections } = await setup({
       tabs: {
         [categoriesTable.title]: [
           categoriesTable.headers.slice(0, -1),
@@ -161,7 +153,7 @@ describe("syncWithSheet", () => {
   });
 
   test("a duplicated key keeps the first row and counts the rest as skipped", async () => {
-    const { fake, collections } = setup({
+    const { fake, collections } = await setup({
       tabs: {
         [categoriesTable.title]: [
           categoriesTable.headers,
@@ -187,7 +179,7 @@ describe("syncWithSheet", () => {
   });
 
   test("does not reseed categories when every categories row fails to parse", async () => {
-    const { fake, collections } = setup({
+    const { fake, collections } = await setup({
       tabs: {
         [MONTHLY_TAB_TITLE]: MONTHLY_ROWS,
         [categoriesTable.title]: [
@@ -231,7 +223,7 @@ describe("syncWithSheet", () => {
   });
 
   test("a derived budget left stale by a hand edit to its inputs is recomputed in the sheet and the cache", async () => {
-    const { fake, collections } = setup({
+    const { fake, collections } = await setup({
       tabs: {
         [categoriesTable.title]: [
           categoriesTable.headers,
@@ -267,7 +259,7 @@ describe("createSheetSync", () => {
       status: { kind: "no-access", message: "Requested entity was not found." },
     },
   ])("a sync failing with $failure.message reports $status.kind", async ({ failure, status }) => {
-    const { fake, collections } = setup();
+    const { fake, collections } = await setup();
     const connection = createSheetConnection({
       ...fake.client,
       listTabs: () => Promise.reject(failure),
@@ -290,7 +282,7 @@ describe("writes", () => {
   const huslejeId = CategorySchema.shape.id.parse("husleje");
 
   test("an edit shows immediately and then lands in its sheet row and the cache", async () => {
-    const { fake, collections, storage } = await syncedSetup();
+    const { fake, collections } = await syncedSetup();
 
     const transaction = collections.categories.update(huslejeId, (draft) => {
       draft.budgets.martin = 6000;
@@ -300,12 +292,12 @@ describe("writes", () => {
     await transaction.when("settled");
     expect(fake.rows(categoriesTable.title)?.[1]?.[5]).toBe(6000);
     expect(fake.rows(categoriesTable.title)).toHaveLength(3);
-    expect(cachedCategories(storage)).toContain("6000");
+    expect(await cachedCategories(collections)).toContain("6000");
   });
 
   test("a failed sheet write rolls back the edit and leaves the cache untouched", async () => {
-    const { fake, collections, storage, onWriteError } = await syncedSetup();
-    const cacheBefore = cachedCategories(storage);
+    const { fake, collections, onWriteError } = await syncedSetup();
+    const cacheBefore = await cachedCategories(collections);
     fake.control.failWrites = true;
 
     const transaction = collections.categories.update(huslejeId, (draft) => {
@@ -315,7 +307,7 @@ describe("writes", () => {
 
     await expect(transaction.when("settled")).rejects.toThrow("unavailable");
     expect(collections.categories.get(huslejeId)?.budgets.martin).toBe(5000);
-    expect(cachedCategories(storage)).toBe(cacheBefore);
+    expect(await cachedCategories(collections)).toBe(cacheBefore);
     expect(fake.rows(categoriesTable.title)?.[1]?.[5]).toBe(5000);
     expect(onWriteError).toHaveBeenCalledOnce();
   });
@@ -390,7 +382,7 @@ function memoryLedgerTabs(initial: readonly LedgerTab[]) {
 }
 
 async function ledgerSetup() {
-  const context = setup({
+  const context = await setup({
     tabs: {
       [MONTHLY_TAB_TITLE]: [...MONTHLY_ROWS, ["Restaurant/eat out", "", "", " kr 800 ", " Mad"]],
       Ledger: [LEDGER_HEADERS, TZATZIKI, BOG],
@@ -401,7 +393,7 @@ async function ledgerSetup() {
   return { ...context, result };
 }
 
-function transactionId(collections: ReturnType<typeof setup>["collections"], description: string) {
+function transactionId(collections: BudgetCollections, description: string) {
   const transaction = [...collections.transactions.values()].find(
     (candidate) => candidate.description === description,
   );
@@ -411,8 +403,7 @@ function transactionId(collections: ReturnType<typeof setup>["collections"], des
   return transaction.id;
 }
 
-const tzatzikiId = (collections: ReturnType<typeof setup>["collections"]) =>
-  transactionId(collections, "Tzatziki Aps");
+const tzatzikiId = (collections: BudgetCollections) => transactionId(collections, "Tzatziki Aps");
 
 const HEADERS_WITHOUT_NOTE = LEDGER_HEADERS.map((header) =>
   header === "Note" ? "Comment" : header,
@@ -542,7 +533,7 @@ describe("ledger tabs", () => {
   });
 
   test("a note on a ledger tab without a Note column rolls back and writes nothing", async () => {
-    const { fake, collections, onWriteError } = setup({
+    const { fake, collections, onWriteError } = await setup({
       tabs: {
         [MONTHLY_TAB_TITLE]: MONTHLY_ROWS,
         Ledger: [HEADERS_WITHOUT_NOTE, BOG],
@@ -578,7 +569,7 @@ describe("ledger tabs", () => {
   });
 
   test("picking ledger tabs saves the choice, syncs their rows and offers only non-app tabs", async () => {
-    const { fake, collections } = setup({
+    const { fake, collections } = await setup({
       tabs: { [MONTHLY_TAB_TITLE]: MONTHLY_ROWS, Ledger: [LEDGER_HEADERS, BOG] },
     });
     const ledgerTabs = memoryLedgerTabs([]);

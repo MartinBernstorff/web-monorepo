@@ -161,7 +161,9 @@ export type { RowChange } from "./model/row-change.ts";
 
 export {
   BudgetCollectionsProvider,
+  BudgetDatabaseNameSchema,
   createBudgetCollections,
+  openBudgetDatabase,
   seedSampleDataIfEmpty,
   useAccounts,
   useBudgetCollections,
@@ -172,6 +174,7 @@ export {
   useScenarios,
   useTransactions,
 } from "./api/collections.ts";
+export type { BudgetDatabase, BudgetDatabaseName } from "./api/collections.ts";
 export {
   addScenarioCategory,
   addScenarioLine,

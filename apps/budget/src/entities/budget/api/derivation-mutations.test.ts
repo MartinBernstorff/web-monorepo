@@ -5,7 +5,12 @@ import { ScenarioNameSchema } from "../model/scenario.ts";
 import type { ScenarioId } from "../model/scenario.ts";
 import { MagnitudeSchema, UnitTextSchema } from "../model/schemas.ts";
 import type { CategoryId } from "../model/schemas.ts";
-import { createBudgetCollections, seedSampleDataIfEmpty } from "./collections.ts";
+import {
+  BudgetDatabaseNameSchema,
+  createBudgetCollections,
+  openBudgetDatabase,
+  seedSampleDataIfEmpty,
+} from "./collections.ts";
 import {
   addInput,
   deleteInput,
@@ -28,24 +33,12 @@ vi.mock(import("@web-monorepo/ui-lib"), async (importOriginal) => ({
   },
 }));
 
-function memoryStorage() {
-  const items = new Map<string, string>();
-  return {
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      items.set(key, value);
-    },
-    removeItem: (key: string) => {
-      items.delete(key);
-    },
-  };
-}
+const testDatabase = () => openBudgetDatabase(BudgetDatabaseNameSchema.parse(crypto.randomUUID()));
 
 async function setup() {
   undoables.length = 0;
   const collections = createBudgetCollections({
-    storage: memoryStorage(),
-    storageKeyPrefix: crypto.randomUUID(),
+    db: await testDatabase(),
   });
   await seedSampleDataIfEmpty(collections, createSampleData());
   const categoryNamed = (name: string) => {
